@@ -16,7 +16,7 @@ user_list_view / user_block_view / user_delete_view — «для админис�
 """
 
 from django.contrib import messages
-from django.contrib.auth import login
+from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import send_mail
@@ -163,3 +163,22 @@ def user_delete_view(request, pk):
         messages.success(request, f"Учётная запись «{username}» полностью удалена.")
         return redirect("accounts:user_list")
     return render(request, "accounts/user_confirm_delete.html", {"target": target})
+
+
+@login_required
+def profile_delete_view(request):
+    if request.method == "POST":
+        password = request.POST.get("password", "")
+        if not request.user.check_password(password):
+            return render(
+                request,
+                "accounts/profile_confirm_delete.html",
+                {"error": "Неверный пароль"},
+            )
+        username = request.user.username
+        user_to_delete = request.user
+        logout(request)
+        user_to_delete.delete()
+        messages.success(request, f"Учётная запись «{username}» удалена.")
+        return redirect("core:home")
+    return render(request, "accounts/profile_confirm_delete.html")
