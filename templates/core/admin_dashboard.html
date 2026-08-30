@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Панель администратора — Купи-Продай{% endblock %}
+
+{% block content %}
+<h1 class="h4 mb-4">Панель администратора</h1>
+
+<div class="row g-3">
+  <div class="col-md-4">
+    <div class="card shadow-sm h-100">
+      <div class="card-body text-center">
+        <p class="display-6 mb-0">{{ pending_ads_count }}</p>
+        <p class="text-muted small">объявлений на модерации</p>
+        <a href="{% url 'ads:moderation' %}" class="btn btn-dark btn-sm">Перейти к модерации</a>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card shadow-sm h-100">
+      <div class="card-body text-center">
+        <p class="display-6 mb-0">{{ pending_requests_count }}</p>
+        <p class="text-muted small">запросов на модерации</p>
+        <a href="{% url 'buyrequests:moderation' %}" class="btn btn-dark btn-sm">Перейти к модерации</a>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card shadow-sm h-100">
+      <div class="card-body text-center">
+        <p class="display-6 mb-0">{{ users_count }}</p>
+        <p class="text-muted small">зарегистрированных пользователей</p>
+        <a href="{% url 'accounts:user_list' %}" class="btn btn-dark btn-sm">Управление учётными записями</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<p class="text-muted small mt-4">
+  Полная административная панель Django (управление всеми моделями напрямую) доступна по адресу
+  <a href="/admin/">/admin/</a>.
+</p>
+{% endblock %}

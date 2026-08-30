@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Профиль — Купи-Продай{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-6">
+    <div class="card shadow-sm">
+      <div class="card-body p-4">
+        <h1 class="h4 mb-1">Профиль пользователя</h1>
+        <p class="text-muted mb-4">
+          Роль: <span class="badge bg-secondary">{{ request.user.get_role_display }}</span>
+          &nbsp;·&nbsp; Логин: {{ request.user.username }}
+          &nbsp;·&nbsp; На платформе с {{ request.user.date_joined|date:"d.m.Y" }}
+        </p>
+
+        {% if profile %}
+          <div class="row text-center mb-4">
+            {% if request.user.is_seller %}
+              <div class="col">
+                <div class="fs-4 fw-bold">{{ profile.rating|floatformat:1 }}</div>
+                <div class="text-muted small">Рейтинг</div>
+              </div>
+              <div class="col">
+                <div class="fs-4 fw-bold">{{ profile.deals_count }}</div>
+                <div class="text-muted small">Сделок совершено</div>
+              </div>
+            {% elif request.user.is_buyer %}
+              <div class="col">
+                <div class="fs-4 fw-bold">{{ profile.rating|floatformat:1 }}</div>
+                <div class="text-muted small">Рейтинг</div>
+              </div>
+              <div class="col">
+                <div class="fs-4 fw-bold">{{ profile.requests_count }}</div>
+                <div class="text-muted small">Запросов оставлено</div>
+              </div>
+            {% endif %}
+          </div>
+        {% endif %}
+
+        <form method="post" novalidate>
+          {% csrf_token %}
+
+          <h2 class="h6 text-uppercase text-muted">Контактные данные</h2>
+          {% for field in user_form %}
+            <div class="mb-3">
+              <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% for error in field.errors %}
+                <div class="text-danger small">{{ error }}</div>
+              {% endfor %}
+            </div>
+          {% endfor %}
+
+          {% if seller_form %}
+            <h2 class="h6 text-uppercase text-muted mt-4">Данные продавца</h2>
+            {% for field in seller_form %}
+              <div class="mb-3">
+                <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+              </div>
+            {% endfor %}
+          {% endif %}
+
+          <button type="submit" class="btn btn-dark w-100 mt-2">Сохранить изменения</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

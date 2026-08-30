@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Модерация запросов — Купи-Продай{% endblock %}
+
+{% block content %}
+<h1 class="h4 mb-4">Модерация запросов</h1>
+
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Товар</th><th>Покупатель</th><th>Объём</th><th>Цена</th>
+          <th>Оплата</th><th>Подано</th><th>Действия</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for req in requests %}
+        <tr>
+          <td>{{ req.product_name }}</td>
+          <td>{{ req.buyer.username }}</td>
+          <td>{{ req.volume }} {{ req.get_unit_display }}</td>
+          <td>{{ req.price_min }}–{{ req.price_max }} руб.</td>
+          <td>{{ req.get_payment_method_display }}</td>
+          <td>{{ req.created_at|date:"d.m.Y H:i" }}</td>
+          <td class="text-nowrap">
+            <form method="post" action="{% url 'buyrequests:moderate_approve' req.pk %}" class="d-inline">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-sm btn-success">Одобрить</button>
+            </form>
+            <form method="post" action="{% url 'buyrequests:moderate_reject' req.pk %}" class="d-inline">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-sm btn-outline-danger">Отклонить</button>
+            </form>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center text-muted py-4">Нет запросов на модерации.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include "partials/pagination.html" %}
+{% endblock %}

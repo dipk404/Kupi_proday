@@ -1,0 +1,34 @@
+"""
+notifications/views.py
+
+notification_list_view — список уведомлений текущего пользователя.
+notification_read_view — отметить уведомление прочитанным и перейти
+    к связанному сопоставлению (Экран 4), если оно есть.
+"""
+
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import get_object_or_404, redirect, render
+
+from .models import Notification
+
+
+@login_required
+def notification_list_view(request):
+    notifications = request.user.notifications.all()
+    return render(request, "notifications/notification_list.html", {"notifications": notifications})
+
+
+@login_required
+def notification_read_view(request, pk):
+    notif = get_object_or_404(Notification, pk=pk, user=request.user)
+    notif.mark_as_read()
+    if notif.match_id:
+        return redirect("matching:detail", pk=notif.match_id)
+    return redirect("notifications:list")
+
+
+@login_required
+def notification_read_all_view(request):
+    if request.method == "POST":
+        request.user.notifications.filter(is_read=False).update(is_read=True)
+    return redirect("notifications:list")

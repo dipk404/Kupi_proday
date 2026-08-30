@@ -1,0 +1,30 @@
+{% if is_paginated %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+  <div class="d-flex align-items-center gap-2">
+    {% if page_obj.has_previous %}
+      <a class="btn btn-outline-secondary btn-sm" href="?{{ request.GET.urlencode }}&page={{ page_obj.previous_page_number }}">&lt;</a>
+    {% else %}
+      <span class="btn btn-outline-secondary btn-sm disabled">&lt;</span>
+    {% endif %}
+    <span class="small">Страница {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}
+      <a class="btn btn-outline-secondary btn-sm" href="?{{ request.GET.urlencode }}&page={{ page_obj.next_page_number }}">&gt;</a>
+    {% else %}
+      <span class="btn btn-outline-secondary btn-sm disabled">&gt;</span>
+    {% endif %}
+  </div>
+  <form method="get" class="d-flex align-items-center gap-2 small">
+    {% for key, value in request.GET.items %}
+      {% if key != "page_size" and key != "page" %}
+        <input type="hidden" name="{{ key }}" value="{{ value }}">
+      {% endif %}
+    {% endfor %}
+    <label class="mb-0">Записей на странице:</label>
+    <select name="page_size" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
+      <option value="10" {% if page_size == 10 %}selected{% endif %}>10</option>
+      <option value="20" {% if page_size == 20 %}selected{% endif %}>20</option>
+      <option value="50" {% if page_size == 50 %}selected{% endif %}>50</option>
+    </select>
+  </form>
+</div>
+{% endif %}

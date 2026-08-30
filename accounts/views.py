@@ -1,0 +1,165 @@
+"""
+accounts/views.py
+
+register_view — сценарий «регистрация» (ТЗ ЛР2-3).
+profile_view  — сценарий «редактироватьПрофиль()» (диаграмма классов ЛР16).
+confirm_email_view — подтверждение email по ссылке.
+
+Вход/выход (войти()/выйти() из ЛР16) реализованы стандартными
+django.contrib.auth.views.LoginView / LogoutView — см. accounts/urls.py.
+Переопределять их вручную нет смысла: они уже полностью соответствуют
+требованиям ТЗ (сессии, защита от подбора, CSRF).
+
+user_list_view / user_block_view / user_delete_view — «для администратора:
+просмотр, блокировка и удаление учётных записей пользователей» (ТЗ ЛР2-3,
+п.1.1.1).
+"""
+
+from django.contrib import messages
+from django.contrib.auth import login
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.tokens import default_token_generator
+from django.core.mail import send_mail
+from django.conf import settings
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
+
+from .forms import RegistrationForm, SellerProfileForm, UserProfileForm
+from .models import User
+
+
+def register_view(request):
+    if request.user.is_authenticated:
+        return redirect("core:home")
+
+    if request.method == "POST":
+        form = RegistrationForm(request.POST)
+        if form.is_valid():
+            user = form.save()
+            user.is_active = False
+            user.save(update_fields=["is_active"])
+
+            uidb64 = urlsafe_base64_encode(force_bytes(user.pk))
+            token = default_token_generator.make_token(user)
+            confirm_url = request.build_absolute_uri(
+                f"/accounts/confirm/{uidb64}/{token}/"
+            )
+            send_mail(
+                subject="Подтверждение регистрации на Купи-Продай",
+                message=(
+                    f"Здравствуйте, {user.username}!\n\n"
+                    f"Для завершения регистрации перейдите по ссылке:\n"
+                    f"{confirm_url}\n\n"
+                    f"Ссылка действительна 7 дней.\n\n"
+                    f"Если вы не регистрировались на нашем сайте, просто "
+                    f"проигнорируйте это письмо."
+                ),
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[user.email],
+                fail_silently=False,
+            )
+            return render(request, "accounts/check_email.html", {"email": user.email})
+    else:
+        form = RegistrationForm()
+
+    return render(request, "accounts/register.html", {"form": form})
+
+
+def confirm_email_view(request, uidb64, token):
+    try:
+        uid = urlsafe_base64_decode(uidb64).decode()
+        user = User.objects.get(pk=uid)
+    except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+        user = None
+
+    if user is not None and default_token_generator.check_token(user, token):
+        user.is_active = True
+        user.save(update_fields=["is_active"])
+        login(request, user)
+        messages.success(request, "Email успешно подтверждён. Добро пожаловать!")
+        return redirect("core:home")
+
+    return render(request, "accounts/confirm_invalid.html")
+
+
+@login_required
+def profile_view(request):
+    user = request.user
+    seller_form = None
+
+    if request.method == "POST":
+        user_form = UserProfileForm(request.POST, instance=user)
+        forms_valid = user_form.is_valid()
+
+        if user.is_seller:
+            seller_form = SellerProfileForm(request.POST, instance=user.seller_profile)
+            forms_valid = forms_valid and seller_form.is_valid()
+
+        if forms_valid:
+            user_form.save()
+            if seller_form is not None:
+                seller_form.save()
+            messages.success(request, "Профиль успешно обновлён.")
+            return redirect("accounts:profile")
+    else:
+        user_form = UserProfileForm(instance=user)
+        if user.is_seller:
+            seller_form = SellerProfileForm(instance=user.seller_profile)
+
+    return render(
+        request,
+        "accounts/profile.html",
+        {
+            "user_form": user_form,
+            "seller_form": seller_form,
+            "profile": user.get_profile(),
+        },
+    )
+
+
+# --- Управление учётными записями (Администратор) -------------------------------
+
+@login_required
+def user_list_view(request):
+    if not (request.user.is_superuser or request.user.is_admin_role):
+        messages.error(request, "У вас нет доступа к этому разделу.")
+        return redirect("core:home")
+    users = User.objects.exclude(pk=request.user.pk).order_by("-date_joined")
+    return render(request, "accounts/user_list.html", {"users": users})
+
+
+@login_required
+def user_block_view(request, pk):
+    if not (request.user.is_superuser or request.user.is_admin_role):
+        messages.error(request, "У вас нет доступа к этому разделу.")
+        return redirect("core:home")
+    target = get_object_or_404(User, pk=pk)
+    if target.pk == request.user.pk:
+        messages.error(request, "Нельзя заблокировать самого себя.")
+        return redirect("accounts:user_list")
+    target.is_active = not target.is_active
+    target.save(update_fields=["is_active"])
+    messages.success(
+        request,
+        f"Пользователь «{target.username}» "
+        f"{'разблокирован' if target.is_active else 'заблокирован'}.",
+    )
+    return redirect("accounts:user_list")
+
+
+@login_required
+def user_delete_view(request, pk):
+    if not (request.user.is_superuser or request.user.is_admin_role):
+        messages.error(request, "У вас нет доступа к этому разделу.")
+        return redirect("core:home")
+    target = get_object_or_404(User, pk=pk)
+    if target.pk == request.user.pk:
+        messages.error(request, "Нельзя удалить самого себя.")
+        return redirect("accounts:user_list")
+    if request.method == "POST":
+        username = target.username
+        target.delete()
+        messages.success(request, f"Учётная запись «{username}» полностью удалена.")
+        return redirect("accounts:user_list")
+    return render(request, "accounts/user_confirm_delete.html", {"target": target})

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Проверьте почту — Купи-Продай{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-6">
+    <div class="card shadow-sm">
+      <div class="card-body p-4 text-center">
+        <div class="mb-3">
+          <svg class="bi text-success" width="64" height="64" fill="currentColor">
+            <use xlink:href="#check-circle-fill"></use>
+          </svg>
+        </div>
+        <h1 class="h4 mb-3">Проверьте почту</h1>
+        <p class="text-muted mb-4">
+          Мы отправили письмо с подтверждением на <strong>{{ email }}</strong>.
+        </p>
+        <p class="text-muted small mb-4">
+          Перейдите по ссылке в письме, чтобы активировать аккаунт.
+          Ссылка действительна 7 дней.
+        </p>
+        <p class="text-muted small mb-0">
+          Не получили письмо?
+          Проверьте папку «Спам» или
+          <a href="{% url 'accounts:register' %}">зарегистрируйтесь заново</a>.
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

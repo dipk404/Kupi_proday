@@ -1,0 +1,19 @@
+from django.contrib.auth.decorators import login_required
+from django.urls import path
+
+from . import views
+
+app_name = "ads"
+
+urlpatterns = [
+    path("", views.AdListView.as_view(), name="list"),
+    path("my/", login_required(views.AdListView.as_view(mine_only=True)), name="my_ads"),
+    path("add/", views.AdCreateView.as_view(), name="add"),
+    path("<int:pk>/edit/", views.AdUpdateView.as_view(), name="edit"),
+    path("<int:pk>/delete/", views.AdDeleteView.as_view(), name="delete"),
+    path("<int:pk>/archive/", views.ad_archive_view, name="archive"),
+    path("<int:pk>/print/", views.ad_print_view, name="print"),
+    path("moderation/", views.AdModerationListView.as_view(), name="moderation"),
+    path("moderation/<int:pk>/approve/", views.ad_moderate_approve_view, name="moderate_approve"),
+    path("moderation/<int:pk>/reject/", views.ad_moderate_reject_view, name="moderate_reject"),
+]

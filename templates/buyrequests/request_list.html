@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}{% if mine %}Мои запросы{% else %}Запросы покупателей{% endif %} — Купи-Продай{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <h1 class="h4 mb-0">{% if mine %}Мои запросы{% else %}Запросы покупателей{% endif %}</h1>
+  {% if request.user.is_authenticated and request.user.is_buyer %}
+    <a href="{% url 'buyrequests:add' %}" class="btn btn-dark btn-sm">+ Добавить запрос</a>
+  {% endif %}
+</div>
+
+{% if request.user.is_authenticated and request.user.is_buyer %}
+  <ul class="nav nav-pills mb-3">
+    <li class="nav-item"><a class="nav-link {% if not mine %}active{% endif %}" href="{% url 'buyrequests:list' %}">Все запросы</a></li>
+    <li class="nav-item"><a class="nav-link {% if mine %}active{% endif %}" href="{% url 'buyrequests:my_requests' %}">Мои запросы</a></li>
+  </ul>
+{% endif %}
+
+<div class="card shadow-sm mb-4">
+  <div class="card-body">
+    <p class="text-uppercase text-muted small mb-3">Фильтры</p>
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-md-5">
+        <label class="form-label small">{{ filter_form.product.label }}</label>
+        {{ filter_form.product }}
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small">{{ filter_form.payment_method.label }}</label>
+        {{ filter_form.payment_method }}
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-dark flex-fill">Применить</button>
+        <a href="{% url 'buyrequests:list' %}{% if mine %}?mine=1{% endif %}" class="btn btn-outline-secondary">Сброс</a>
+      </div>
+      {% if mine %}<input type="hidden" name="mine" value="1">{% endif %}
+    </form>
+  </div>
+</div>
+
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Товар</th>
+          <th>Объём</th>
+          <th>Приемлемая цена</th>
+          <th>Форма оплаты</th>
+          <th>Контакт</th>
+          {% if mine %}<th>Статус</th>{% endif %}
+          <th>Действия</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for req in requests %}
+        <tr>
+          <td>{{ req.product_name }}</td>
+          <td>{{ req.volume }} {{ req.get_unit_display }}</td>
+          <td>{{ req.price_min }}–{{ req.price_max }} руб.</td>
+          <td>{{ req.get_payment_method_display }}</td>
+          <td>{{ req.contact }}</td>
+          {% if mine %}
+            <td>
+              <span class="badge
+                {% if req.status == 'active' %}bg-success
+                {% elif req.status == 'moderation' %}bg-warning text-dark
+                {% elif req.status == 'rejected' %}bg-danger
+                {% elif req.status == 'archived' %}bg-secondary
+                {% else %}bg-dark{% endif %}">
+                {{ req.get_status_display }}
+              </span>
+            </td>
+          {% endif %}
+          <td class="text-nowrap">
+            {% if mine %}
+              <a href="{% url 'buyrequests:edit' req.pk %}" class="btn btn-sm btn-outline-secondary">Ред.</a>
+              <a href="{% url 'buyrequests:archive' req.pk %}" class="btn btn-sm btn-outline-secondary">Арх.</a>
+              <a href="{% url 'buyrequests:delete' req.pk %}" class="btn btn-sm btn-outline-danger">Удал.</a>
+              {% if req.matches.count %}
+                <a href="{% url 'matching:list' %}" class="btn btn-sm btn-outline-success">
+                  Совпадений: {{ req.matches.count }}
+                </a>
+              {% endif %}
+            {% else %}
+              <span class="text-muted small">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center text-muted py-4">Ничего не найдено.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% include "partials/pagination.html" %}
+{% endblock %}

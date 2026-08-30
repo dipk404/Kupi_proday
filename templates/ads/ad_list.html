@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}{% if mine %}Мои объявления{% else %}Предложения продавцов{% endif %} — Купи-Продай{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <h1 class="h4 mb-0">{% if mine %}Мои объявления{% else %}Предложения продавцов{% endif %}</h1>
+  {% if request.user.is_authenticated and request.user.is_seller %}
+    <a href="{% url 'ads:add' %}" class="btn btn-dark btn-sm">+ Добавить предложение</a>
+  {% endif %}
+</div>
+
+{% if request.user.is_authenticated and request.user.is_seller %}
+  <ul class="nav nav-pills mb-3">
+    <li class="nav-item"><a class="nav-link {% if not mine %}active{% endif %}" href="{% url 'ads:list' %}">Все предложения</a></li>
+    <li class="nav-item"><a class="nav-link {% if mine %}active{% endif %}" href="{% url 'ads:my_ads' %}">Мои объявления</a></li>
+  </ul>
+{% endif %}
+
+<div class="card shadow-sm mb-4">
+  <div class="card-body">
+    <p class="text-uppercase text-muted small mb-3">Фильтры</p>
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label small">{{ filter_form.product.label }}</label>
+        {{ filter_form.product }}
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small">{{ filter_form.price_from.label }}</label>
+        {{ filter_form.price_from }}
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small">{{ filter_form.price_to.label }}</label>
+        {{ filter_form.price_to }}
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small">{{ filter_form.payment_method.label }}</label>
+        {{ filter_form.payment_method }}
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-dark flex-fill">Применить</button>
+        <a href="{% url 'ads:list' %}{% if mine %}?mine=1{% endif %}" class="btn btn-outline-secondary">Сброс</a>
+      </div>
+      {% if mine %}<input type="hidden" name="mine" value="1">{% endif %}
+    </form>
+  </div>
+</div>
+
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Товар</th>
+          <th>Объём</th>
+          <th>Цена</th>
+          <th>Форма оплаты</th>
+          <th>Контакт</th>
+          {% if mine %}<th>Статус</th>{% endif %}
+          <th>Действия</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ad in ads %}
+        <tr>
+          <td>
+            {{ ad.product_name }}
+            {% if ad.image %}<span class="badge bg-light text-dark border ms-1">фото</span>{% endif %}
+          </td>
+          <td>{{ ad.volume }} {{ ad.get_unit_display }}</td>
+          <td>{{ ad.price }} руб.</td>
+          <td>{{ ad.get_payment_method_display }}</td>
+          <td>{{ ad.contact }}</td>
+          {% if mine %}
+            <td>
+              <span class="badge
+                {% if ad.status == 'published' %}bg-success
+                {% elif ad.status == 'moderation' %}bg-warning text-dark
+                {% elif ad.status == 'rejected' %}bg-danger
+                {% elif ad.status == 'archived' %}bg-secondary
+                {% else %}bg-dark{% endif %}">
+                {{ ad.get_status_display }}
+              </span>
+            </td>
+          {% endif %}
+          <td class="text-nowrap">
+            {% if mine %}
+              <a href="{% url 'ads:edit' ad.pk %}" class="btn btn-sm btn-outline-secondary">Ред.</a>
+              <a href="{% url 'ads:print' ad.pk %}" class="btn btn-sm btn-outline-secondary">Печать</a>
+              <a href="{% url 'ads:archive' ad.pk %}" class="btn btn-sm btn-outline-secondary">Арх.</a>
+              <a href="{% url 'ads:delete' ad.pk %}" class="btn btn-sm btn-outline-danger">Удал.</a>
+              {% if ad.matches.count %}
+                <a href="{% url 'matching:list' %}" class="btn btn-sm btn-outline-success">
+                  Совпадений: {{ ad.matches.count }}
+                </a>
+              {% endif %}
+            {% else %}
+              <span class="text-muted small">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center text-muted py-4">Ничего не найдено.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% include "partials/pagination.html" %}
+{% endblock %}

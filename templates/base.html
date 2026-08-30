@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+{% load static %}
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Купи-Продай{% endblock %}</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="bg-light">
+
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
+  <div class="container">
+    <a class="navbar-brand fw-bold" href="{% url 'core:home' %}">Купи-Продай</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMain">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="navMain">
+      <ul class="navbar-nav me-auto">
+        <li class="nav-item"><a class="nav-link" href="{% url 'core:home' %}">Главная</a></li>
+        <li class="nav-item"><a class="nav-link" href="{% url 'ads:list' %}">Предложения продавцов</a></li>
+        <li class="nav-item"><a class="nav-link" href="{% url 'buyrequests:list' %}">Запросы покупателей</a></li>
+        {% if user.is_authenticated and user.is_seller %}
+          <li class="nav-item"><a class="nav-link" href="{% url 'ads:my_ads' %}">Мои объявления</a></li>
+        {% elif user.is_authenticated and user.is_buyer %}
+          <li class="nav-item"><a class="nav-link" href="{% url 'buyrequests:my_requests' %}">Мои запросы</a></li>
+        {% endif %}
+        {% if user.is_authenticated %}
+          <li class="nav-item"><a class="nav-link" href="{% url 'matching:list' %}">Совпадения</a></li>
+          <li class="nav-item"><a class="nav-link" href="{% url 'core:archive' %}">Архив</a></li>
+        {% endif %}
+        {% if user.is_authenticated and user.is_admin_role or user.is_superuser %}
+          <li class="nav-item"><a class="nav-link" href="{% url 'core:admin_dashboard' %}">⚙ Администрирование</a></li>
+        {% endif %}
+      </ul>
+      <ul class="navbar-nav">
+        {% if user.is_authenticated %}
+          <li class="nav-item">
+            <a class="nav-link position-relative" href="{% url 'notifications:list' %}" title="Уведомления">
+              🔔
+              {% if unread_notifications_count %}
+                <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
+                  {{ unread_notifications_count }}
+                </span>
+              {% endif %}
+            </a>
+          </li>
+          <li class="nav-item">
+            <span class="navbar-text text-light me-3 ms-2">
+              {{ user.username }} <span class="badge bg-secondary">{{ user.get_role_display }}</span>
+            </span>
+          </li>
+          <li class="nav-item"><a class="nav-link" href="{% url 'accounts:profile' %}">Профиль</a></li>
+          <li class="nav-item">
+            <form method="post" action="{% url 'accounts:logout' %}" class="d-inline">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-outline-light btn-sm ms-2">Выйти</button>
+            </form>
+          </li>
+        {% else %}
+          <li class="nav-item"><a class="nav-link" href="{% url 'accounts:login' %}">Вход</a></li>
+          <li class="nav-item"><a class="nav-link" href="{% url 'accounts:register' %}">Регистрация</a></li>
+        {% endif %}
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<div class="container">
+  {% if messages %}
+    {% for message in messages %}
+      <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+      </div>
+    {% endfor %}
+  {% endif %}
+
+  {% block content %}{% endblock %}
+</div>
+
+<footer class="text-center text-muted py-5 mt-5 small">
+  «Купи-Продай» — учебный проект по дисциплине ТРПО, гр. РП-22
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+{% block extra_scripts %}{% endblock %}
+</body>
+</html>

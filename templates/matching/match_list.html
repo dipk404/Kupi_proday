@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Мои совпадения — Купи-Продай{% endblock %}
+
+{% block content %}
+<h1 class="h4 mb-4">Мои совпадения</h1>
+
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Объявление</th>
+          <th>Запрос</th>
+          <th>Совпадение</th>
+          <th>Статус</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for match in matches %}
+        <tr>
+          <td>{{ match.ad.product_name }} ({{ match.ad.price }} руб.)</td>
+          <td>{{ match.request.product_name }} ({{ match.request.price_min }}–{{ match.request.price_max }} руб.)</td>
+          <td>
+            <span class="badge {% if match.match_percentage == 100 %}bg-success{% else %}bg-warning text-dark{% endif %}">
+              {{ match.match_percentage|floatformat:0 }}%
+            </span>
+          </td>
+          <td>
+            <span class="badge
+              {% if match.status == 'confirmed' %}bg-success
+              {% elif match.status == 'declined' %}bg-secondary
+              {% elif match.status == 'notified' %}bg-info text-dark
+              {% else %}bg-warning text-dark{% endif %}">
+              {{ match.get_status_display }}
+            </span>
+          </td>
+          <td><a href="{% url 'matching:detail' match.pk %}" class="btn btn-sm btn-outline-dark">Открыть</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="text-center text-muted py-4">Совпадений пока нет.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% include "partials/pagination.html" %}
+{% endblock %}

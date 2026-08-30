@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Удаление объявления — Купи-Продай{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-6">
+    <div class="card shadow-sm">
+      <div class="card-body p-4">
+        <h1 class="h5 mb-3">Удалить объявление?</h1>
+        <p>Вы уверены, что хотите полностью удалить объявление «{{ object.product_name }}»? Это действие необратимо.</p>
+        <form method="post">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-danger">Удалить</button>
+          <a href="{% url 'ads:my_ads' %}" class="btn btn-outline-secondary">Отмена</a>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
