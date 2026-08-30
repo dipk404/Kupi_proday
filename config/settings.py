@@ -116,7 +116,7 @@ AUTH_PASSWORD_VALIDATORS = [
 # --- Email ---------------------------------------------------------------------
 EMAIL_BACKEND = config(
     "EMAIL_BACKEND",
-    default="django.core.mail.backends.console.EMAIL_BACKEND",
+    default="django.core.mail.backends.console.EmailBackend",
 )
 DEFAULT_FROM_EMAIL = config(
     "DEFAULT_FROM_EMAIL",

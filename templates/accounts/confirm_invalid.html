@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Ссылка недействительна — Купи-Продай{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-6">
+    <div class="card shadow-sm">
+      <div class="card-body p-4 text-center">
+        <h1 class="h4 mb-3">Ссылка недействительна или устарела</h1>
+        <p class="text-muted mb-4">
+          Ссылка для подтверждения email недействительна или срок её действия истёк.
+        </p>
+        <p class="text-muted small mb-0">
+          <a href="{% url 'accounts:register' %}">Зарегистрироваться заново</a>
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
