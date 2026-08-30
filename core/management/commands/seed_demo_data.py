@@ -76,9 +76,9 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS(
             "\nГотово. Учётные записи для входа:\n"
-            f"  Администратор: {admin_user.username} / AdminDemo123!\n"
-            f"  Продавец:      {seller.username} / SellerDemo123!\n"
-            f"  Покупатель:    {buyer.username} / BuyerDemo123!\n"
+            f"  Администратор: {admin_user.email} / AdminDemo123!\n"
+            f"  Продавец:      {seller.email} / SellerDemo123!\n"
+            f"  Покупатель:    {buyer.email} / BuyerDemo123!\n"
             "\nОткройте /matches/ под продавцом или покупателем, чтобы увидеть "
             "найденное автоматическое сопоставление (Экран 4)."
         ))

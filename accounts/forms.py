@@ -15,36 +15,45 @@ UserProfileForm / SellerProfileForm
 """
 
 from django import forms
+from django.contrib.auth import authenticate
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 
 from .models import SellerProfile, User
 
 
 class LoginForm(AuthenticationForm):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["username"].widget.attrs["class"] = "form-control"
-        self.fields["username"].label = "Логин"
-        self.fields["password"].widget.attrs["class"] = "form-control"
-        self.fields["password"].label = "Пароль"
+    username = forms.EmailField(
+        label="Email",
+        widget=forms.EmailInput(attrs={
+            "class": "form-control",
+            "placeholder": "you@example.com",
+            "autofocus": True,
+        }),
+    )
+    password = forms.CharField(
+        label="Пароль",
+        widget=forms.PasswordInput(attrs={"class": "form-control"}),
+    )
 
     def clean(self):
-        username = self.cleaned_data.get("username")
+        email = self.cleaned_data.get("username")
         password = self.cleaned_data.get("password")
 
-        if username and password:
-            from .models import User
+        if email and password:
             try:
-                user = User.objects.get(username=username)
-                if not user.is_active:
-                    raise forms.ValidationError(
-                        "Подтвердите email перед входом",
-                        code="inactive_user",
-                    )
+                user_obj = User.objects.get(email__iexact=email)
             except User.DoesNotExist:
-                pass
+                raise self.get_invalid_login_error()
 
-        return super().clean()
+            self.user_cache = authenticate(
+                self.request, username=user_obj.username, password=password
+            )
+            if self.user_cache is None:
+                raise self.get_invalid_login_error()
+            else:
+                self.confirm_login_allowed(self.user_cache)
+
+        return self.cleaned_data
 
 
 class RegistrationForm(UserCreationForm):

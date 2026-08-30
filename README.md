@@ -78,11 +78,11 @@ python manage.py seed_demo_data
 
 После выполнения будут доступны:
 
-| Роль | Логин | Пароль |
+| Роль | Email для входа | Пароль |
 |---|---|---|
-| Администратор | `admin_demo` | `AdminDemo123!` |
-| Продавец | `seller_demo` | `SellerDemo123!` |
-| Покупатель | `buyer_demo` | `BuyerDemo123!` |
+| Администратор | `admin@kupi-prodai.local` | `AdminDemo123!` |
+| Продавец | `seller@example.com` | `SellerDemo123!` |
+| Покупатель | `buyer@example.com` | `BuyerDemo123!` |
 
 Зайдите под продавцом или покупателем и откройте раздел **«Совпадения»**
 — вы увидите автоматически найденное сопоставление с явным указанием
