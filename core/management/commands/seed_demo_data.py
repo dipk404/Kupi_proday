@@ -5,11 +5,9 @@ core/management/commands/seed_demo_data.py
 примера из ЛР1 (раздел 11 «Разработка контрольного примера»):
 
     Предложение продавца: «Яблоки сорт Фуджи», 500 кг, 80 руб/кг,
-        «Самовывоз», «Наличные», seller@example.com.
+        «Самовывоз», «Наличные», user_demo.
     Запрос покупателя: «Яблоки», 300 кг, 70–90 руб/кг, «Безнал»,
-        buyer@example.com.
-    Ожидаемый результат: система находит предложение как потенциально
-        подходящее для запроса, с указанием расхождения по форме оплаты.
+        user_demo.
 
 Использование:
     python manage.py seed_demo_data
@@ -35,41 +33,37 @@ class Command(BaseCommand):
             role=User.Role.ADMIN, phone="+375290000000", password="AdminDemo123!",
             is_staff=True, is_superuser=True,
         )
-        seller = self._get_or_create_user(
-            username="seller_demo", email="seller@example.com",
-            role=User.Role.SELLER, phone="+375291234567", password="SellerDemo123!",
-        )
-        buyer = self._get_or_create_user(
-            username="buyer_demo", email="buyer@example.com",
-            role=User.Role.BUYER, phone="+375297654321", password="BuyerDemo123!",
+        user_demo = self._get_or_create_user(
+            username="user_demo", email="user@kupi-prodai.local",
+            role=User.Role.USER, phone="+375291234567", password="UserDemo123!",
         )
 
         ad, ad_created = Ad.objects.get_or_create(
-            seller=seller,
+            seller=user_demo,
             product_name="Яблоки сорт Фуджи",
             defaults=dict(
                 volume=500, unit="kg", price=80,
                 shipping_conditions="Самовывоз", payment_method="cash",
-                contact="seller@example.com",
+                contact="user@kupi-prodai.local",
                 note="Посредников прошу не беспокоить",
             ),
         )
         if ad_created:
-            ad.publish()  # запускает автосопоставление (matching/services.py)
+            ad.publish()
             self.stdout.write(self.style.SUCCESS(f"Создано и опубликовано объявление: {ad}"))
         else:
             self.stdout.write("Объявление уже существует — пропуск.")
 
         req, req_created = BuyRequest.objects.get_or_create(
-            buyer=buyer,
+            buyer=user_demo,
             product_name="Яблоки",
             defaults=dict(
                 volume=300, unit="kg", price_min=70, price_max=90,
-                payment_method="cashless", contact="buyer@example.com",
+                payment_method="cashless", contact="user@kupi-prodai.local",
             ),
         )
         if req_created:
-            req.activate()  # запускает автосопоставление
+            req.activate()
             self.stdout.write(self.style.SUCCESS(f"Создан и активирован запрос: {req}"))
         else:
             self.stdout.write("Запрос уже существует — пропуск.")
@@ -77,10 +71,9 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(
             "\nГотово. Учётные записи для входа:\n"
             f"  Администратор: {admin_user.email} / AdminDemo123!\n"
-            f"  Продавец:      {seller.email} / SellerDemo123!\n"
-            f"  Покупатель:    {buyer.email} / BuyerDemo123!\n"
-            "\nОткройте /matches/ под продавцом или покупателем, чтобы увидеть "
-            "найденное автоматическое сопоставление (Экран 4)."
+            f"  Пользователь:  {user_demo.email} / UserDemo123!\n"
+            "\nПользователь (user_demo) одновременно является продавцом и "
+            "покупателем — у него есть и объявление, и запрос."
         ))
 
     @staticmethod

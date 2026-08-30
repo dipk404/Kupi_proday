@@ -59,12 +59,20 @@ class RoleRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
         return user.is_superuser or user.role in self.allowed_roles
 
 
-class SellerRequiredMixin(RoleRequiredMixin):
-    allowed_roles = (User.Role.SELLER,)
+class SellerRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
+    raise_exception = True
+
+    def test_func(self):
+        user = self.request.user
+        return user.is_superuser or user.is_seller
 
 
-class BuyerRequiredMixin(RoleRequiredMixin):
-    allowed_roles = (User.Role.BUYER,)
+class BuyerRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
+    raise_exception = True
+
+    def test_func(self):
+        user = self.request.user
+        return user.is_superuser or user.is_buyer
 
 
 class AdminRequiredMixin(RoleRequiredMixin):

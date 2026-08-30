@@ -13,24 +13,25 @@
           &nbsp;·&nbsp; На платформе с {{ request.user.date_joined|date:"d.m.Y" }}
         </p>
 
-        {% if profile %}
+        {% if profiles.seller or profiles.buyer %}
           <div class="row text-center mb-4">
-            {% if request.user.is_seller %}
+            {% if profiles.seller %}
               <div class="col">
-                <div class="fs-4 fw-bold">{{ profile.rating|floatformat:1 }}</div>
-                <div class="text-muted small">Рейтинг</div>
+                <div class="fs-4 fw-bold">{{ profiles.seller.rating|floatformat:1 }}</div>
+                <div class="text-muted small">Рейтинг (продавец)</div>
               </div>
               <div class="col">
-                <div class="fs-4 fw-bold">{{ profile.deals_count }}</div>
+                <div class="fs-4 fw-bold">{{ profiles.seller.deals_count }}</div>
                 <div class="text-muted small">Сделок совершено</div>
               </div>
-            {% elif request.user.is_buyer %}
+            {% endif %}
+            {% if profiles.buyer %}
               <div class="col">
-                <div class="fs-4 fw-bold">{{ profile.rating|floatformat:1 }}</div>
-                <div class="text-muted small">Рейтинг</div>
+                <div class="fs-4 fw-bold">{{ profiles.buyer.rating|floatformat:1 }}</div>
+                <div class="text-muted small">Рейтинг (покупатель)</div>
               </div>
               <div class="col">
-                <div class="fs-4 fw-bold">{{ profile.requests_count }}</div>
+                <div class="fs-4 fw-bold">{{ profiles.buyer.requests_count }}</div>
                 <div class="text-muted small">Запросов оставлено</div>
               </div>
             {% endif %}

@@ -35,7 +35,7 @@ class BuyRequest(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="buy_requests",
-        limit_choices_to={"role": "buyer"},
+        limit_choices_to={"buyer_profile__isnull": False},
         verbose_name="Покупатель",
     )
 

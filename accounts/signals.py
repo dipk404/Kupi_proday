@@ -1,10 +1,8 @@
 """
 При создании пользователя автоматически создаётся профиль,
-соответствующий его роли (SellerProfile / BuyerProfile / AdminProfile).
-
-Это гарантирует, что для любого User в базе всегда существует ровно
-один профиль нужного типа — независимо от того, создан ли пользователь
-через форму регистрации (Этап 2) или через админ-панель Django.
+соответствующий его роли:
+- Обычный пользователь (role=USER) получает SellerProfile И BuyerProfile.
+- Администратор (role=ADMIN) получает только AdminProfile.
 """
 
 from django.conf import settings
@@ -19,9 +17,8 @@ def create_role_profile(sender, instance: "User", created, **kwargs):
     if not created:
         return
 
-    if instance.role == User.Role.SELLER:
-        SellerProfile.objects.get_or_create(user=instance)
-    elif instance.role == User.Role.BUYER:
-        BuyerProfile.objects.get_or_create(user=instance)
-    elif instance.role == User.Role.ADMIN:
+    if instance.role == User.Role.ADMIN:
         AdminProfile.objects.get_or_create(user=instance)
+    else:
+        SellerProfile.objects.get_or_create(user=instance)
+        BuyerProfile.objects.get_or_create(user=instance)

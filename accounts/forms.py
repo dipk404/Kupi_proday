@@ -67,26 +67,15 @@ class RegistrationForm(UserCreationForm):
             "placeholder": "+375ХХХХХХХХХ",
         }),
     )
-    role = forms.ChoiceField(
-        choices=[
-            (User.Role.SELLER, User.Role.SELLER.label),
-            (User.Role.BUYER, User.Role.BUYER.label),
-        ],
-        label="Я хочу зарегистрироваться как",
-        widget=forms.RadioSelect,
-    )
 
     class Meta(UserCreationForm.Meta):
         model = User
-        fields = ("username", "email", "phone", "role")
+        fields = ("username", "email", "phone")
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for name, field in self.fields.items():
-            if name == "role":
-                field.widget.attrs["class"] = "form-check-input"
-            else:
-                field.widget.attrs["class"] = "form-control"
+            field.widget.attrs["class"] = "form-control"
 
     def clean_email(self):
         email = self.cleaned_data["email"]
@@ -106,9 +95,9 @@ class RegistrationForm(UserCreationForm):
         user = super().save(commit=False)
         user.email = self.cleaned_data["email"]
         user.phone = self.cleaned_data["phone"]
-        user.role = self.cleaned_data["role"]
+        user.role = User.Role.USER
         if commit:
-            user.save()  # сигнал post_save создаст нужный профиль автоматически
+            user.save()
         return user
 
 

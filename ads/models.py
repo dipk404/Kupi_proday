@@ -32,7 +32,7 @@ class Ad(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="ads",
-        limit_choices_to={"role": "seller"},
+        limit_choices_to={"seller_profile__isnull": False},
         verbose_name="Продавец",
     )
 

@@ -47,8 +47,7 @@ class User(AbstractUser):
     """
 
     class Role(models.TextChoices):
-        SELLER = "seller", "Продавец"
-        BUYER = "buyer", "Покупатель"
+        USER = "user", "Пользователь"
         ADMIN = "admin", "Администратор"
 
     email = models.EmailField("Email", unique=True)
@@ -64,7 +63,7 @@ class User(AbstractUser):
         ],
     )
     role = models.CharField(
-        "Роль", max_length=16, choices=Role.choices, default=Role.BUYER
+        "Роль", max_length=16, choices=Role.choices, default=Role.USER
     )
 
     REQUIRED_FIELDS = ["email"]  # username остаётся USERNAME_FIELD (логин)
@@ -79,25 +78,22 @@ class User(AbstractUser):
     # --- Удобные свойства для шаблонов и представлений ----------------------
     @property
     def is_seller(self):
-        return self.role == self.Role.SELLER
+        return hasattr(self, "seller_profile")
 
     @property
     def is_buyer(self):
-        return self.role == self.Role.BUYER
+        return hasattr(self, "buyer_profile")
 
     @property
     def is_admin_role(self):
-        # Отдельно от is_staff/is_superuser (служебных флагов Django),
-        # чтобы явно отражать бизнес-роль «Администратор» из ЛР16.
         return self.role == self.Role.ADMIN
 
-    def get_profile(self):
-        """Вернуть профиль, соответствующий роли пользователя (или None)."""
+    def get_profiles(self):
+        """Вернуть {'seller': SellerProfile|None, 'buyer': BuyerProfile|None}."""
         return {
-            self.Role.SELLER: getattr(self, "seller_profile", None),
-            self.Role.BUYER: getattr(self, "buyer_profile", None),
-            self.Role.ADMIN: getattr(self, "admin_profile", None),
-        }.get(self.role)
+            "seller": getattr(self, "seller_profile", None),
+            "buyer": getattr(self, "buyer_profile", None),
+        }
 
 
 class SellerProfile(models.Model):

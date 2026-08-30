@@ -14,20 +14,7 @@
           {% for field in form %}
             <div class="mb-3">
               <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-
-              {% if field.name == "role" %}
-                <div>
-                  {% for radio in field %}
-                    <div class="form-check form-check-inline">
-                      {{ radio.tag }}
-                      <label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
-                    </div>
-                  {% endfor %}
-                </div>
-              {% else %}
-                {{ field }}
-              {% endif %}
-
+              {{ field }}
               {% if field.help_text %}
                 <div class="form-text">{{ field.help_text }}</div>
               {% endif %}
