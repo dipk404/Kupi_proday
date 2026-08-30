@@ -49,7 +49,15 @@ class LoginForm(AuthenticationForm):
 
 class RegistrationForm(UserCreationForm):
     email = forms.EmailField(required=True, label="Email")
-    phone = forms.CharField(required=True, label="Контактный телефон", max_length=32)
+    phone = forms.CharField(
+        required=True,
+        label="Контактный телефон",
+        max_length=32,
+        widget=forms.TextInput(attrs={
+            "class": "form-control",
+            "placeholder": "+375ХХХХХХХХХ",
+        }),
+    )
     role = forms.ChoiceField(
         choices=[
             (User.Role.SELLER, User.Role.SELLER.label),
@@ -77,6 +85,14 @@ class RegistrationForm(UserCreationForm):
             raise forms.ValidationError("Пользователь с таким email уже зарегистрирован.")
         return email
 
+    def clean_phone(self):
+        phone = self.cleaned_data.get("phone")
+        if phone and User.objects.filter(phone=phone).exists():
+            raise forms.ValidationError(
+                "Пользователь с таким номером телефона уже зарегистрирован."
+            )
+        return phone
+
     def save(self, commit=True):
         user = super().save(commit=False)
         user.email = self.cleaned_data["email"]
@@ -94,8 +110,21 @@ class UserProfileForm(forms.ModelForm):
         labels = {"email": "Email", "phone": "Контактный телефон"}
         widgets = {
             "email": forms.EmailInput(attrs={"class": "form-control"}),
-            "phone": forms.TextInput(attrs={"class": "form-control"}),
+            "phone": forms.TextInput(attrs={
+                "class": "form-control",
+                "placeholder": "+375ХХХХХХХХХ",
+            }),
         }
+
+    def clean_phone(self):
+        phone = self.cleaned_data.get("phone")
+        if phone:
+            qs = User.objects.filter(phone=phone).exclude(pk=self.instance.pk)
+            if qs.exists():
+                raise forms.ValidationError(
+                    "Пользователь с таким номером телефона уже зарегистрирован."
+                )
+        return phone
 
 
 class SellerProfileForm(forms.ModelForm):
