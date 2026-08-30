@@ -105,6 +105,37 @@ python manage.py runserver
 Встроенная админ-панель Django (полный доступ ко всем моделям):
 <http://127.0.0.1:8000/admin/>.
 
+## Настройка реальной отправки email
+
+По умолчанию проект использует `console.EmailBackend` — письма печатаются
+в терминал, реальная отправка не происходит. Это удобно для разработки.
+
+Для реальной отправки писем (подтверждение регистрации и т.д.):
+
+1. Включите двухфакторную аутентификацию в аккаунте Google (Gmail) или
+   Яндекс.
+2. Создайте **пароль приложения** (App Password):
+   - Gmail: <https://myaccount.google.com/apppasswords>
+   - Яндекс: настройки аккаунта Яндекс ID → Пароли приложений.
+3. В `.env` пропишите:
+
+```env
+EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+EMAIL_HOST=smtp.gmail.com
+EMAIL_PORT=587
+EMAIL_USE_TLS=True
+EMAIL_USE_SSL=False
+EMAIL_HOST_USER=your_email@gmail.com
+EMAIL_HOST_PASSWORD=xxxx-xxxx-xxxx-xxxx
+DEFAULT_FROM_EMAIL=Купи-Продай <your_email@gmail.com>
+```
+
+Чтобы вернуться на console для разработки, замените `EMAIL_BACKEND` обратно:
+
+```env
+EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
+```
+
 ## Структура проекта и соответствие лабораторным работам
 
 | Приложение / файл | Соответствует | Содержание |
