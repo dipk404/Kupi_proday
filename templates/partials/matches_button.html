@@ -1,0 +1,5 @@
+{% if count %}
+  <a href="{% url 'matching:list' %}" class="btn btn-sm btn-outline-success">
+    Совпадений: {{ count }}
+  </a>
+{% endif %}

@@ -69,18 +69,14 @@
               <a href="{% url 'buyrequests:edit' req.pk %}" class="btn btn-sm btn-outline-secondary">Ред.</a>
               <a href="{% url 'buyrequests:archive' req.pk %}" class="btn btn-sm btn-outline-secondary">Арх.</a>
               <a href="{% url 'buyrequests:delete' req.pk %}" class="btn btn-sm btn-outline-danger">Удал.</a>
-              {% if req.matches.count %}
-                <a href="{% url 'matching:list' %}" class="btn btn-sm btn-outline-success">
-                  Совпадений: {{ req.matches.count }}
-                </a>
-              {% endif %}
+              {% include "partials/matches_button.html" with count=req.matches.count %}
             {% else %}
               <span class="text-muted small">—</span>
             {% endif %}
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="7" class="text-center text-muted py-4">Ничего не найдено.</td></tr>
+        <tr><td colspan="{% if mine %}7{% else %}6{% endif %}" class="text-center text-muted py-4">Ничего не найдено.</td></tr>
         {% endfor %}
       </tbody>
     </table>

@@ -81,18 +81,14 @@
               <a href="{% url 'ads:print' ad.pk %}" class="btn btn-sm btn-outline-secondary">Печать</a>
               <a href="{% url 'ads:archive' ad.pk %}" class="btn btn-sm btn-outline-secondary">Арх.</a>
               <a href="{% url 'ads:delete' ad.pk %}" class="btn btn-sm btn-outline-danger">Удал.</a>
-              {% if ad.matches.count %}
-                <a href="{% url 'matching:list' %}" class="btn btn-sm btn-outline-success">
-                  Совпадений: {{ ad.matches.count }}
-                </a>
-              {% endif %}
+              {% include "partials/matches_button.html" with count=ad.matches.count %}
             {% else %}
               <span class="text-muted small">—</span>
             {% endif %}
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="7" class="text-center text-muted py-4">Ничего не найдено.</td></tr>
+        <tr><td colspan="{% if mine %}7{% else %}6{% endif %}" class="text-center text-muted py-4">Ничего не найдено.</td></tr>
         {% endfor %}
       </tbody>
     </table>
