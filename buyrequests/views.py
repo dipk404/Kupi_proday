@@ -34,11 +34,6 @@ class BuyRequestListView(FilterListView):
                 qs = qs.filter(payment_method=data["payment_method"])
         return qs
 
-    def get_context_data(self, **kwargs):
-        ctx = super().get_context_data(**kwargs)
-        ctx["filter_form"] = getattr(self, "filter_form", self.filter_form_class())
-        return ctx
-
 
 class BuyRequestCreateView(BuyerRequiredMixin, CreateView):
     model = BuyRequest

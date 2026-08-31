@@ -17,6 +17,15 @@ from .models import Ad
 
 
 class AdForm(forms.ModelForm):
+    fieldsets = {
+        "product": ("Данные о товаре", [
+            "product_name", "volume", "unit", "price", "shipping_conditions",
+        ]),
+        "commercial": ("Коммерческие условия и контакт", [
+            "payment_method", "contact", "note", "image",
+        ]),
+    }
+
     class Meta:
         model = Ad
         fields = (

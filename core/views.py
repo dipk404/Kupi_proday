@@ -70,6 +70,8 @@ class FilterListView(ListView):
         ctx = super().get_context_data(**kwargs)
         ctx["mine"] = getattr(self, "show_mine", False)
         ctx["page_size"] = self.get_paginate_by(None)
+        if self.filter_form_class is not None:
+            ctx["filter_form"] = getattr(self, "filter_form", self.filter_form_class())
         return ctx
 
 
@@ -98,8 +100,12 @@ def home_view(request):
 @login_required
 def archive_view(request):
     user = request.user
-    archived_ads = Ad.objects.filter(seller=user, status=AdStatus.ARCHIVED)
-    archived_requests = BuyRequest.objects.filter(buyer=user, status=RequestStatus.ARCHIVED)
+    archived_ads = Ad.objects.filter(
+        seller=user, status=AdStatus.ARCHIVED
+    ).select_related("seller")
+    archived_requests = BuyRequest.objects.filter(
+        buyer=user, status=RequestStatus.ARCHIVED
+    ).select_related("buyer")
     deals = Deal.objects.filter(
         match__ad__seller=user
     ) | Deal.objects.filter(match__request__buyer=user)
