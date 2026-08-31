@@ -44,9 +44,9 @@ class FilterListView(ListView):
         return size if size in self.PAGE_SIZES else 10
 
     def _get_mine_qs(self):
-        """Вернуть queryset «Мои объявления/запросы» или None."""
-        if not (self.request.user.is_authenticated and self.owner_field):
-            return None
+        """Вернуть queryset «Мои объявления/запросы»."""
+        if not self.request.user.is_authenticated or not self.owner_field:
+            return self.model.objects.none()
         return self.model.objects.filter(**{self.owner_field: self.request.user}).exclude(
             status=self.deleted_status
         )
@@ -66,11 +66,11 @@ def home_view(request):
     if request.GET.get("q_submit"):
         search_type = request.GET.get("search_type", "ads")
         target = "ads:list" if search_type == "ads" else "buyrequests:list"
-        params = {
-            k: v
-            for k in ("product", "price_from", "price_to", "payment_method")
-            if (v := request.GET.get(k))
-        }
+        params = {}
+        for key in ("product", "price_from", "price_to", "payment_method"):
+            value = request.GET.get(key)
+            if value:
+                params[key] = value
         url = reverse(target)
         if params:
             url += "?" + urlencode(params)
