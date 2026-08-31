@@ -77,7 +77,7 @@ def confirm_email_view(request, uidb64, token):
     if user is not None and default_token_generator.check_token(user, token):
         user.is_active = True
         user.save(update_fields=["is_active"])
-        login(request, user)
+        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
         messages.success(request, "Email успешно подтверждён. Добро пожаловать!")
         return redirect("core:home")
 
@@ -133,6 +133,8 @@ def user_list_view(request):
 
 @admin_required
 def user_block_view(request, pk):
+    if request.method != "POST":
+        return redirect("accounts:user_list")
     target = get_object_or_404(User, pk=pk)
     if target.pk == request.user.pk:
         messages.error(request, "Нельзя заблокировать самого себя.")

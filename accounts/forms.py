@@ -20,6 +20,8 @@ from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 
 from .models import SellerProfile, User
 
+PHONE_TAKEN_MSG = "Пользователь с таким номером телефона уже зарегистрирован."
+
 
 class LoginForm(AuthenticationForm):
     username = forms.EmailField(
@@ -85,9 +87,7 @@ class RegistrationForm(UserCreationForm):
     def clean_phone(self):
         phone = self.cleaned_data.get("phone")
         if phone and User.objects.filter(phone=phone).exists():
-            raise forms.ValidationError(
-                "Пользователь с таким номером телефона уже зарегистрирован."
-            )
+            raise forms.ValidationError(PHONE_TAKEN_MSG)
         return phone
 
     def save(self, commit=True):
@@ -119,9 +119,7 @@ class UserProfileForm(forms.ModelForm):
         if phone:
             qs = User.objects.filter(phone=phone).exclude(pk=self.instance.pk)
             if qs.exists():
-                raise forms.ValidationError(
-                    "Пользователь с таким номером телефона уже зарегистрирован."
-                )
+                raise forms.ValidationError(PHONE_TAKEN_MSG)
         return phone
 
 

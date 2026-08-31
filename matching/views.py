@@ -30,7 +30,19 @@ class MatchListView(LoginRequiredMixin, ListView):
     model = Match
     template_name = "matching/match_list.html"
     context_object_name = "matches"
-    paginate_by = 10
+    PAGE_SIZES = (10, 20, 50)
+
+    def get_paginate_by(self, queryset):
+        try:
+            size = int(self.request.GET.get("page_size", 10))
+        except (TypeError, ValueError):
+            size = 10
+        return size if size in self.PAGE_SIZES else 10
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["page_size"] = self.get_paginate_by(None)
+        return ctx
 
     def get_queryset(self):
         user = self.request.user

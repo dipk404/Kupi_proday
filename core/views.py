@@ -109,7 +109,9 @@ def archive_view(request):
     ).select_related("buyer")
     deals = Deal.objects.filter(
         Q(match__ad__seller=user) | Q(match__request__buyer=user)
-    ).distinct().select_related("match__ad", "match__request")
+    ).distinct().select_related(
+        "match__ad__seller", "match__request__buyer"
+    )
 
     return render(request, "core/archive.html", {
         "archived_ads": archived_ads,

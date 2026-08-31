@@ -117,8 +117,20 @@ class AdModerationListView(AdminRequiredMixin, ListView):
     model = Ad
     template_name = "ads/ad_moderation_list.html"
     context_object_name = "ads"
-    paginate_by = 20
+    PAGE_SIZES = (10, 20, 50)
     queryset = Ad.objects.filter(status=AdStatus.MODERATION).select_related("seller")
+
+    def get_paginate_by(self, queryset):
+        try:
+            size = int(self.request.GET.get("page_size", 10))
+        except (TypeError, ValueError):
+            size = 10
+        return size if size in self.PAGE_SIZES else 10
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["page_size"] = self.get_paginate_by(None)
+        return ctx
 
 
 @admin_required
