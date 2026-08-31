@@ -1,0 +1,8 @@
+<form method="post" action="{{ approve_url }}" class="d-inline">
+  {% csrf_token %}
+  <button type="submit" class="btn btn-sm btn-success">Одобрить</button>
+</form>
+<form method="post" action="{{ reject_url }}" class="d-inline">
+  {% csrf_token %}
+  <button type="submit" class="btn btn-sm btn-outline-danger">Отклонить</button>
+</form>

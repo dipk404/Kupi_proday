@@ -23,14 +23,9 @@
           <td>{{ ad.get_payment_method_display }}</td>
           <td>{{ ad.created_at|date:"d.m.Y H:i" }}</td>
           <td class="text-nowrap">
-            <form method="post" action="{% url 'ads:moderate_approve' ad.pk %}" class="d-inline">
-              {% csrf_token %}
-              <button type="submit" class="btn btn-sm btn-success">Одобрить</button>
-            </form>
-            <form method="post" action="{% url 'ads:moderate_reject' ad.pk %}" class="d-inline">
-              {% csrf_token %}
-              <button type="submit" class="btn btn-sm btn-outline-danger">Отклонить</button>
-            </form>
+            {% url 'ads:moderate_approve' ad.pk as approve %}
+            {% url 'ads:moderate_reject' ad.pk as reject %}
+            {% include "partials/moderation_actions.html" with approve_url=approve reject_url=reject %}
           </td>
         </tr>
         {% empty %}

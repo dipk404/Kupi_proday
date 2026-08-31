@@ -23,14 +23,9 @@
           <td>{{ req.get_payment_method_display }}</td>
           <td>{{ req.created_at|date:"d.m.Y H:i" }}</td>
           <td class="text-nowrap">
-            <form method="post" action="{% url 'buyrequests:moderate_approve' req.pk %}" class="d-inline">
-              {% csrf_token %}
-              <button type="submit" class="btn btn-sm btn-success">Одобрить</button>
-            </form>
-            <form method="post" action="{% url 'buyrequests:moderate_reject' req.pk %}" class="d-inline">
-              {% csrf_token %}
-              <button type="submit" class="btn btn-sm btn-outline-danger">Отклонить</button>
-            </form>
+            {% url 'buyrequests:moderate_approve' req.pk as approve %}
+            {% url 'buyrequests:moderate_reject' req.pk as reject %}
+            {% include "partials/moderation_actions.html" with approve_url=approve reject_url=reject %}
           </td>
         </tr>
         {% empty %}
