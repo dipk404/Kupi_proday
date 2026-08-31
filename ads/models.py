@@ -15,6 +15,7 @@ from django.conf import settings
 from django.db import models
 
 from core.choices import PaymentMethod, Unit
+from core.models import StatusTransitionMixin
 
 
 class AdStatus(models.TextChoices):
@@ -25,8 +26,10 @@ class AdStatus(models.TextChoices):
     DELETED = "deleted", "Удалено"
 
 
-class Ad(models.Model):
+class Ad(StatusTransitionMixin, models.Model):
     """Предложение продавца («Объявление» в ЛР16)."""
+
+    Status = AdStatus
 
     seller = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -84,20 +87,5 @@ class Ad(models.Model):
     def publish(self):
         self.status = AdStatus.PUBLISHED
         self.save(update_fields=["status", "updated_at"])
-        # Автоматическое сопоставление (ТЗ ЛР2-3, класс СистемаСопоставления ЛР16).
-        # Локальный импорт — чтобы избежать циклической зависимости
-        # ads <-> matching (matching.models уже импортирует ads.models).
         from matching.services import find_matches_for_ad
         find_matches_for_ad(self)
-
-    def reject(self):
-        self.status = AdStatus.REJECTED
-        self.save(update_fields=["status", "updated_at"])
-
-    def archive(self):
-        self.status = AdStatus.ARCHIVED
-        self.save(update_fields=["status", "updated_at"])
-
-    def soft_delete(self):
-        self.status = AdStatus.DELETED
-        self.save(update_fields=["status", "updated_at"])

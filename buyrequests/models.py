@@ -18,6 +18,7 @@ from django.conf import settings
 from django.db import models
 
 from core.choices import PaymentMethod, Unit
+from core.models import StatusTransitionMixin
 
 
 class RequestStatus(models.TextChoices):
@@ -28,8 +29,10 @@ class RequestStatus(models.TextChoices):
     DELETED = "deleted", "Удалено"
 
 
-class BuyRequest(models.Model):
+class BuyRequest(StatusTransitionMixin, models.Model):
     """Запрос покупателя («Запрос» в ЛР16)."""
+
+    Status = RequestStatus
 
     buyer = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -85,15 +88,3 @@ class BuyRequest(models.Model):
         self.save(update_fields=["status", "updated_at"])
         from matching.services import find_matches_for_request
         find_matches_for_request(self)
-
-    def reject(self):
-        self.status = RequestStatus.REJECTED
-        self.save(update_fields=["status", "updated_at"])
-
-    def archive(self):
-        self.status = RequestStatus.ARCHIVED
-        self.save(update_fields=["status", "updated_at"])
-
-    def soft_delete(self):
-        self.status = RequestStatus.DELETED
-        self.save(update_fields=["status", "updated_at"])
