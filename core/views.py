@@ -35,6 +35,7 @@ class FilterListView(ListView):
     owner_field = ""      # 'seller' или 'buyer' — задаётся в подклассе
     public_status = ""    # статус для публичного списка — задаётся в подклассе
     deleted_status = ""   # статус «Удалено» для исключения из «моих»
+    filter_form_class = None  # форма фильтрации — задаётся в подклассе
 
     def get_paginate_by(self, queryset):
         try:
@@ -54,6 +55,18 @@ class FilterListView(ListView):
     def _get_public_qs(self):
         """Вернуть публичный queryset."""
         return self.model.objects.filter(status=self.public_status)
+
+    def _apply_filters(self, qs):
+        """Применить фильтры из формы к queryset. Переопределяется в подклассе."""
+        return qs
+
+    def get_queryset(self):
+        show_mine = self.mine_only or self.request.GET.get("mine") == "1"
+        qs = self._get_mine_qs() if show_mine else self._get_public_qs()
+        if not show_mine:
+            self.show_mine = False
+        qs = self._apply_filters(qs)
+        return qs
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)

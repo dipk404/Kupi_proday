@@ -98,9 +98,6 @@ DATABASES = {
 # для Продавца/Покупателя/Администратора).
 AUTH_USER_MODEL = "accounts.User"
 
-# Именованные маршруты accounts:login / core:home появятся на Этапе 2-3,
-# когда будут добавлены views и urls.py приложений. Пока используются
-# простые пути, чтобы settings.py не зависел от ещё не написанных urls.
 LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/"

@@ -31,14 +31,10 @@ class AdListView(FilterListView):
     owner_field = "seller"
     public_status = AdStatus.PUBLISHED
     deleted_status = AdStatus.DELETED
+    filter_form_class = AdFilterForm
 
-    def get_queryset(self):
-        show_mine = self.mine_only or self.request.GET.get("mine") == "1"
-        qs = self._get_mine_qs() if show_mine else self._get_public_qs()
-        if not show_mine:
-            self.show_mine = False
-
-        self.filter_form = AdFilterForm(self.request.GET or None)
+    def _apply_filters(self, qs):
+        self.filter_form = self.filter_form_class(self.request.GET or None)
         if self.filter_form.is_valid():
             data = self.filter_form.cleaned_data
             if data.get("product"):
@@ -53,7 +49,7 @@ class AdListView(FilterListView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx["filter_form"] = self.filter_form
+        ctx["filter_form"] = getattr(self, "filter_form", self.filter_form_class())
         return ctx
 
 
