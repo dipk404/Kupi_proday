@@ -19,14 +19,8 @@ accounts/models.py
                                      django.contrib.auth views (Этап 2)
         редактироватьПрофиль()   -> реализуется view'ю профиля (Этап 2/3)
 
-    Продавец   -> SellerProfile (OneToOne к User, role=SELLER)
-        рейтинг         -> rating
-        кол-воСделок    -> deals_count
-        компания        -> company
-
-    Покупатель -> BuyerProfile (OneToOne к User, role=BUYER)
-        рейтинг         -> rating
-        кол-воЗапросов  -> requests_count
+    Каждый обычный пользователь (role=USER) автоматически получает
+    SellerProfile И BuyerProfile (создаётся сигналом post_save).
 
     Администратор -> AdminProfile (OneToOne к User, role=ADMIN)
         уровеньДоступа  -> access_level

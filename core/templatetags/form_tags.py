@@ -2,6 +2,21 @@ from django import template
 
 register = template.Library()
 
+# Django message tags → Bootstrap 5 alert classes
+MESSAGE_TAG_MAP = {
+    "debug": "secondary",
+    "info": "info",
+    "success": "success",
+    "warning": "warning",
+    "error": "danger",
+}
+
+
+@register.filter
+def bootstrap_alert(tag):
+    """Map Django message tag to Bootstrap alert class."""
+    return MESSAGE_TAG_MAP.get(tag, "info")
+
 
 @register.filter
 def fieldset_fields(form, fieldset_name):

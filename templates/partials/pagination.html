@@ -1,4 +1,5 @@
 {% if is_paginated %}
+{% with ps=page_size|default:10 %}
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
   <div class="d-flex align-items-center gap-2">
     {% if page_obj.has_previous %}
@@ -21,10 +22,11 @@
     {% endfor %}
     <label class="mb-0">Записей на странице:</label>
     <select name="page_size" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
-      <option value="10" {% if page_size == 10 %}selected{% endif %}>10</option>
-      <option value="20" {% if page_size == 20 %}selected{% endif %}>20</option>
-      <option value="50" {% if page_size == 50 %}selected{% endif %}>50</option>
+      <option value="10" {% if ps == 10 %}selected{% endif %}>10</option>
+      <option value="20" {% if ps == 20 %}selected{% endif %}>20</option>
+      <option value="50" {% if ps == 50 %}selected{% endif %}>50</option>
     </select>
   </form>
 </div>
+{% endwith %}
 {% endif %}

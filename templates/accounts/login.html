@@ -14,14 +14,9 @@
 
         <form method="post" novalidate>
           {% csrf_token %}
-          <div class="mb-3">
-            <label class="form-label" for="{{ form.username.id_for_label }}">Email</label>
-            {{ form.username }}
-          </div>
-          <div class="mb-3">
-            <label class="form-label" for="{{ form.password.id_for_label }}">Пароль</label>
-            {{ form.password }}
-          </div>
+          {% for field in form %}
+            {% include "partials/form_field.html" %}
+          {% endfor %}
           <input type="hidden" name="next" value="{{ next }}">
           <button type="submit" class="btn btn-dark w-100">Войти</button>
         </form>

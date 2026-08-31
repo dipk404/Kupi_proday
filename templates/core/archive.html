@@ -21,7 +21,7 @@
           <td>{{ ad.updated_at|date:"d.m.Y" }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="4" class="text-center text-muted py-3">Архив пуст.</td></tr>
+        <tr><td colspan="4" class="text-center text-muted py-4">Архив пуст.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -44,7 +44,7 @@
           <td>{{ req.updated_at|date:"d.m.Y" }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="4" class="text-center text-muted py-3">Архив пуст.</td></tr>
+        <tr><td colspan="4" class="text-center text-muted py-4">Архив пуст.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -69,7 +69,7 @@
           <td>{{ deal.created_at|date:"d.m.Y" }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="5" class="text-center text-muted py-3">Сделок пока нет.</td></tr>
+        <tr><td colspan="5" class="text-center text-muted py-4">Сделок пока нет.</td></tr>
         {% endfor %}
       </tbody>
     </table>
