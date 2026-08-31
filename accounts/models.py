@@ -111,7 +111,7 @@ class SellerProfile(models.Model):
         verbose_name_plural = "Профили продавцов"
 
     def __str__(self):
-        return f"Продавец: {self.user.username}"
+        return f"Продавец: {self.user.email}"
 
 
 class BuyerProfile(models.Model):
@@ -128,7 +128,7 @@ class BuyerProfile(models.Model):
         verbose_name_plural = "Профили покупателей"
 
     def __str__(self):
-        return f"Покупатель: {self.user.username}"
+        return f"Покупатель: {self.user.email}"
 
 
 class AdminProfile(models.Model):
@@ -145,4 +145,4 @@ class AdminProfile(models.Model):
         verbose_name_plural = "Профили администраторов"
 
     def __str__(self):
-        return f"Администратор: {self.user.username}"
+        return f"Администратор: {self.user.email}"

@@ -31,7 +31,7 @@
         <tr><th>Цена за единицу</th><td>{{ ad.price }} руб.</td></tr>
         <tr><th>Условия продажи-отгрузки</th><td>{{ ad.shipping_conditions|default:"—" }}</td></tr>
         <tr><th>Форма оплаты</th><td>{{ ad.get_payment_method_display }}</td></tr>
-        <tr><th>Контакт</th><td>{{ ad.contact }}</td></tr>
+        <tr><th>Контакт</th><td>{{ ad.seller.email }} · {{ ad.contact }}</td></tr>
         {% if ad.note %}<tr><th>Примечание</th><td>{{ ad.note }}</td></tr>{% endif %}
         <tr><th>Дата размещения</th><td>{{ ad.created_at|date:"d.m.Y" }}</td></tr>
       </tbody>

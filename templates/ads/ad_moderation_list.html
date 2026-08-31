@@ -17,7 +17,7 @@
         {% for ad in ads %}
         <tr>
           <td>{{ ad.product_name }}</td>
-          <td>{{ ad.seller.username }}</td>
+          <td>{{ ad.seller.email }}</td>
           <td>{{ ad.volume }} {{ ad.get_unit_display }}</td>
           <td>{{ ad.price }} руб.</td>
           <td>{{ ad.get_payment_method_display }}</td>

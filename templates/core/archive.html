@@ -49,8 +49,8 @@
         {% for deal in deals %}
         <tr>
           <td>{{ deal.match.ad.product_name }}</td>
-          <td>{{ deal.match.ad.seller.username }}</td>
-          <td>{{ deal.match.request.buyer.username }}</td>
+          <td>{{ deal.match.ad.seller.email }}</td>
+          <td>{{ deal.match.request.buyer.email }}</td>
           <td>{{ deal.amount }} руб.</td>
           <td>{{ deal.created_at|date:"d.m.Y" }}</td>
         </tr>

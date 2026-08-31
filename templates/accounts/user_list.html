@@ -16,7 +16,7 @@
       <tbody>
         {% for u in users %}
         <tr>
-          <td>{{ u.username }}</td>
+          <td>{{ u.email }}</td>
           <td>{{ u.email }}</td>
           <td>{{ u.get_role_display }}</td>
           <td>{{ u.phone|default:"—" }}</td>

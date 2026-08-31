@@ -77,7 +77,7 @@ class BuyRequest(models.Model):
     def __str__(self):
         return (
             f"{self.product_name} — {self.price_min}–{self.price_max} руб. "
-            f"({self.buyer.username})"
+            f"({self.buyer.email})"
         )
 
     def activate(self):
