@@ -36,7 +36,8 @@ class Deal(models.Model):
         ordering = ["-created_at"]
 
     def __str__(self):
-        return f"Сделка №{self.pk} на {self.amount} руб."
+        pk = self.pk or "?"
+        return f"Сделка №{pk} на {self.amount} руб."
 
     def archive(self):
         """Перевод сделки и связанных объявления/запроса в архив."""

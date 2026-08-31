@@ -99,7 +99,7 @@ class AdDeleteView(AdOwnerMixin, DeleteView):
         return super().form_valid(form)
 
 
-@object_owner_required(Ad, "seller", "ads:my_ads")
+@object_owner_required(Ad, "seller", "ads:my_ads", select_related=("seller",))
 def ad_archive_view(request, pk, obj):
     if request.method != "POST":
         return redirect("ads:my_ads")
@@ -123,7 +123,7 @@ class AdModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx["page_size"] = self.get_paginate_by(None)
+        ctx["page_size"] = self.get_page_size()
         return ctx
 
 
@@ -131,7 +131,7 @@ class AdModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
 def ad_moderate_approve_view(request, pk):
     if request.method != "POST":
         return redirect("ads:moderation")
-    ad = get_object_or_404(Ad, pk=pk)
+    ad = get_object_or_404(Ad.objects.select_related("seller"), pk=pk)
     ad.publish()
     messages.success(request, f"Объявление «{ad.product_name}» опубликовано.")
     return redirect("ads:moderation")
@@ -141,7 +141,7 @@ def ad_moderate_approve_view(request, pk):
 def ad_moderate_reject_view(request, pk):
     if request.method != "POST":
         return redirect("ads:moderation")
-    ad = get_object_or_404(Ad, pk=pk)
+    ad = get_object_or_404(Ad.objects.select_related("seller"), pk=pk)
     ad.reject()
     messages.info(request, f"Объявление «{ad.product_name}» отклонено.")
     return redirect("ads:moderation")

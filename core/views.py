@@ -33,12 +33,15 @@ class PageSizeMixin:
 
     PAGE_SIZES = (10, 20, 50)
 
-    def get_paginate_by(self, queryset):
+    def get_page_size(self):
         try:
             size = int(self.request.GET.get("page_size", 10))
         except (TypeError, ValueError):
             size = 10
         return size if size in self.PAGE_SIZES else 10
+
+    def get_paginate_by(self, queryset):
+        return self.get_page_size()
 
 
 class FilterListView(PageSizeMixin, ListView):
@@ -77,7 +80,7 @@ class FilterListView(PageSizeMixin, ListView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx["mine"] = getattr(self, "show_mine", False)
-        ctx["page_size"] = self.get_paginate_by(None)
+        ctx["page_size"] = self.get_page_size()
         if self.filter_form_class is not None:
             ctx["filter_form"] = getattr(self, "filter_form", self.filter_form_class())
         return ctx

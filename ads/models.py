@@ -88,7 +88,7 @@ class Ad(StatusTransitionMixin, models.Model):
 
     def __str__(self):
         unit = self.get_unit_display()
-        return f"{self.product_name} — {self.price} руб./{unit} ({self.seller.email})"
+        return f"{self.product_name} — {self.price} руб./{unit}"
 
     # --- Переходы состояний (диаграмма состояний ЛР15) --------------------------
     def publish(self):

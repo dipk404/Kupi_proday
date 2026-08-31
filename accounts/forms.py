@@ -114,6 +114,14 @@ class UserProfileForm(forms.ModelForm):
             }),
         }
 
+    def clean_email(self):
+        email = self.cleaned_data.get("email")
+        if email:
+            qs = User.objects.filter(email__iexact=email).exclude(pk=self.instance.pk)
+            if qs.exists():
+                raise forms.ValidationError("Пользователь с таким email уже зарегистрирован.")
+        return email
+
     def clean_phone(self):
         phone = self.cleaned_data.get("phone")
         if phone:

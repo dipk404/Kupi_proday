@@ -80,25 +80,26 @@ def compare(ad: Ad, buy_request: BuyRequest):
 
 def _notify_match(match: Match):
     from notifications.models import Notification, NotificationType
-
-    Notification.objects.create(
-        user=match.ad.seller,
-        match=match,
-        notif_type=NotificationType.MATCH_FOUND,
-        text=(
-            f"Найдено совпадение: ваше объявление «{match.ad.product_name}» "
-            f"подходит под запрос покупателя ({match.match_percentage:.0f}%)."
+    Notification.objects.bulk_create([
+        Notification(
+            user=match.ad.seller,
+            match=match,
+            notif_type=NotificationType.MATCH_FOUND,
+            text=(
+                f"Найдено совпадение: ваше объявление «{match.ad.product_name}» "
+                f"подходит под запрос покупателя ({match.match_percentage:.0f}%)."
+            ),
         ),
-    )
-    Notification.objects.create(
-        user=match.request.buyer,
-        match=match,
-        notif_type=NotificationType.MATCH_FOUND,
-        text=(
-            f"Найдено совпадение: объявление «{match.ad.product_name}» "
-            f"подходит под ваш запрос ({match.match_percentage:.0f}%)."
+        Notification(
+            user=match.request.buyer,
+            match=match,
+            notif_type=NotificationType.MATCH_FOUND,
+            text=(
+                f"Найдено совпадение: объявление «{match.ad.product_name}» "
+                f"подходит под ваш запрос ({match.match_percentage:.0f}%)."
+            ),
         ),
-    )
+    ])
 
 
 def _save_match(ad: Ad, buy_request: BuyRequest):

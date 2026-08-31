@@ -16,7 +16,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.generic import ListView
 
@@ -35,7 +35,7 @@ class MatchListView(LoginRequiredMixin, PageSizeMixin, ListView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx["page_size"] = self.get_paginate_by(None)
+        ctx["page_size"] = self.get_page_size()
         return ctx
 
     def get_queryset(self):
@@ -81,22 +81,35 @@ def confirm_match_view(request, pk, match):
         if match.status not in (MatchStatus.FOUND, MatchStatus.NOTIFIED):
             messages.info(request, "Сделка уже обработана.")
             return redirect("matching:detail", pk=match.pk)
+        if match.ad.status != "published" or match.request.status != "active":
+            messages.warning(request, "Объявление или запрос уже не в активном статусе.")
+            return redirect("matching:detail", pk=match.pk)
         with transaction.atomic():
+            match.confirm()
             deal, created = Deal.objects.get_or_create(
                 match=match,
                 defaults={"amount": match.ad.price * match.ad.volume},
             )
             deal.archive()
-            match.confirm()
 
+            from accounts.models import SellerProfile, BuyerProfile
+            SellerProfile.objects.filter(user=match.ad.seller).update(
+                deals_count=F("deals_count") + 1
+            )
+            BuyerProfile.objects.filter(user=match.request.buyer).update(
+                requests_count=F("requests_count") + 1
+            )
+
+            acting_user = request.user
             for user, text in (
                 (match.ad.seller, "Сделка подтверждена, объявление перенесено в архив."),
                 (match.request.buyer, "Сделка подтверждена, запрос перенесён в архив."),
             ):
-                Notification.objects.create(
-                    user=user, match=match,
-                    notif_type=NotificationType.DEAL_CONFIRMED, text=text,
-                )
+                if user != acting_user:
+                    Notification.objects.create(
+                        user=user, match=match,
+                        notif_type=NotificationType.DEAL_CONFIRMED, text=text,
+                    )
         messages.success(request, "Сделка завершена, объявление и запрос перенесены в архив.")
     return redirect("matching:detail", pk=match.pk)
 

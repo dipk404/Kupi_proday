@@ -89,8 +89,7 @@ class BuyRequest(StatusTransitionMixin, models.Model):
 
     def __str__(self):
         return (
-            f"{self.product_name} — {self.price_min}–{self.price_max} руб. "
-            f"({self.buyer.email})"
+            f"{self.product_name} — {self.price_min}–{self.price_max} руб."
         )
 
     def activate(self):

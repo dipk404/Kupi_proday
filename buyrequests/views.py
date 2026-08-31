@@ -87,7 +87,7 @@ class BuyRequestDeleteView(RequestOwnerMixin, DeleteView):
         return super().form_valid(form)
 
 
-@object_owner_required(BuyRequest, "buyer", "buyrequests:my_requests")
+@object_owner_required(BuyRequest, "buyer", "buyrequests:my_requests", select_related=("buyer",))
 def request_archive_view(request, pk, obj):
     if request.method != "POST":
         return redirect("buyrequests:my_requests")
@@ -106,7 +106,7 @@ class RequestModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx["page_size"] = self.get_paginate_by(None)
+        ctx["page_size"] = self.get_page_size()
         return ctx
 
 
@@ -114,7 +114,7 @@ class RequestModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
 def request_moderate_approve_view(request, pk):
     if request.method != "POST":
         return redirect("buyrequests:moderation")
-    obj = get_object_or_404(BuyRequest, pk=pk)
+    obj = get_object_or_404(BuyRequest.objects.select_related("buyer"), pk=pk)
     obj.activate()
     messages.success(request, f"Запрос «{obj.product_name}» активирован.")
     return redirect("buyrequests:moderation")
@@ -124,7 +124,7 @@ def request_moderate_approve_view(request, pk):
 def request_moderate_reject_view(request, pk):
     if request.method != "POST":
         return redirect("buyrequests:moderation")
-    obj = get_object_or_404(BuyRequest, pk=pk)
+    obj = get_object_or_404(BuyRequest.objects.select_related("buyer"), pk=pk)
     obj.reject()
     messages.info(request, f"Запрос «{obj.product_name}» отклонён.")
     return redirect("buyrequests:moderation")
