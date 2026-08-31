@@ -18,6 +18,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.http import urlencode
 
+from accounts.permissions import admin_required
 from accounts.models import User
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
@@ -65,10 +66,8 @@ def archive_view(request):
     })
 
 
-@login_required
+@admin_required
 def admin_dashboard_view(request):
-    if not (request.user.is_superuser or request.user.is_admin_role):
-        return redirect("core:home")
     context = {
         "pending_ads_count": Ad.objects.filter(status=AdStatus.MODERATION).count(),
         "pending_requests_count": BuyRequest.objects.filter(status=RequestStatus.MODERATION).count(),
