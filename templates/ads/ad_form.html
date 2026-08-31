@@ -17,7 +17,7 @@
 
           <p class="text-uppercase text-muted small mb-2">Данные о товаре</p>
           {% for field in form %}
-            {% if field.name in "product_name,volume,unit,price,shipping_conditions" %}
+            {% if forloop.counter <= 5 %}
               <div class="mb-3">
                 <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
                 {{ field }}
@@ -29,7 +29,7 @@
           <hr class="my-4">
           <p class="text-uppercase text-muted small mb-2">Коммерческие условия и контакт</p>
           {% for field in form %}
-            {% if field.name in "payment_method,contact,note,image" %}
+            {% if forloop.counter > 5 %}
               <div class="mb-3">
                 <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
                 {{ field }}

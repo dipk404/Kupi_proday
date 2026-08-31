@@ -8,11 +8,9 @@
       <div class="card-body p-4">
         <h1 class="h4 mb-4">Вход в систему</h1>
 
-        {% if form.errors %}
-          {% for error in form.non_field_errors %}
-            <div class="alert alert-danger">{{ error }}</div>
-          {% endfor %}
-        {% endif %}
+        {% for error in form.non_field_errors %}
+          <div class="alert alert-danger">{{ error }}</div>
+        {% endfor %}
 
         <form method="post" novalidate>
           {% csrf_token %}
