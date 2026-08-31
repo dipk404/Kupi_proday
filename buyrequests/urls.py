@@ -17,6 +17,14 @@ urlpatterns = [
     path("<int:pk>/delete/", views.BuyRequestDeleteView.as_view(), name="delete"),
     path("<int:pk>/archive/", views.request_archive_view, name="archive"),
     path("moderation/", views.RequestModerationListView.as_view(), name="moderation"),
-    path("moderation/<int:pk>/approve/", views.request_moderate_approve_view, name="moderate_approve"),
-    path("moderation/<int:pk>/reject/", views.request_moderate_reject_view, name="moderate_reject"),
+    path(
+        "moderation/<int:pk>/approve/",
+        views.request_moderate_approve_view,
+        name="moderate_approve",
+    ),
+    path(
+        "moderation/<int:pk>/reject/",
+        views.request_moderate_reject_view,
+        name="moderate_reject",
+    ),
 ]

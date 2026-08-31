@@ -31,7 +31,7 @@ def _product_names_match(name_a: str, name_b: str) -> bool:
     return bool(a) and bool(b) and (a in b or b in a)
 
 
-def compare(ad: Ad, request: BuyRequest):
+def compare(ad: Ad, buy_request: BuyRequest):
     """
     Сравнивает объявление и запрос по критериям (товар, цена, объём,
     форма оплаты). Возвращает (процент_совпадения, mismatches).
@@ -41,37 +41,37 @@ def compare(ad: Ad, request: BuyRequest):
     criteria_count = 0
 
     criteria_count += 1
-    if _product_names_match(ad.product_name, request.product_name):
+    if _product_names_match(ad.product_name, buy_request.product_name):
         matched += 1
     else:
         mismatches["product_name"] = {
-            "buyer": request.product_name, "seller": ad.product_name,
+            "buyer": buy_request.product_name, "seller": ad.product_name,
         }
 
     criteria_count += 1
-    if request.price_min <= ad.price <= request.price_max:
+    if buy_request.price_min <= ad.price <= buy_request.price_max:
         matched += 1
     else:
         mismatches["price"] = {
-            "buyer": f"{request.price_min}–{request.price_max} руб.",
+            "buyer": f"{buy_request.price_min}–{buy_request.price_max} руб.",
             "seller": f"{ad.price} руб.",
         }
 
     criteria_count += 1
-    if ad.unit == request.unit and ad.volume >= request.volume:
+    if ad.unit == buy_request.unit and ad.volume >= buy_request.volume:
         matched += 1
     else:
         mismatches["volume"] = {
-            "buyer": f"{request.volume} {request.get_unit_display()}",
+            "buyer": f"{buy_request.volume} {buy_request.get_unit_display()}",
             "seller": f"{ad.volume} {ad.get_unit_display()}",
         }
 
     criteria_count += 1
-    if ad.payment_method == request.payment_method:
+    if ad.payment_method == buy_request.payment_method:
         matched += 1
     else:
         mismatches["payment_method"] = {
-            "buyer": request.get_payment_method_display(),
+            "buyer": buy_request.get_payment_method_display(),
             "seller": ad.get_payment_method_display(),
         }
 
@@ -101,13 +101,13 @@ def _notify_match(match: Match):
     )
 
 
-def _save_match(ad: Ad, request: BuyRequest):
-    percentage, mismatches = compare(ad, request)
+def _save_match(ad: Ad, buy_request: BuyRequest):
+    percentage, mismatches = compare(ad, buy_request)
     if percentage < MATCH_THRESHOLD:
         return None
 
     match, created = Match.objects.get_or_create(
-        ad=ad, request=request,
+        ad=ad, request=buy_request,
         defaults={"match_percentage": percentage, "mismatches": mismatches},
     )
     if not created:
@@ -131,13 +131,13 @@ def find_matches_for_ad(ad: Ad):
     return results
 
 
-def find_matches_for_request(request: BuyRequest):
+def find_matches_for_request(buy_request: BuyRequest):
     """Найти совпадения для только что активированного запроса."""
     results = []
     for ad in Ad.objects.filter(
         status=AdStatus.PUBLISHED
     ).select_related("seller"):
-        match = _save_match(ad, request)
+        match = _save_match(ad, buy_request)
         if match:
             results.append(match)
     return results

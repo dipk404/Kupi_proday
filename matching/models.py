@@ -54,7 +54,8 @@ class Match(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.ad.product_name} ↔ {self.request.product_name} ({self.match_percentage:.0f}%)"
+        pct = f"{self.match_percentage:.0f}%"
+        return f"{self.ad.product_name} ↔ {self.request.product_name} ({pct})"
 
     def confirm(self):
         self.status = MatchStatus.CONFIRMED

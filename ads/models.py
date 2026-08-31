@@ -81,7 +81,8 @@ class Ad(StatusTransitionMixin, models.Model):
         ordering = ["-created_at"]
 
     def __str__(self):
-        return f"{self.product_name} — {self.price} руб./{self.get_unit_display()} ({self.seller.email})"
+        unit = self.get_unit_display()
+        return f"{self.product_name} — {self.price} руб./{unit} ({self.seller.email})"
 
     # --- Переходы состояний (диаграмма состояний ЛР15) --------------------------
     def publish(self):

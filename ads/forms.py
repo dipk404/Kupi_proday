@@ -11,7 +11,7 @@ AdFilterForm реализует блок «Быстрый поиск» / «Фи�
 
 from django import forms
 
-from core.choices import PaymentMethod, Unit
+from core.choices import PaymentMethod
 
 from .models import Ad
 

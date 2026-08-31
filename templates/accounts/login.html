@@ -8,9 +8,7 @@
       <div class="card-body p-4">
         <h1 class="h4 mb-4">Вход в систему</h1>
 
-        {% for error in form.non_field_errors %}
-          <div class="alert alert-danger">{{ error }}</div>
-        {% endfor %}
+        {% include "partials/non_field_errors.html" %}
 
         <form method="post" novalidate>
           {% csrf_token %}
