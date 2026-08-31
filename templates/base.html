@@ -21,7 +21,7 @@
         <li class="nav-item"><a class="nav-link" href="{% url 'core:home' %}">Главная</a></li>
         <li class="nav-item"><a class="nav-link" href="{% url 'ads:list' %}">Предложения продавцов</a></li>
         <li class="nav-item"><a class="nav-link" href="{% url 'buyrequests:list' %}">Запросы покупателей</a></li>
-        {% if user.is_authenticated and user.is_seller %}
+        {% if user.is_authenticated and not user.is_admin_role %}
           <li class="nav-item dropdown">
             <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
               Моё

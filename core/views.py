@@ -61,10 +61,8 @@ class FilterListView(ListView):
         return qs
 
     def get_queryset(self):
-        show_mine = self.mine_only or self.request.GET.get("mine") == "1"
-        qs = self._get_mine_qs() if show_mine else self._get_public_qs()
-        if not show_mine:
-            self.show_mine = False
+        self.show_mine = self.mine_only or self.request.GET.get("mine") == "1"
+        qs = self._get_mine_qs() if self.show_mine else self._get_public_qs()
         qs = self._apply_filters(qs)
         return qs
 
@@ -79,11 +77,11 @@ def home_view(request):
     if request.GET.get("q_submit"):
         search_type = request.GET.get("search_type", "ads")
         target = "ads:list" if search_type == "ads" else "buyrequests:list"
-        params = {}
-        for key in ("product", "price_from", "price_to", "payment_method"):
-            value = request.GET.get(key)
-            if value:
-                params[key] = value
+        params = {
+            key: request.GET[key]
+            for key in ("product", "price_from", "price_to", "payment_method")
+            if request.GET.get(key)
+        }
         url = reverse(target)
         if params:
             url += "?" + urlencode(params)

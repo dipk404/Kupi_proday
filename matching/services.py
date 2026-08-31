@@ -117,8 +117,8 @@ def _save_match(ad: Ad, request: BuyRequest):
 def find_matches_for_ad(ad: Ad):
     """Найти совпадения для только что опубликованного объявления."""
     results = []
-    for request in BuyRequest.objects.filter(status=RequestStatus.ACTIVE):
-        match = _save_match(ad, request)
+    for req in BuyRequest.objects.filter(status=RequestStatus.ACTIVE):
+        match = _save_match(ad, req)
         if match:
             results.append(match)
     return results

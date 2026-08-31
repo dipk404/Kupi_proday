@@ -1,10 +1,3 @@
-"""
-config/urls.py — корневая маршрутизация проекта «Купи-Продай».
-
-Маршруты ads/buyrequests/matching будут подключены на Этапе 3 и 4,
-когда появятся соответствующие views (CRUD, поиск, сопоставление).
-"""
-
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin

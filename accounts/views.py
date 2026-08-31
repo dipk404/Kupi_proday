@@ -87,14 +87,16 @@ def confirm_email_view(request, uidb64, token):
 @login_required
 def profile_view(request):
     user = request.user
-    seller_form = SellerProfileForm(instance=user.seller_profile) if user.is_seller else None
+    seller_profile = getattr(user, "seller_profile", None)
 
     if request.method == "POST":
         user_form = UserProfileForm(request.POST, instance=user)
+        seller_form = (
+            SellerProfileForm(request.POST, instance=seller_profile)
+            if seller_profile is not None else None
+        )
         forms_valid = user_form.is_valid()
-
         if seller_form is not None:
-            seller_form = SellerProfileForm(request.POST, instance=user.seller_profile)
             forms_valid = forms_valid and seller_form.is_valid()
 
         if forms_valid:
@@ -105,6 +107,10 @@ def profile_view(request):
             return redirect("accounts:profile")
     else:
         user_form = UserProfileForm(instance=user)
+        seller_form = (
+            SellerProfileForm(instance=seller_profile)
+            if seller_profile is not None else None
+        )
 
     return render(
         request,
