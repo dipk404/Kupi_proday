@@ -87,7 +87,6 @@ def confirm_email_view(request, uidb64, token):
 def profile_view(request):
     user = request.user
     seller_form = None
-    buyer_form = None
 
     if request.method == "POST":
         user_form = UserProfileForm(request.POST, instance=user)
