@@ -29,6 +29,17 @@ from .forms import RegistrationForm, SellerProfileForm, UserProfileForm
 from .models import User
 
 
+def admin_required(view_func):
+    """Декоратор: пускает только суперпользователей и администраторов."""
+    @login_required
+    def wrapper(request, *args, **kwargs):
+        if not (request.user.is_superuser or request.user.is_admin_role):
+            messages.error(request, "У вас нет доступа к этому разделу.")
+            return redirect("core:home")
+        return view_func(request, *args, **kwargs)
+    return wrapper
+
+
 def register_view(request):
     if request.user.is_authenticated:
         return redirect("core:home")
@@ -116,20 +127,14 @@ def profile_view(request):
 
 # --- Управление учётными записями (Администратор) -------------------------------
 
-@login_required
+@admin_required
 def user_list_view(request):
-    if not (request.user.is_superuser or request.user.is_admin_role):
-        messages.error(request, "У вас нет доступа к этому разделу.")
-        return redirect("core:home")
     users = User.objects.exclude(pk=request.user.pk).order_by("-date_joined")
     return render(request, "accounts/user_list.html", {"users": users})
 
 
-@login_required
+@admin_required
 def user_block_view(request, pk):
-    if not (request.user.is_superuser or request.user.is_admin_role):
-        messages.error(request, "У вас нет доступа к этому разделу.")
-        return redirect("core:home")
     target = get_object_or_404(User, pk=pk)
     if target.pk == request.user.pk:
         messages.error(request, "Нельзя заблокировать самого себя.")
@@ -144,11 +149,8 @@ def user_block_view(request, pk):
     return redirect("accounts:user_list")
 
 
-@login_required
+@admin_required
 def user_delete_view(request, pk):
-    if not (request.user.is_superuser or request.user.is_admin_role):
-        messages.error(request, "У вас нет доступа к этому разделу.")
-        return redirect("core:home")
     target = get_object_or_404(User, pk=pk)
     if target.pk == request.user.pk:
         messages.error(request, "Нельзя удалить самого себя.")
