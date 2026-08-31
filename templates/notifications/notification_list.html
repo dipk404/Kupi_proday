@@ -4,10 +4,12 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h1 class="h4 mb-0">Уведомления</h1>
-  <form method="post" action="{% url 'notifications:read_all' %}">
-    {% csrf_token %}
-    <button type="submit" class="btn btn-sm btn-outline-secondary">Отметить все прочитанными</button>
-  </form>
+  {% if has_unread %}
+    <form method="post" action="{% url 'notifications:read_all' %}">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-sm btn-outline-secondary">Отметить все прочитанными</button>
+    </form>
+  {% endif %}
 </div>
 
 <div class="list-group shadow-sm">

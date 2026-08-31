@@ -9,10 +9,17 @@
 <div class="card shadow-sm mb-4">
   <div class="table-responsive">
     <table class="table mb-0">
-      <thead class="table-light"><tr><th>Товар</th><th>Объём</th><th>Цена</th><th>Дата</th></tr></thead>
+      <thead class="table-light">
+        <tr><th>Товар</th><th>Объём</th><th>Цена</th><th>Дата</th></tr>
+      </thead>
       <tbody>
         {% for ad in archived_ads %}
-        <tr><td>{{ ad.product_name }}</td><td>{{ ad.volume }} {{ ad.get_unit_display }}</td><td>{{ ad.price }} руб.</td><td>{{ ad.updated_at|date:"d.m.Y" }}</td></tr>
+        <tr>
+          <td>{{ ad.product_name }}</td>
+          <td>{{ ad.volume }} {{ ad.get_unit_display }}</td>
+          <td>{{ ad.price }} руб.</td>
+          <td>{{ ad.updated_at|date:"d.m.Y" }}</td>
+        </tr>
         {% empty %}
         <tr><td colspan="4" class="text-center text-muted py-3">Архив пуст.</td></tr>
         {% endfor %}
@@ -27,10 +34,17 @@
 <div class="card shadow-sm mb-4">
   <div class="table-responsive">
     <table class="table mb-0">
-      <thead class="table-light"><tr><th>Товар</th><th>Объём</th><th>Цена</th><th>Дата</th></tr></thead>
+      <thead class="table-light">
+        <tr><th>Товар</th><th>Объём</th><th>Цена</th><th>Дата</th></tr>
+      </thead>
       <tbody>
         {% for req in archived_requests %}
-        <tr><td>{{ req.product_name }}</td><td>{{ req.volume }} {{ req.get_unit_display }}</td><td>{{ req.price_min }}–{{ req.price_max }} руб.</td><td>{{ req.updated_at|date:"d.m.Y" }}</td></tr>
+        <tr>
+          <td>{{ req.product_name }}</td>
+          <td>{{ req.volume }} {{ req.get_unit_display }}</td>
+          <td>{{ req.price_min }}–{{ req.price_max }} руб.</td>
+          <td>{{ req.updated_at|date:"d.m.Y" }}</td>
+        </tr>
         {% empty %}
         <tr><td colspan="4" class="text-center text-muted py-3">Архив пуст.</td></tr>
         {% endfor %}
@@ -44,7 +58,9 @@
 <div class="card shadow-sm">
   <div class="table-responsive">
     <table class="table mb-0">
-      <thead class="table-light"><tr><th>Товар</th><th>Продавец</th><th>Покупатель</th><th>Сумма</th><th>Дата</th></tr></thead>
+      <thead class="table-light">
+        <tr><th>Товар</th><th>Продавец</th><th>Покупатель</th><th>Сумма</th><th>Дата</th></tr>
+      </thead>
       <tbody>
         {% for deal in deals %}
         <tr>
