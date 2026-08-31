@@ -19,18 +19,16 @@ class BuyRequestListView(FilterListView):
     model = BuyRequest
     template_name = "buyrequests/request_list.html"
     context_object_name = "requests"
+    owner_field = "buyer"
+    public_status = RequestStatus.ACTIVE
+    deleted_status = RequestStatus.DELETED
 
     def get_queryset(self):
         show_mine = self.mine_only or self.request.GET.get("mine") == "1"
-        if show_mine and self.request.user.is_authenticated and self.request.user.is_buyer:
-            qs = BuyRequest.objects.filter(buyer=self.request.user).exclude(
-                status=RequestStatus.DELETED
-            )
-        else:
-            show_mine = False
-            qs = BuyRequest.objects.filter(status=RequestStatus.ACTIVE)
+        qs = self._get_mine_qs() if show_mine else self._get_public_qs()
+        if not show_mine:
+            self.show_mine = False
 
-        self.show_mine = show_mine
         self.filter_form = BuyRequestFilterForm(self.request.GET or None)
         if self.filter_form.is_valid():
             data = self.filter_form.cleaned_data

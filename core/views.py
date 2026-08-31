@@ -32,6 +32,9 @@ class FilterListView(ListView):
 
     mine_only = False
     PAGE_SIZES = (10, 20, 50)
+    owner_field = ""      # 'seller' или 'buyer' — задаётся в подклассе
+    public_status = ""    # статус для публичного списка — задаётся в подклассе
+    deleted_status = ""   # статус «Удалено» для исключения из «моих»
 
     def get_paginate_by(self, queryset):
         try:
@@ -39,6 +42,18 @@ class FilterListView(ListView):
         except (TypeError, ValueError):
             size = 10
         return size if size in self.PAGE_SIZES else 10
+
+    def _get_mine_qs(self):
+        """Вернуть queryset «Мои объявления/запросы» или None."""
+        if not (self.request.user.is_authenticated and self.owner_field):
+            return None
+        return self.model.objects.filter(**{self.owner_field: self.request.user}).exclude(
+            status=self.deleted_status
+        )
+
+    def _get_public_qs(self):
+        """Вернуть публичный queryset."""
+        return self.model.objects.filter(status=self.public_status)
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -72,11 +87,8 @@ def home_view(request):
 @login_required
 def archive_view(request):
     user = request.user
-    archived_ads = Ad.objects.filter(seller=user, status=AdStatus.ARCHIVED) if user.is_seller else Ad.objects.none()
-    archived_requests = (
-        BuyRequest.objects.filter(buyer=user, status=RequestStatus.ARCHIVED)
-        if user.is_buyer else BuyRequest.objects.none()
-    )
+    archived_ads = Ad.objects.filter(seller=user, status=AdStatus.ARCHIVED)
+    archived_requests = BuyRequest.objects.filter(buyer=user, status=RequestStatus.ARCHIVED)
     deals = Deal.objects.filter(
         match__ad__seller=user
     ) | Deal.objects.filter(match__request__buyer=user)

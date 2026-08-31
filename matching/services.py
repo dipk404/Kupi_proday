@@ -36,7 +36,6 @@ def compare(ad: Ad, request: BuyRequest):
     Сравнивает объявление и запрос по 4 критериям (товар, цена, объём,
     форма оплаты). Возвращает (процент_совпадения, mismatches).
     """
-    criteria_total = 4
     matched = 0
     mismatches = {}
 
@@ -71,8 +70,7 @@ def compare(ad: Ad, request: BuyRequest):
             "seller": ad.get_payment_method_display(),
         }
 
-    percentage = round(matched / criteria_total * 100)
-    return percentage, mismatches
+    return round(matched / 4 * 100), mismatches
 
 
 def _notify_match(match: Match):
@@ -118,11 +116,8 @@ def _save_match(ad: Ad, request: BuyRequest):
 
 def find_matches_for_ad(ad: Ad):
     """Найти совпадения для только что опубликованного объявления."""
-    candidates = BuyRequest.objects.filter(status=RequestStatus.ACTIVE)
     results = []
-    for request in candidates:
-        if not _product_names_match(ad.product_name, request.product_name):
-            continue
+    for request in BuyRequest.objects.filter(status=RequestStatus.ACTIVE):
         match = _save_match(ad, request)
         if match:
             results.append(match)
@@ -131,11 +126,8 @@ def find_matches_for_ad(ad: Ad):
 
 def find_matches_for_request(request: BuyRequest):
     """Найти совпадения для только что активированного запроса."""
-    candidates = Ad.objects.filter(status=AdStatus.PUBLISHED)
     results = []
-    for ad in candidates:
-        if not _product_names_match(ad.product_name, request.product_name):
-            continue
+    for ad in Ad.objects.filter(status=AdStatus.PUBLISHED):
         match = _save_match(ad, request)
         if match:
             results.append(match)

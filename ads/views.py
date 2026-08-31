@@ -28,16 +28,16 @@ class AdListView(FilterListView):
     model = Ad
     template_name = "ads/ad_list.html"
     context_object_name = "ads"
+    owner_field = "seller"
+    public_status = AdStatus.PUBLISHED
+    deleted_status = AdStatus.DELETED
 
     def get_queryset(self):
         show_mine = self.mine_only or self.request.GET.get("mine") == "1"
-        if show_mine and self.request.user.is_authenticated and self.request.user.is_seller:
-            qs = Ad.objects.filter(seller=self.request.user).exclude(status=AdStatus.DELETED)
-        else:
-            show_mine = False
-            qs = Ad.objects.filter(status=AdStatus.PUBLISHED)
+        qs = self._get_mine_qs() if show_mine else self._get_public_qs()
+        if not show_mine:
+            self.show_mine = False
 
-        self.show_mine = show_mine
         self.filter_form = AdFilterForm(self.request.GET or None)
         if self.filter_form.is_valid():
             data = self.filter_form.cleaned_data
