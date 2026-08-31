@@ -3,5 +3,5 @@
 
 {% block content %}
 {% url 'buyrequests:my_requests' as cancel_url %}
-{% include "partials/confirm_delete.html" with title="Удалить запрос?" message="Вы уверены, что хотите удалить «{{ object }}»? Это действие необратимо." %}
+{% include "partials/confirm_delete.html" with title="Удалить запрос?" message="Вы уверены, что хотите удалить «{{ object }}»? Это действие необратимо." cancel_url=cancel_url %}
 {% endblock %}

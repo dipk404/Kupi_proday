@@ -15,8 +15,6 @@ from matching.models import Match
 
 class NotificationType(models.TextChoices):
     MATCH_FOUND = "match_found", "Найдено совпадение"
-    MODERATION_APPROVED = "moderation_approved", "Объявление одобрено"
-    MODERATION_REJECTED = "moderation_rejected", "Объявление отклонено"
     DEAL_CONFIRMED = "deal_confirmed", "Сделка подтверждена"
     SYSTEM = "system", "Системное сообщение"
 

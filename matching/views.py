@@ -36,7 +36,7 @@ class MatchListView(LoginRequiredMixin, ListView):
         user = self.request.user
         return Match.objects.filter(
             Q(ad__seller=user) | Q(request__buyer=user)
-        ).select_related("ad", "request")
+        ).select_related("ad__seller", "request__buyer")
 
 
 def _user_has_match_access(user, match):

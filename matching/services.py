@@ -33,12 +33,14 @@ def _product_names_match(name_a: str, name_b: str) -> bool:
 
 def compare(ad: Ad, request: BuyRequest):
     """
-    Сравнивает объявление и запрос по 4 критериям (товар, цена, объём,
+    Сравнивает объявление и запрос по критериям (товар, цена, объём,
     форма оплаты). Возвращает (процент_совпадения, mismatches).
     """
     matched = 0
     mismatches = {}
+    criteria_count = 0
 
+    criteria_count += 1
     if _product_names_match(ad.product_name, request.product_name):
         matched += 1
     else:
@@ -46,6 +48,7 @@ def compare(ad: Ad, request: BuyRequest):
             "buyer": request.product_name, "seller": ad.product_name,
         }
 
+    criteria_count += 1
     if request.price_min <= ad.price <= request.price_max:
         matched += 1
     else:
@@ -54,6 +57,7 @@ def compare(ad: Ad, request: BuyRequest):
             "seller": f"{ad.price} руб.",
         }
 
+    criteria_count += 1
     if ad.unit == request.unit and ad.volume >= request.volume:
         matched += 1
     else:
@@ -62,6 +66,7 @@ def compare(ad: Ad, request: BuyRequest):
             "seller": f"{ad.volume} {ad.get_unit_display()}",
         }
 
+    criteria_count += 1
     if ad.payment_method == request.payment_method:
         matched += 1
     else:
@@ -70,7 +75,7 @@ def compare(ad: Ad, request: BuyRequest):
             "seller": ad.get_payment_method_display(),
         }
 
-    return round(matched / 4 * 100), mismatches
+    return round(matched / criteria_count * 100), mismatches
 
 
 def _notify_match(match: Match):
@@ -117,7 +122,9 @@ def _save_match(ad: Ad, request: BuyRequest):
 def find_matches_for_ad(ad: Ad):
     """Найти совпадения для только что опубликованного объявления."""
     results = []
-    for req in BuyRequest.objects.filter(status=RequestStatus.ACTIVE):
+    for req in BuyRequest.objects.filter(
+        status=RequestStatus.ACTIVE
+    ).select_related("buyer"):
         match = _save_match(ad, req)
         if match:
             results.append(match)
@@ -127,7 +134,9 @@ def find_matches_for_ad(ad: Ad):
 def find_matches_for_request(request: BuyRequest):
     """Найти совпадения для только что активированного запроса."""
     results = []
-    for ad in Ad.objects.filter(status=AdStatus.PUBLISHED):
+    for ad in Ad.objects.filter(
+        status=AdStatus.PUBLISHED
+    ).select_related("seller"):
         match = _save_match(ad, request)
         if match:
             results.append(match)

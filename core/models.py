@@ -2,7 +2,7 @@ class StatusTransitionMixin:
     """Миксин для моделей со статусными переходами.
 
     Модель должна иметь поле `status` и класс `Status` с атрибутами
-    REJECTED, ARCHIVED, DELETED и полем updated_at.
+    REJECTED, ARCHIVED и полем updated_at.
     """
 
     def reject(self):
@@ -11,8 +11,4 @@ class StatusTransitionMixin:
 
     def archive(self):
         self.status = self.Status.ARCHIVED
-        self.save(update_fields=["status", "updated_at"])
-
-    def soft_delete(self):
-        self.status = self.Status.DELETED
         self.save(update_fields=["status", "updated_at"])
