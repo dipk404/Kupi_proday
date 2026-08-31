@@ -19,7 +19,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, DeleteView, ListView, UpdateView
 
-from accounts.permissions import AdminRequiredMixin, SellerRequiredMixin
+from accounts.permissions import AdminRequiredMixin, SellerRequiredMixin, admin_required
 
 from .forms import AdFilterForm, AdForm
 from .models import Ad, AdStatus
@@ -151,22 +151,16 @@ class AdModerationListView(AdminRequiredMixin, ListView):
     queryset = Ad.objects.filter(status=AdStatus.MODERATION).select_related("seller")
 
 
-@login_required
+@admin_required
 def ad_moderate_approve_view(request, pk):
-    if not (request.user.is_superuser or request.user.is_admin_role):
-        messages.error(request, "У вас нет прав на это действие.")
-        return redirect("core:home")
     ad = get_object_or_404(Ad, pk=pk)
     ad.publish()
     messages.success(request, f"Объявление «{ad.product_name}» опубликовано.")
     return redirect("ads:moderation")
 
 
-@login_required
+@admin_required
 def ad_moderate_reject_view(request, pk):
-    if not (request.user.is_superuser or request.user.is_admin_role):
-        messages.error(request, "У вас нет прав на это действие.")
-        return redirect("core:home")
     ad = get_object_or_404(Ad, pk=pk)
     ad.reject()
     messages.info(request, f"Объявление «{ad.product_name}» отклонено.")

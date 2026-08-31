@@ -27,17 +27,7 @@ from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 
 from .forms import RegistrationForm, SellerProfileForm, UserProfileForm
 from .models import User
-
-
-def admin_required(view_func):
-    """Декоратор: пускает только суперпользователей и администраторов."""
-    @login_required
-    def wrapper(request, *args, **kwargs):
-        if not (request.user.is_superuser or request.user.is_admin_role):
-            messages.error(request, "У вас нет доступа к этому разделу.")
-            return redirect("core:home")
-        return view_func(request, *args, **kwargs)
-    return wrapper
+from .permissions import admin_required
 
 
 def register_view(request):

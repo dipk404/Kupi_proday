@@ -1,15 +1,30 @@
 """
 accounts/permissions.py
 
-Готовые миксины для class-based views:
-    - SellerRequiredMixin — пускает продавцов (has seller_profile)
-    - BuyerRequiredMixin  — пускает покупателей (has buyer_profile)
-    - AdminRequiredMixin  — пускает администраторов (role=ADMIN)
+Декоратор и миксины проверки доступа:
+    - admin_required          — декоратор для FBV (только администраторы)
+    - SellerRequiredMixin     — миксин для CBV (продавцы)
+    - BuyerRequiredMixin      — миксин для CBV (покупатели)
+    - AdminRequiredMixin      — миксин для CBV (администраторы)
 """
 
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.shortcuts import redirect
 
 from .models import User
+
+
+def admin_required(view_func):
+    """Декоратор для FBV: пускает только суперпользователей и администраторов."""
+    @login_required
+    def wrapper(request, *args, **kwargs):
+        if not (request.user.is_superuser or request.user.is_admin_role):
+            messages.error(request, "У вас нет доступа к этому разделу.")
+            return redirect("core:home")
+        return view_func(request, *args, **kwargs)
+    return wrapper
 
 
 class SellerRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):

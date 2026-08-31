@@ -10,7 +10,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, DeleteView, ListView, UpdateView
 
-from accounts.permissions import AdminRequiredMixin, BuyerRequiredMixin
+from accounts.permissions import AdminRequiredMixin, BuyerRequiredMixin, admin_required
 
 from .forms import BuyRequestFilterForm, BuyRequestForm
 from .models import BuyRequest, RequestStatus
@@ -124,22 +124,16 @@ class RequestModerationListView(AdminRequiredMixin, ListView):
     queryset = BuyRequest.objects.filter(status=RequestStatus.MODERATION).select_related("buyer")
 
 
-@login_required
+@admin_required
 def request_moderate_approve_view(request, pk):
-    if not (request.user.is_superuser or request.user.is_admin_role):
-        messages.error(request, "У вас нет прав на это действие.")
-        return redirect("core:home")
     obj = get_object_or_404(BuyRequest, pk=pk)
     obj.activate()
     messages.success(request, f"Запрос «{obj.product_name}» активирован.")
     return redirect("buyrequests:moderation")
 
 
-@login_required
+@admin_required
 def request_moderate_reject_view(request, pk):
-    if not (request.user.is_superuser or request.user.is_admin_role):
-        messages.error(request, "У вас нет прав на это действие.")
-        return redirect("core:home")
     obj = get_object_or_404(BuyRequest, pk=pk)
     obj.reject()
     messages.info(request, f"Запрос «{obj.product_name}» отклонён.")
