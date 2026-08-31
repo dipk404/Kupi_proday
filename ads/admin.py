@@ -1,6 +1,7 @@
 from django.contrib import admin
+from django.db import transaction
 
-from .models import Ad
+from .models import Ad, AdStatus
 
 
 @admin.register(Ad)
@@ -15,8 +16,15 @@ class AdAdmin(admin.ModelAdmin):
 
     @admin.action(description="Опубликовать выбранные объявления")
     def make_published(self, request, queryset):
-        for ad in queryset:
-            ad.publish()
+        from matching.services import find_matches_for_ad
+        ads = list(queryset.filter(status__in=[AdStatus.MODERATION, AdStatus.REJECTED]))
+        with transaction.atomic():
+            for ad in ads:
+                ad.status = AdStatus.PUBLISHED
+                ad.save(update_fields=["status", "updated_at"])
+            for ad in ads:
+                find_matches_for_ad(ad)
+        self.message_user(request, f"Опубликовано {len(ads)} объявлений.")
 
     @admin.action(description="Отклонить выбранные объявления")
     def make_rejected(self, request, queryset):

@@ -20,6 +20,9 @@ from django.db.models import F, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.generic import ListView
 
+from ads.models import AdStatus
+from buyrequests.models import RequestStatus
+
 from core.views import PageSizeMixin
 
 from deals.models import Deal
@@ -81,7 +84,7 @@ def confirm_match_view(request, pk, match):
         if match.status not in (MatchStatus.FOUND, MatchStatus.NOTIFIED):
             messages.info(request, "Сделка уже обработана.")
             return redirect("matching:detail", pk=match.pk)
-        if match.ad.status != "published" or match.request.status != "active":
+        if match.ad.status != AdStatus.PUBLISHED or match.request.status != RequestStatus.ACTIVE:
             messages.warning(request, "Объявление или запрос уже не в активном статусе.")
             return redirect("matching:detail", pk=match.pk)
         with transaction.atomic():

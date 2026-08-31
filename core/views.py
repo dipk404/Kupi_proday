@@ -14,6 +14,7 @@ admin_dashboard_view — единая панель администратора:
 """
 
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Count, Q
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -44,7 +45,7 @@ class PageSizeMixin:
         return self.get_page_size()
 
 
-class FilterListView(PageSizeMixin, ListView):
+class FilterListView(LoginRequiredMixin, PageSizeMixin, ListView):
     """Базовый ListView с пагинацией из GET-параметра page_size и поддержкой mine_only."""
 
     mine_only = False

@@ -100,9 +100,13 @@ def _notify_match(match: Match):
             ),
         ),
     ])
+    match.status = MatchStatus.NOTIFIED
+    match.save(update_fields=["status"])
 
 
 def _save_match(ad: Ad, buy_request: BuyRequest):
+    if not _product_names_match(ad.product_name, buy_request.product_name):
+        return None
     percentage, mismatches = compare(ad, buy_request)
     if percentage < MATCH_THRESHOLD:
         return None

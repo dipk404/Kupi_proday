@@ -1,4 +1,3 @@
-from django.contrib.auth.decorators import login_required
 from django.urls import path
 
 from . import views
@@ -7,7 +6,7 @@ app_name = "ads"
 
 urlpatterns = [
     path("", views.AdListView.as_view(), name="list"),
-    path("my/", login_required(views.AdListView.as_view(mine_only=True)), name="my_ads"),
+    path("my/", views.AdListView.as_view(mine_only=True), name="my_ads"),
     path("add/", views.AdCreateView.as_view(), name="add"),
     path("<int:pk>/edit/", views.AdUpdateView.as_view(), name="edit"),
     path("<int:pk>/delete/", views.AdDeleteView.as_view(), name="delete"),

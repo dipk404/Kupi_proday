@@ -72,11 +72,11 @@ class User(AbstractUser):
     # --- Удобные свойства для шаблонов и представлений ----------------------
     @property
     def is_seller(self):
-        return hasattr(self, "seller_profile")
+        return self.role == self.Role.USER
 
     @property
     def is_buyer(self):
-        return hasattr(self, "buyer_profile")
+        return self.role == self.Role.USER
 
     @property
     def is_admin_role(self):

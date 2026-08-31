@@ -1,6 +1,7 @@
 from django.contrib import admin
+from django.db import transaction
 
-from .models import BuyRequest
+from .models import BuyRequest, RequestStatus
 
 
 @admin.register(BuyRequest)
@@ -15,8 +16,15 @@ class BuyRequestAdmin(admin.ModelAdmin):
 
     @admin.action(description="Активировать выбранные запросы")
     def make_active(self, request, queryset):
-        for obj in queryset:
-            obj.activate()
+        from matching.services import find_matches_for_request
+        objs = list(queryset.filter(status__in=[RequestStatus.MODERATION, RequestStatus.REJECTED]))
+        with transaction.atomic():
+            for obj in objs:
+                obj.status = RequestStatus.ACTIVE
+                obj.save(update_fields=["status", "updated_at"])
+            for obj in objs:
+                find_matches_for_request(obj)
+        self.message_user(request, f"Активировано {len(objs)} запросов.")
 
     @admin.action(description="Отклонить выбранные запросы")
     def make_rejected(self, request, queryset):

@@ -1,4 +1,3 @@
-from django.contrib.auth.decorators import login_required
 from django.urls import path
 
 from . import views
@@ -9,7 +8,7 @@ urlpatterns = [
     path("", views.BuyRequestListView.as_view(), name="list"),
     path(
         "my/",
-        login_required(views.BuyRequestListView.as_view(mine_only=True)),
+        views.BuyRequestListView.as_view(mine_only=True),
         name="my_requests",
     ),
     path("add/", views.BuyRequestCreateView.as_view(), name="add"),

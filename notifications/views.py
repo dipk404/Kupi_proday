@@ -25,9 +25,10 @@ def notification_list_view(request):
 @login_required
 def notification_read_view(request, pk):
     notif = get_object_or_404(Notification, pk=pk, user=request.user)
-    notif.mark_as_read()
-    if notif.match_id:
-        return redirect("matching:detail", pk=notif.match_id)
+    if request.method == "POST":
+        notif.mark_as_read()
+        if notif.match_id:
+            return redirect("matching:detail", pk=notif.match_id)
     return redirect("notifications:list")
 
 

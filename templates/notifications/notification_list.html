@@ -14,15 +14,18 @@
 
 <div class="list-group shadow-sm">
   {% for notif in notifications %}
-    <a href="{% url 'notifications:read' notif.pk %}"
-       class="list-group-item list-group-item-action d-flex justify-content-between align-items-start
-              {% if not notif.is_read %}bg-light{% endif %}">
-      <div>
-        {% if not notif.is_read %}<span class="badge bg-dark me-2">новое</span>{% endif %}
-        <span class="{% if not notif.is_read %}fw-semibold{% endif %}">{{ notif.text }}</span>
-        <div class="text-muted small mt-1">{{ notif.get_notif_type_display }} · {{ notif.created_at|date:"d.m.Y H:i" }}</div>
-      </div>
-    </a>
+    <form method="post" action="{% url 'notifications:read' notif.pk %}">
+      {% csrf_token %}
+      <button type="submit"
+         class="list-group-item list-group-item-action d-flex justify-content-between align-items-start w-100 text-start border-0
+                {% if not notif.is_read %}bg-light{% endif %}">
+        <div>
+          {% if not notif.is_read %}<span class="badge bg-dark me-2">новое</span>{% endif %}
+          <span class="{% if not notif.is_read %}fw-semibold{% endif %}">{{ notif.text }}</span>
+          <div class="text-muted small mt-1">{{ notif.get_notif_type_display }} · {{ notif.created_at|date:"d.m.Y H:i" }}</div>
+        </div>
+      </button>
+    </form>
   {% empty %}
     <div class="list-group-item text-center text-muted py-4">Уведомлений пока нет.</div>
   {% endfor %}
