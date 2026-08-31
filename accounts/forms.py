@@ -40,9 +40,8 @@ class LoginForm(AuthenticationForm):
         password = self.cleaned_data.get("password")
 
         if email and password:
-            try:
-                user_obj = User.objects.get(email__iexact=email)
-            except User.DoesNotExist:
+            user_obj = User.objects.filter(email__iexact=email).first()
+            if user_obj is None:
                 raise self.get_invalid_login_error()
 
             self.user_cache = authenticate(
