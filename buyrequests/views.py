@@ -5,12 +5,11 @@ buyrequests/views.py — по аналогии с ads/views.py, но для за
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, DeleteView, ListView, UpdateView
 
-from accounts.permissions import AdminRequiredMixin, BuyerRequiredMixin, admin_required
+from accounts.permissions import AdminRequiredMixin, BuyerRequiredMixin, ObjectOwnerRequiredMixin, admin_required
 from core.views import FilterListView
 
 from .forms import BuyRequestFilterForm, BuyRequestForm
@@ -64,15 +63,11 @@ class BuyRequestCreateView(BuyerRequiredMixin, CreateView):
         return super().form_valid(form)
 
 
-class RequestOwnerRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
-    raise_exception = True
-
-    def test_func(self):
-        obj = self.get_object()
-        return self.request.user.is_superuser or obj.buyer_id == self.request.user.id
+class RequestOwnerMixin(ObjectOwnerRequiredMixin):
+    owner_field = "buyer"
 
 
-class BuyRequestUpdateView(RequestOwnerRequiredMixin, UpdateView):
+class BuyRequestUpdateView(RequestOwnerMixin, UpdateView):
     model = BuyRequest
     form_class = BuyRequestForm
     template_name = "buyrequests/request_form.html"
@@ -84,7 +79,7 @@ class BuyRequestUpdateView(RequestOwnerRequiredMixin, UpdateView):
         return super().form_valid(form)
 
 
-class BuyRequestDeleteView(RequestOwnerRequiredMixin, DeleteView):
+class BuyRequestDeleteView(RequestOwnerMixin, DeleteView):
     model = BuyRequest
     template_name = "buyrequests/request_confirm_delete.html"
     success_url = reverse_lazy("buyrequests:my_requests")

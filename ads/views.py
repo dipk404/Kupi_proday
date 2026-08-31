@@ -14,12 +14,11 @@ AdDeleteView  — полное удаление (только автор). Ар�
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, DeleteView, ListView, UpdateView
 
-from accounts.permissions import AdminRequiredMixin, SellerRequiredMixin, admin_required
+from accounts.permissions import AdminRequiredMixin, SellerRequiredMixin, admin_required, ObjectOwnerRequiredMixin
 from core.views import FilterListView
 
 from .forms import AdFilterForm, AdForm
@@ -75,15 +74,11 @@ class AdCreateView(SellerRequiredMixin, CreateView):
         return super().form_valid(form)
 
 
-class AdOwnerRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
-    raise_exception = True
-
-    def test_func(self):
-        ad = self.get_object()
-        return self.request.user.is_superuser or ad.seller_id == self.request.user.id
+class AdOwnerMixin(ObjectOwnerRequiredMixin):
+    owner_field = "seller"
 
 
-class AdUpdateView(AdOwnerRequiredMixin, UpdateView):
+class AdUpdateView(AdOwnerMixin, UpdateView):
     model = Ad
     form_class = AdForm
     template_name = "ads/ad_form.html"
@@ -96,7 +91,7 @@ class AdUpdateView(AdOwnerRequiredMixin, UpdateView):
         return super().form_valid(form)
 
 
-class AdDeleteView(AdOwnerRequiredMixin, DeleteView):
+class AdDeleteView(AdOwnerMixin, DeleteView):
     """Полное удаление (используется при отказе от услуг, п. ТЗ)."""
 
     model = Ad

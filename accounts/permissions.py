@@ -49,3 +49,18 @@ class AdminRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
     def test_func(self):
         user = self.request.user
         return user.is_superuser or user.is_admin_role
+
+
+class ObjectOwnerRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
+    """Миксин: пускает только владельца объекта (или суперпользователя).
+
+    owner_field — имя ForeignKey-поля на модели, например 'seller' или 'buyer'.
+    """
+    raise_exception = True
+    owner_field: str = ""
+
+    def test_func(self):
+        obj = self.get_object()
+        user = self.request.user
+        owner_id = getattr(obj, f"{self.owner_field}_id", None)
+        return user.is_superuser or owner_id == user.id
