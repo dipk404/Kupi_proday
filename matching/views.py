@@ -45,21 +45,24 @@ class MatchAccessMixin(LoginRequiredMixin, UserPassesTestMixin):
         return user.is_superuser or match.ad.seller_id == user.id or match.request.buyer_id == user.id
 
 
-def _get_match_or_403(request, pk):
-    match = get_object_or_404(Match, pk=pk)
-    user = request.user
-    if not (user.is_superuser or match.ad.seller_id == user.id or match.request.buyer_id == user.id):
-        return None
-    return match
+def _user_has_match_access(user, match):
+    return user.is_superuser or match.ad.seller_id == user.id or match.request.buyer_id == user.id
 
 
-@login_required
-def match_detail_view(request, pk):
-    match = _get_match_or_403(request, pk)
-    if match is None:
-        messages.error(request, "У вас нет доступа к этому сопоставлению.")
-        return redirect("matching:list")
+def match_owner_required(view_func):
+    """Декоратор: пускает только автора совпадения (продавца или покупателя)."""
+    @login_required
+    def wrapper(request, pk, *args, **kwargs):
+        match = get_object_or_404(Match, pk=pk)
+        if not _user_has_match_access(request.user, match):
+            messages.error(request, "У вас нет доступа к этому сопоставлению.")
+            return redirect("matching:list")
+        return view_func(request, pk=pk, match=match, *args, **kwargs)
+    return wrapper
 
+
+@match_owner_required
+def match_detail_view(request, pk, match):
     show_contact = request.GET.get("show_contact") == "1"
     return render(
         request,
@@ -68,19 +71,14 @@ def match_detail_view(request, pk):
     )
 
 
-@login_required
-def confirm_match_view(request, pk):
-    match = _get_match_or_403(request, pk)
-    if match is None:
-        messages.error(request, "У вас нет доступа к этому сопоставлению.")
-        return redirect("matching:list")
-
+@match_owner_required
+def confirm_match_view(request, pk, match):
     if request.method == "POST":
         deal, created = Deal.objects.get_or_create(
             match=match,
             defaults={"amount": match.ad.price * match.ad.volume},
         )
-        deal.archive()  # переводит match.ad и match.request в статус "В архиве"
+        deal.archive()
         match.confirm()
 
         for user, text in (
@@ -94,13 +92,8 @@ def confirm_match_view(request, pk):
     return redirect("matching:detail", pk=match.pk)
 
 
-@login_required
-def decline_match_view(request, pk):
-    match = _get_match_or_403(request, pk)
-    if match is None:
-        messages.error(request, "У вас нет доступа к этому сопоставлению.")
-        return redirect("matching:list")
-
+@match_owner_required
+def decline_match_view(request, pk, match):
     if request.method == "POST":
         match.decline()
         messages.info(request, "Сделка отклонена.")
