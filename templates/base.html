@@ -28,14 +28,8 @@
             </a>
             <ul class="dropdown-menu">
               <li><a class="dropdown-item" href="{% url 'ads:my_ads' %}">Мои объявления</a></li>
-              {% if user.is_buyer %}
-                <li><a class="dropdown-item" href="{% url 'buyrequests:my_requests' %}">Мои запросы</a></li>
-              {% endif %}
+              <li><a class="dropdown-item" href="{% url 'buyrequests:my_requests' %}">Мои запросы</a></li>
             </ul>
-          </li>
-        {% elif user.is_authenticated and user.is_buyer %}
-          <li class="nav-item">
-            <a class="nav-link" href="{% url 'buyrequests:my_requests' %}">Мои запросы</a>
           </li>
         {% endif %}
         {% if user.is_authenticated %}

@@ -53,7 +53,7 @@ class Notification(models.Model):
         ordering = ["-created_at"]
 
     def __str__(self):
-        return f"{self.get_notif_type_display()} → {self.user.username}"
+        return f"{self.get_notif_type_display()} → {self.user.email}"
 
     def mark_as_read(self):
         self.is_read = True

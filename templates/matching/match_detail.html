@@ -90,7 +90,6 @@
   {% if not show_contact %}
     <a href="?show_contact=1" class="btn btn-outline-dark btn-sm">Показать контакт</a>
   {% endif %}
-  <a href="{% url 'matching:list' %}" class="btn btn-outline-secondary">Назад к списку</a>
 
   {% if match.status == 'found' or match.status == 'notified' %}
     <form method="post" action="{% url 'matching:confirm' match.pk %}" class="d-inline">
