@@ -23,6 +23,7 @@ from accounts.permissions import admin_required
 from accounts.models import User
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
+from core.choices import PaymentMethod
 from deals.models import Deal
 
 
@@ -63,6 +64,7 @@ def home_view(request):
     context = {
         "active_ads_count": Ad.objects.filter(status=AdStatus.PUBLISHED).count(),
         "active_requests_count": BuyRequest.objects.filter(status=RequestStatus.ACTIVE).count(),
+        "payment_methods": PaymentMethod.choices,
     }
     return render(request, "core/home.html", context)
 

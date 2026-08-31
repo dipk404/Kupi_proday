@@ -40,10 +40,9 @@
         <label class="form-label">Форма оплаты</label>
         <select name="payment_method" class="form-select">
           <option value="">Все</option>
-          <option value="cash">Наличные</option>
-          <option value="cashless">Безнал</option>
-          <option value="card">Карта</option>
-          <option value="combined">Комбинированная</option>
+          {% for value, label in payment_methods %}
+            <option value="{{ value }}">{{ label }}</option>
+          {% endfor %}
         </select>
       </div>
 
@@ -61,14 +60,13 @@
     Запросов активных: <strong>{{ active_requests_count }}</strong>
   </p>
   <div class="d-flex gap-2">
-    {% if request.user.is_authenticated %}
-      {% if request.user.is_seller %}
-        <a href="{% url 'ads:add' %}" class="btn btn-dark btn-sm">+ Добавить предложение</a>
-      {% endif %}
-      {% if request.user.is_buyer %}
-        <a href="{% url 'buyrequests:add' %}" class="btn btn-dark btn-sm">+ Добавить запрос</a>
-      {% endif %}
-    {% else %}
+    {% if request.user.is_seller %}
+      <a href="{% url 'ads:add' %}" class="btn btn-dark btn-sm">+ Добавить предложение</a>
+    {% endif %}
+    {% if request.user.is_buyer %}
+      <a href="{% url 'buyrequests:add' %}" class="btn btn-dark btn-sm">+ Добавить запрос</a>
+    {% endif %}
+    {% if not request.user.is_authenticated %}
       <a href="{% url 'accounts:register' %}" class="btn btn-dark btn-sm">Зарегистрироваться, чтобы разместить объявление</a>
     {% endif %}
   </div>
