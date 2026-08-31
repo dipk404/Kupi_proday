@@ -17,12 +17,33 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.http import urlencode
+from django.views.generic import ListView
 
 from accounts.permissions import admin_required
 from accounts.models import User
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
 from deals.models import Deal
+
+
+class FilterListView(ListView):
+    """Базовый ListView с пагинацией из GET-параметра page_size и поддержкой mine_only."""
+
+    mine_only = False
+    PAGE_SIZES = (10, 20, 50)
+
+    def get_paginate_by(self, queryset):
+        try:
+            size = int(self.request.GET.get("page_size", 10))
+        except (TypeError, ValueError):
+            size = 10
+        return size if size in self.PAGE_SIZES else 10
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["mine"] = getattr(self, "show_mine", False)
+        ctx["page_size"] = self.get_paginate_by(None)
+        return ctx
 
 
 def home_view(request):

@@ -20,23 +20,16 @@ from django.urls import reverse_lazy
 from django.views.generic import CreateView, DeleteView, ListView, UpdateView
 
 from accounts.permissions import AdminRequiredMixin, SellerRequiredMixin, admin_required
+from core.views import FilterListView
 
 from .forms import AdFilterForm, AdForm
 from .models import Ad, AdStatus
 
 
-class AdListView(ListView):
+class AdListView(FilterListView):
     model = Ad
     template_name = "ads/ad_list.html"
     context_object_name = "ads"
-    mine_only = False
-
-    def get_paginate_by(self, queryset):
-        try:
-            size = int(self.request.GET.get("page_size", 10))
-        except (TypeError, ValueError):
-            size = 10
-        return size if size in (10, 20, 50) else 10
 
     def get_queryset(self):
         show_mine = self.mine_only or self.request.GET.get("mine") == "1"
@@ -63,8 +56,6 @@ class AdListView(ListView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx["filter_form"] = self.filter_form
-        ctx["mine"] = self.show_mine
-        ctx["page_size"] = self.get_paginate_by(None)
         return ctx
 
 

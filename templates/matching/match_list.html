@@ -27,13 +27,7 @@
             </span>
           </td>
           <td>
-            <span class="badge
-              {% if match.status == 'confirmed' %}bg-success
-              {% elif match.status == 'declined' %}bg-secondary
-              {% elif match.status == 'notified' %}bg-info text-dark
-              {% else %}bg-warning text-dark{% endif %}">
-              {{ match.get_status_display }}
-            </span>
+            {% include "partials/status_badge.html" with status=match.status display=match.get_status_display %}
           </td>
           <td><a href="{% url 'matching:detail' match.pk %}" class="btn btn-sm btn-outline-dark">Открыть</a></td>
         </tr>

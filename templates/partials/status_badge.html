@@ -1,0 +1,10 @@
+<span class="badge
+  {% if status == 'published' or status == 'active' %}bg-success
+  {% elif status == 'moderation' %}bg-warning text-dark
+  {% elif status == 'rejected' %}bg-danger
+  {% elif status == 'archived' or status == 'declined' %}bg-secondary
+  {% elif status == 'confirmed' %}bg-success
+  {% elif status == 'notified' %}bg-info text-dark
+  {% else %}bg-dark{% endif %}">
+  {{ display }}
+</span>

@@ -61,14 +61,7 @@
           <td>{{ req.contact }}</td>
           {% if mine %}
             <td>
-              <span class="badge
-                {% if req.status == 'active' %}bg-success
-                {% elif req.status == 'moderation' %}bg-warning text-dark
-                {% elif req.status == 'rejected' %}bg-danger
-                {% elif req.status == 'archived' %}bg-secondary
-                {% else %}bg-dark{% endif %}">
-                {{ req.get_status_display }}
-              </span>
+              {% include "partials/status_badge.html" with status=req.status display=req.get_status_display %}
             </td>
           {% endif %}
           <td class="text-nowrap">

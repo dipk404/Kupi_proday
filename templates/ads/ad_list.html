@@ -72,14 +72,7 @@
           <td>{{ ad.contact }}</td>
           {% if mine %}
             <td>
-              <span class="badge
-                {% if ad.status == 'published' %}bg-success
-                {% elif ad.status == 'moderation' %}bg-warning text-dark
-                {% elif ad.status == 'rejected' %}bg-danger
-                {% elif ad.status == 'archived' %}bg-secondary
-                {% else %}bg-dark{% endif %}">
-                {{ ad.get_status_display }}
-              </span>
+              {% include "partials/status_badge.html" with status=ad.status display=ad.get_status_display %}
             </td>
           {% endif %}
           <td class="text-nowrap">
