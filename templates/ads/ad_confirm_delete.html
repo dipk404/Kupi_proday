@@ -7,7 +7,7 @@
     <div class="card shadow-sm">
       <div class="card-body p-4">
         <h1 class="h5 mb-3">Удалить объявление?</h1>
-        <p>Вы уверены, что хотите полностью удалить объявление «{{ object.product_name }}»? Это действие необратимо.</p>
+        <p>Вы уверены, что хотите удалить «{{ object }}»? Это действие необратимо.</p>
         <form method="post">
           {% csrf_token %}
           <button type="submit" class="btn btn-danger">Удалить</button>

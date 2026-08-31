@@ -48,7 +48,7 @@ def register_view(request):
             send_mail(
                 subject="Подтверждение регистрации на Купи-Продай",
                 message=(
-                    f"Здравствуйте, {user.username}!\n\n"
+                    f"Здравствуйте, {user.email}!\n\n"
                     f"Для завершения регистрации перейдите по ссылке:\n"
                     f"{confirm_url}\n\n"
                     f"Ссылка действительна 7 дней.\n\n"
