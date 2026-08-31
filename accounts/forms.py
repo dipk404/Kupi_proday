@@ -96,6 +96,7 @@ class RegistrationForm(UserCreationForm):
         user.email = self.cleaned_data["email"]
         user.phone = self.cleaned_data["phone"]
         user.role = User.Role.USER
+        user.is_active = False
         if commit:
             user.save()
         return user
