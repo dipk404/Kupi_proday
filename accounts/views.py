@@ -68,9 +68,10 @@ def register_view(request):
 def confirm_email_view(request, uidb64, token):
     try:
         uid = urlsafe_base64_decode(uidb64).decode()
-        user = User.objects.get(pk=uid)
-    except (TypeError, ValueError, OverflowError, User.DoesNotExist):
-        user = None
+    except (TypeError, ValueError, OverflowError):
+        uid = None
+
+    user = User.objects.filter(pk=uid).first() if uid else None
 
     if user is not None and default_token_generator.check_token(user, token):
         user.is_active = True
