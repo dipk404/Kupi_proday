@@ -22,6 +22,7 @@ from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import send_mail
 from django.conf import settings
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 
@@ -42,7 +43,7 @@ def register_view(request):
             uidb64 = urlsafe_base64_encode(force_bytes(user.pk))
             token = default_token_generator.make_token(user)
             confirm_url = request.build_absolute_uri(
-                f"/accounts/confirm/{uidb64}/{token}/"
+                reverse("accounts:confirm_email", kwargs={"uidb64": uidb64, "token": token})
             )
             send_mail(
                 subject="Подтверждение регистрации на Купи-Продай",
@@ -134,7 +135,7 @@ def user_block_view(request, pk):
     target.save(update_fields=["is_active"])
     messages.success(
         request,
-        f"Пользователь «{target.username}» "
+        f"Пользователь «{target.email}» "
         f"{'разблокирован' if target.is_active else 'заблокирован'}.",
     )
     return redirect("accounts:user_list")
@@ -147,9 +148,9 @@ def user_delete_view(request, pk):
         messages.error(request, "Нельзя удалить самого себя.")
         return redirect("accounts:user_list")
     if request.method == "POST":
-        username = target.username
+        user_email = target.email
         target.delete()
-        messages.success(request, f"Учётная запись «{username}» полностью удалена.")
+        messages.success(request, f"Учётная запись «{user_email}» полностью удалена.")
         return redirect("accounts:user_list")
     return render(request, "accounts/user_confirm_delete.html", {"target": target})
 
@@ -164,10 +165,10 @@ def profile_delete_view(request):
                 "accounts/profile_confirm_delete.html",
                 {"error": "Неверный пароль"},
             )
-        username = request.user.username
+        user_email = request.user.email
         user_to_delete = request.user
         logout(request)
         user_to_delete.delete()
-        messages.success(request, f"Учётная запись «{username}» удалена.")
+        messages.success(request, f"Учётная запись «{user_email}» удалена.")
         return redirect("core:home")
     return render(request, "accounts/profile_confirm_delete.html")
