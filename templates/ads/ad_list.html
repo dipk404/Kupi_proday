@@ -79,9 +79,12 @@
             {% if mine %}
               <a href="{% url 'ads:edit' ad.pk %}" class="btn btn-sm btn-outline-secondary">Ред.</a>
               <a href="{% url 'ads:print' ad.pk %}" class="btn btn-sm btn-outline-secondary">Печать</a>
-              <a href="{% url 'ads:archive' ad.pk %}" class="btn btn-sm btn-outline-secondary">Арх.</a>
+              <form method="post" action="{% url 'ads:archive' ad.pk %}" class="d-inline">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-outline-secondary">Арх.</button>
+              </form>
               <a href="{% url 'ads:delete' ad.pk %}" class="btn btn-sm btn-outline-danger">Удал.</a>
-              {% include "partials/matches_button.html" with count=ad.matches.count %}
+              {% include "partials/matches_button.html" with count=ad.matches_count %}
             {% else %}
               <span class="text-muted small">—</span>
             {% endif %}

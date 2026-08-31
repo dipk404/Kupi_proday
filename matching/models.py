@@ -33,7 +33,8 @@ class Match(models.Model):
     )
 
     status = models.CharField(
-        "Статус", max_length=16, choices=MatchStatus.choices, default=MatchStatus.FOUND
+        "Статус", max_length=16, choices=MatchStatus.choices,
+        default=MatchStatus.FOUND, db_index=True,
     )
     match_percentage = models.FloatField("Процент совпадения", default=0.0)
 

@@ -42,7 +42,7 @@ class Notification(models.Model):
         "Тип", max_length=32, choices=NotificationType.choices,
         default=NotificationType.SYSTEM,
     )
-    is_read = models.BooleanField("Прочитано", default=False)
+    is_read = models.BooleanField("Прочитано", default=False, db_index=True)
     created_at = models.DateTimeField("Дата отправки", auto_now_add=True)
 
     class Meta:

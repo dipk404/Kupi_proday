@@ -139,6 +139,9 @@ def user_block_view(request, pk):
     if target.pk == request.user.pk:
         messages.error(request, "Нельзя заблокировать самого себя.")
         return redirect("accounts:user_list")
+    if target.is_superuser:
+        messages.error(request, "Нельзя заблокировать суперпользователя.")
+        return redirect("accounts:user_list")
     target.is_active = not target.is_active
     target.save(update_fields=["is_active"])
     messages.success(
@@ -154,6 +157,9 @@ def user_delete_view(request, pk):
     target = get_object_or_404(User, pk=pk)
     if target.pk == request.user.pk:
         messages.error(request, "Нельзя удалить самого себя.")
+        return redirect("accounts:user_list")
+    if target.is_superuser:
+        messages.error(request, "Нельзя удалить суперпользователя.")
         return redirect("accounts:user_list")
     if request.method == "POST":
         user_email = target.email

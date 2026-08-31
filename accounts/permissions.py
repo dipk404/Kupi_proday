@@ -30,18 +30,22 @@ def admin_required(view_func):
     return wrapper
 
 
-def object_owner_required(model, owner_field, redirect_url):
+def object_owner_required(model, owner_field, redirect_url, select_related=()):
     """Декоратор для FBV: пускает владельца объекта (или суперпользователя).
 
-    model        — модель объекта
-    owner_field  — имя FK-поля ('seller', 'buyer')
-    redirect_url —куда редиректить при отказе
+    model          — модель объекта
+    owner_field    — имя FK-поля ('seller', 'buyer')
+    redirect_url   —куда редиректить при отказе
+    select_related — кортеж связанных полей для select_related
     """
     def decorator(view_func):
         @wraps(view_func)
         @login_required
         def wrapper(request, pk, *args, **kwargs):
-            obj = get_object_or_404(model, pk=pk)
+            qs = model.objects.all()
+            if select_related:
+                qs = qs.select_related(*select_related)
+            obj = get_object_or_404(qs, pk=pk)
             owner_id = getattr(obj, f"{owner_field}_id", None)
             if not (request.user.is_superuser or owner_id == request.user.id):
                 messages.error(request, "У вас нет прав на это действие.")

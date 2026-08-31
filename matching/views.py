@@ -20,24 +20,18 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.generic import ListView
 
+from core.views import PageSizeMixin
+
 from deals.models import Deal
 from notifications.models import Notification, NotificationType
 
 from .models import Match
 
 
-class MatchListView(LoginRequiredMixin, ListView):
+class MatchListView(LoginRequiredMixin, PageSizeMixin, ListView):
     model = Match
     template_name = "matching/match_list.html"
     context_object_name = "matches"
-    PAGE_SIZES = (10, 20, 50)
-
-    def get_paginate_by(self, queryset):
-        try:
-            size = int(self.request.GET.get("page_size", 10))
-        except (TypeError, ValueError):
-            size = 10
-        return size if size in self.PAGE_SIZES else 10
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)

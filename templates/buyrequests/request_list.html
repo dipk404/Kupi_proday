@@ -67,9 +67,12 @@
           <td class="text-nowrap">
             {% if mine %}
               <a href="{% url 'buyrequests:edit' req.pk %}" class="btn btn-sm btn-outline-secondary">Ред.</a>
-              <a href="{% url 'buyrequests:archive' req.pk %}" class="btn btn-sm btn-outline-secondary">Арх.</a>
+              <form method="post" action="{% url 'buyrequests:archive' req.pk %}" class="d-inline">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-outline-secondary">Арх.</button>
+              </form>
               <a href="{% url 'buyrequests:delete' req.pk %}" class="btn btn-sm btn-outline-danger">Удал.</a>
-              {% include "partials/matches_button.html" with count=req.matches.count %}
+              {% include "partials/matches_button.html" with count=req.matches_count %}
             {% else %}
               <span class="text-muted small">—</span>
             {% endif %}

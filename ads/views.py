@@ -24,7 +24,7 @@ from accounts.permissions import (
     admin_required,
     object_owner_required,
 )
-from core.views import FilterListView
+from core.views import FilterListView, PageSizeMixin
 
 from .forms import AdFilterForm, AdForm
 from .models import Ad, AdStatus
@@ -101,31 +101,25 @@ class AdDeleteView(AdOwnerMixin, DeleteView):
 
 @object_owner_required(Ad, "seller", "ads:my_ads")
 def ad_archive_view(request, pk, obj):
+    if request.method != "POST":
+        return redirect("ads:my_ads")
     obj.archive()
     messages.success(request, "Объявление перенесено в архив.")
     return redirect("ads:my_ads")
 
 
-@object_owner_required(Ad, "seller", "ads:my_ads")
+@object_owner_required(Ad, "seller", "ads:my_ads", select_related=("seller",))
 def ad_print_view(request, pk, obj):
     return render(request, "ads/ad_print.html", {"ad": obj})
 
 
 # --- Модерация объявлений (Администратор, ТЗ ЛР2-3 п.1.1.1) --------------------
 
-class AdModerationListView(AdminRequiredMixin, ListView):
+class AdModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
     model = Ad
     template_name = "ads/ad_moderation_list.html"
     context_object_name = "ads"
-    PAGE_SIZES = (10, 20, 50)
     queryset = Ad.objects.filter(status=AdStatus.MODERATION).select_related("seller")
-
-    def get_paginate_by(self, queryset):
-        try:
-            size = int(self.request.GET.get("page_size", 10))
-        except (TypeError, ValueError):
-            size = 10
-        return size if size in self.PAGE_SIZES else 10
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -135,6 +129,8 @@ class AdModerationListView(AdminRequiredMixin, ListView):
 
 @admin_required
 def ad_moderate_approve_view(request, pk):
+    if request.method != "POST":
+        return redirect("ads:moderation")
     ad = get_object_or_404(Ad, pk=pk)
     ad.publish()
     messages.success(request, f"Объявление «{ad.product_name}» опубликовано.")
@@ -143,6 +139,8 @@ def ad_moderate_approve_view(request, pk):
 
 @admin_required
 def ad_moderate_reject_view(request, pk):
+    if request.method != "POST":
+        return redirect("ads:moderation")
     ad = get_object_or_404(Ad, pk=pk)
     ad.reject()
     messages.info(request, f"Объявление «{ad.product_name}» отклонено.")

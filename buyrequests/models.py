@@ -61,7 +61,7 @@ class BuyRequest(StatusTransitionMixin, models.Model):
 
     status = models.CharField(
         "Статус", max_length=16, choices=RequestStatus.choices,
-        default=RequestStatus.MODERATION,
+        default=RequestStatus.MODERATION, db_index=True,
     )
     created_at = models.DateTimeField("Дата создания", auto_now_add=True)
     updated_at = models.DateTimeField("Дата обновления", auto_now=True)

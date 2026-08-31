@@ -14,7 +14,7 @@ admin_dashboard_view — единая панель администратора:
 """
 
 from django.contrib.auth.decorators import login_required
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.http import urlencode
@@ -28,15 +28,10 @@ from core.choices import PaymentMethod
 from deals.models import Deal
 
 
-class FilterListView(ListView):
-    """Базовый ListView с пагинацией из GET-параметра page_size и поддержкой mine_only."""
+class PageSizeMixin:
+    """Миксин: пагинация из GET-параметра page_size."""
 
-    mine_only = False
     PAGE_SIZES = (10, 20, 50)
-    owner_field = ""      # 'seller' или 'buyer' — задаётся в подклассе
-    public_status = ""    # статус для публичного списка — задаётся в подклассе
-    deleted_status = ""   # статус «Удалено» для исключения из «моих»
-    filter_form_class = None  # форма фильтрации — задаётся в подклассе
 
     def get_paginate_by(self, queryset):
         try:
@@ -44,6 +39,16 @@ class FilterListView(ListView):
         except (TypeError, ValueError):
             size = 10
         return size if size in self.PAGE_SIZES else 10
+
+
+class FilterListView(PageSizeMixin, ListView):
+    """Базовый ListView с пагинацией из GET-параметра page_size и поддержкой mine_only."""
+
+    mine_only = False
+    owner_field = ""      # 'seller' или 'buyer' — задаётся в подклассе
+    public_status = ""    # статус для публичного списка — задаётся в подклассе
+    deleted_status = ""   # статус «Удалено» для исключения из «моих»
+    filter_form_class = None  # форма фильтрации — задаётся в подклассе
 
     def _get_mine_qs(self):
         """Вернуть queryset «Мои объявления/запросы»."""
@@ -64,6 +69,7 @@ class FilterListView(ListView):
     def get_queryset(self):
         self.show_mine = self.mine_only or self.request.GET.get("mine") == "1"
         qs = self._get_mine_qs() if self.show_mine else self._get_public_qs()
+        qs = qs.annotate(matches_count=Count("matches"))
         qs = self._apply_filters(qs)
         return qs
 

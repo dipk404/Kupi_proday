@@ -15,7 +15,7 @@ from accounts.permissions import (
     admin_required,
     object_owner_required,
 )
-from core.views import FilterListView
+from core.views import FilterListView, PageSizeMixin
 
 from .forms import BuyRequestFilterForm, BuyRequestForm
 from .models import BuyRequest, RequestStatus
@@ -85,6 +85,8 @@ class BuyRequestDeleteView(RequestOwnerMixin, DeleteView):
 
 @object_owner_required(BuyRequest, "buyer", "buyrequests:my_requests")
 def request_archive_view(request, pk, obj):
+    if request.method != "POST":
+        return redirect("buyrequests:my_requests")
     obj.archive()
     messages.success(request, "Запрос перенесён в архив.")
     return redirect("buyrequests:my_requests")
@@ -92,19 +94,11 @@ def request_archive_view(request, pk, obj):
 
 # --- Модерация запросов (Администратор) -----------------------------------------
 
-class RequestModerationListView(AdminRequiredMixin, ListView):
+class RequestModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
     model = BuyRequest
     template_name = "buyrequests/request_moderation_list.html"
     context_object_name = "requests"
-    PAGE_SIZES = (10, 20, 50)
     queryset = BuyRequest.objects.filter(status=RequestStatus.MODERATION).select_related("buyer")
-
-    def get_paginate_by(self, queryset):
-        try:
-            size = int(self.request.GET.get("page_size", 10))
-        except (TypeError, ValueError):
-            size = 10
-        return size if size in self.PAGE_SIZES else 10
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -114,6 +108,8 @@ class RequestModerationListView(AdminRequiredMixin, ListView):
 
 @admin_required
 def request_moderate_approve_view(request, pk):
+    if request.method != "POST":
+        return redirect("buyrequests:moderation")
     obj = get_object_or_404(BuyRequest, pk=pk)
     obj.activate()
     messages.success(request, f"Запрос «{obj.product_name}» активирован.")
@@ -122,6 +118,8 @@ def request_moderate_approve_view(request, pk):
 
 @admin_required
 def request_moderate_reject_view(request, pk):
+    if request.method != "POST":
+        return redirect("buyrequests:moderation")
     obj = get_object_or_404(BuyRequest, pk=pk)
     obj.reject()
     messages.info(request, f"Запрос «{obj.product_name}» отклонён.")

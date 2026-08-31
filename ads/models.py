@@ -70,7 +70,8 @@ class Ad(StatusTransitionMixin, models.Model):
 
     # --- Служебные поля ---------------------------------------------------------
     status = models.CharField(
-        "Статус", max_length=16, choices=AdStatus.choices, default=AdStatus.MODERATION
+        "Статус", max_length=16, choices=AdStatus.choices,
+        default=AdStatus.MODERATION, db_index=True,
     )
     created_at = models.DateTimeField("Дата создания", auto_now_add=True)
     updated_at = models.DateTimeField("Дата обновления", auto_now=True)
