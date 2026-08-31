@@ -51,7 +51,7 @@ def register_view(request):
                     f"Здравствуйте, {user.email}!\n\n"
                     f"Для завершения регистрации перейдите по ссылке:\n"
                     f"{confirm_url}\n\n"
-                    f"Ссылка действительна 7 дней.\n\n"
+                    f"Ссылка действительна 1 день.\n\n"
                     f"Если вы не регистрировались на нашем сайте, просто "
                     f"проигнорируйте это письмо."
                 ),
@@ -75,6 +75,9 @@ def confirm_email_view(request, uidb64, token):
     user = User.objects.filter(pk=uid).first() if uid else None
 
     if user is not None and default_token_generator.check_token(user, token):
+        if user.is_active:
+            messages.info(request, "Аккаунт уже активирован. Войдите в систему.")
+            return redirect("accounts:login")
         user.is_active = True
         user.save(update_fields=["is_active"])
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")

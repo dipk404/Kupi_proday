@@ -52,6 +52,14 @@ class BuyRequestFilterForm(forms.Form):
         label="Товар", required=False,
         widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "Например, яблоки"}),
     )
+    price_from = forms.DecimalField(
+        label="Цена от", required=False,
+        widget=forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
+    )
+    price_to = forms.DecimalField(
+        label="Цена до", required=False,
+        widget=forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
+    )
     payment_method = forms.ChoiceField(
         label="Форма оплаты", required=False,
         choices=[("", "Все")] + list(PaymentMethod.choices),

@@ -12,6 +12,7 @@ ads/models.py
 """
 
 from django.conf import settings
+from django.core.validators import MinValueValidator
 from django.db import models, transaction
 
 from core.choices import PaymentMethod, Unit
@@ -41,12 +42,16 @@ class Ad(StatusTransitionMixin, models.Model):
 
     # --- Данные о товаре (Экран 2, раздел «Данные о товаре») ------------------
     product_name = models.CharField("Наименование товара", max_length=255)
-    volume = models.DecimalField("Объём партии", max_digits=12, decimal_places=3)
+    volume = models.DecimalField(
+        "Объём партии", max_digits=12, decimal_places=3,
+        validators=[MinValueValidator(0.001)],
+    )
     unit = models.CharField(
         "Единица измерения", max_length=8, choices=Unit.choices, default=Unit.KILOGRAM
     )
     price = models.DecimalField(
-        "Цена за единицу", max_digits=12, decimal_places=2
+        "Цена за единицу", max_digits=12, decimal_places=2,
+        validators=[MinValueValidator(0)],
     )
     shipping_conditions = models.CharField(
         "Условия продажи-отгрузки", max_length=500, blank=True

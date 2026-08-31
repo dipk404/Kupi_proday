@@ -25,7 +25,7 @@ from core.views import PageSizeMixin
 from deals.models import Deal
 from notifications.models import Notification, NotificationType
 
-from .models import Match
+from .models import Match, MatchStatus
 
 
 class MatchListView(LoginRequiredMixin, PageSizeMixin, ListView):
@@ -54,7 +54,10 @@ def match_owner_required(view_func):
     @wraps(view_func)
     @login_required
     def wrapper(request, pk, *args, **kwargs):
-        match = get_object_or_404(Match, pk=pk)
+        match = get_object_or_404(
+            Match.objects.select_related("ad__seller", "request__buyer"),
+            pk=pk,
+        )
         if not _user_has_match_access(request.user, match):
             messages.error(request, "У вас нет доступа к этому сопоставлению.")
             return redirect("matching:list")
@@ -75,6 +78,9 @@ def match_detail_view(request, pk, match):
 @match_owner_required
 def confirm_match_view(request, pk, match):
     if request.method == "POST":
+        if match.status not in (MatchStatus.FOUND, MatchStatus.NOTIFIED):
+            messages.info(request, "Сделка уже обработана.")
+            return redirect("matching:detail", pk=match.pk)
         with transaction.atomic():
             deal, created = Deal.objects.get_or_create(
                 match=match,

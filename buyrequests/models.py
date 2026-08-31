@@ -15,6 +15,7 @@ buyrequests/models.py
 """
 
 from django.conf import settings
+from django.core.validators import MinValueValidator
 from django.db import models, transaction
 
 from core.choices import PaymentMethod, Unit
@@ -43,14 +44,23 @@ class BuyRequest(StatusTransitionMixin, models.Model):
     )
 
     product_name = models.CharField("Наименование товара", max_length=255)
-    volume = models.DecimalField("Требуемый объём", max_digits=12, decimal_places=3)
+    volume = models.DecimalField(
+        "Требуемый объём", max_digits=12, decimal_places=3,
+        validators=[MinValueValidator(0.001)],
+    )
     unit = models.CharField(
         "Единица измерения", max_length=8, choices=Unit.choices, default=Unit.KILOGRAM
     )
 
     # Приемлемый ценовой диапазон (от / до) — см. пример из ЛР1: 70–90 руб/кг
-    price_min = models.DecimalField("Цена от", max_digits=12, decimal_places=2)
-    price_max = models.DecimalField("Цена до", max_digits=12, decimal_places=2)
+    price_min = models.DecimalField(
+        "Цена от", max_digits=12, decimal_places=2,
+        validators=[MinValueValidator(0)],
+    )
+    price_max = models.DecimalField(
+        "Цена до", max_digits=12, decimal_places=2,
+        validators=[MinValueValidator(0)],
+    )
 
     payment_method = models.CharField(
         "Желаемая форма оплаты", max_length=16, choices=PaymentMethod.choices,

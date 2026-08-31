@@ -69,7 +69,8 @@ class FilterListView(PageSizeMixin, ListView):
     def get_queryset(self):
         self.show_mine = self.mine_only or self.request.GET.get("mine") == "1"
         qs = self._get_mine_qs() if self.show_mine else self._get_public_qs()
-        qs = qs.annotate(matches_count=Count("matches"))
+        if self.show_mine:
+            qs = qs.annotate(matches_count=Count("matches"))
         qs = self._apply_filters(qs)
         return qs
 

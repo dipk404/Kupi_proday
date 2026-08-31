@@ -84,5 +84,5 @@ class Command(BaseCommand):
         )
         if created:
             user.set_password(password)
-            user.save()
+            user.save(update_fields=["password"])
         return user

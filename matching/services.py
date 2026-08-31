@@ -121,6 +121,7 @@ def _save_match(ad: Ad, buy_request: BuyRequest):
 
 def find_matches_for_ad(ad: Ad):
     """Найти совпадения для только что опубликованного объявления."""
+    ad = Ad.objects.select_related("seller").get(pk=ad.pk)
     results = []
     for req in BuyRequest.objects.filter(
         status=RequestStatus.ACTIVE
@@ -133,6 +134,7 @@ def find_matches_for_ad(ad: Ad):
 
 def find_matches_for_request(buy_request: BuyRequest):
     """Найти совпадения для только что активированного запроса."""
+    buy_request = BuyRequest.objects.select_related("buyer").get(pk=buy_request.pk)
     results = []
     for ad in Ad.objects.filter(
         status=AdStatus.PUBLISHED

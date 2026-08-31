@@ -36,6 +36,10 @@ class BuyRequestListView(FilterListView):
             data = self.filter_form.cleaned_data
             if data.get("product"):
                 qs = qs.filter(product_name__icontains=data["product"])
+            if data.get("price_from") is not None:
+                qs = qs.filter(price_max__gte=data["price_from"])
+            if data.get("price_to") is not None:
+                qs = qs.filter(price_min__lte=data["price_to"])
             if data.get("payment_method"):
                 qs = qs.filter(payment_method=data["payment_method"])
         return qs

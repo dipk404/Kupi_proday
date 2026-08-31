@@ -4,7 +4,7 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
   <h1 class="h4 mb-0">{% if mine %}Мои запросы{% else %}Запросы покупателей{% endif %}</h1>
-  {% if not user.is_admin_role %}
+  {% if user.is_authenticated and not user.is_admin_role %}
     <a href="{% url 'buyrequests:add' %}" class="btn btn-dark btn-sm">+ Добавить запрос</a>
   {% endif %}
 </div>
@@ -24,11 +24,19 @@
         <label class="form-label small">{{ filter_form.product.label }}</label>
         {{ filter_form.product }}
       </div>
-      <div class="col-md-4">
+      <div class="col-md-2">
+        <label class="form-label small">{{ filter_form.price_from.label }}</label>
+        {{ filter_form.price_from }}
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small">{{ filter_form.price_to.label }}</label>
+        {{ filter_form.price_to }}
+      </div>
+      <div class="col-md-2">
         <label class="form-label small">{{ filter_form.payment_method.label }}</label>
         {{ filter_form.payment_method }}
       </div>
-      <div class="col-md-3 d-flex gap-2">
+      <div class="col-md-2 d-flex gap-2">
         <button type="submit" class="btn btn-dark flex-fill">Применить</button>
         <a href="{% url 'buyrequests:list' %}{% if mine %}?mine=1{% endif %}" class="btn btn-outline-secondary">Сброс</a>
       </div>
