@@ -4,12 +4,12 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
   <h1 class="h4 mb-0">{% if mine %}Мои запросы{% else %}Запросы покупателей{% endif %}</h1>
-  {% if request.user.is_authenticated and request.user.is_buyer %}
+  {% if request.user.is_buyer %}
     <a href="{% url 'buyrequests:add' %}" class="btn btn-dark btn-sm">+ Добавить запрос</a>
   {% endif %}
 </div>
 
-{% if request.user.is_authenticated and request.user.is_buyer %}
+{% if request.user.is_buyer %}
   <ul class="nav nav-pills mb-3">
     <li class="nav-item"><a class="nav-link {% if not mine %}active{% endif %}" href="{% url 'buyrequests:list' %}">Все запросы</a></li>
     <li class="nav-item"><a class="nav-link {% if mine %}active{% endif %}" href="{% url 'buyrequests:my_requests' %}">Мои запросы</a></li>

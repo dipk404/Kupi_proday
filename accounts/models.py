@@ -73,7 +73,7 @@ class User(AbstractUser):
         verbose_name_plural = "Пользователи"
 
     def __str__(self):
-        return f"{self.username} ({self.get_role_display()})"
+        return f"{self.email} ({self.get_role_display()})"
 
     # --- Удобные свойства для шаблонов и представлений ----------------------
     @property
