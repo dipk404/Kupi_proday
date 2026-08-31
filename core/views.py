@@ -16,6 +16,7 @@ admin_dashboard_view — единая панель администратора:
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils.http import urlencode
 
 from accounts.models import User
 from ads.models import Ad, AdStatus
@@ -27,18 +28,14 @@ def home_view(request):
     if request.GET.get("q_submit"):
         search_type = request.GET.get("search_type", "ads")
         target = "ads:list" if search_type == "ads" else "buyrequests:list"
-        params = []
-        if request.GET.get("product"):
-            params.append(f"product={request.GET['product']}")
-        if request.GET.get("price_from"):
-            params.append(f"price_from={request.GET['price_from']}")
-        if request.GET.get("price_to"):
-            params.append(f"price_to={request.GET['price_to']}")
-        if request.GET.get("payment_method"):
-            params.append(f"payment_method={request.GET['payment_method']}")
+        params = {
+            k: v
+            for k in ("product", "price_from", "price_to", "payment_method")
+            if (v := request.GET.get(k))
+        }
         url = reverse(target)
         if params:
-            url += "?" + "&".join(params)
+            url += "?" + urlencode(params)
         return redirect(url)
 
     context = {
