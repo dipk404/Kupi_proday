@@ -14,6 +14,7 @@ admin_dashboard_view — единая панель администратора:
 """
 
 from django.contrib.auth.decorators import login_required
+from django.db.models import Q
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.http import urlencode
@@ -107,9 +108,8 @@ def archive_view(request):
         buyer=user, status=RequestStatus.ARCHIVED
     ).select_related("buyer")
     deals = Deal.objects.filter(
-        match__ad__seller=user
-    ) | Deal.objects.filter(match__request__buyer=user)
-    deals = deals.distinct().select_related("match__ad", "match__request")
+        Q(match__ad__seller=user) | Q(match__request__buyer=user)
+    ).distinct().select_related("match__ad", "match__request")
 
     return render(request, "core/archive.html", {
         "archived_ads": archived_ads,

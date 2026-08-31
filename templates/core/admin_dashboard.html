@@ -20,6 +20,6 @@
 
 <p class="text-muted small mt-4">
   Полная административная панель Django (управление всеми моделями напрямую) доступна по адресу
-  <a href="/admin/">/admin/</a>.
+  <a href="{% url 'admin:index' %}">/admin/</a>.
 </p>
 {% endblock %}

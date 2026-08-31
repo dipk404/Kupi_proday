@@ -10,9 +10,12 @@ confirm_match_view / decline_match_view
                     (диаграмма состояний ЛР15: Пара -> Сделка -> Архив).
 """
 
+from functools import wraps
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.generic import ListView
@@ -20,7 +23,7 @@ from django.views.generic import ListView
 from deals.models import Deal
 from notifications.models import Notification, NotificationType
 
-from .models import Match, MatchStatus
+from .models import Match
 
 
 class MatchListView(LoginRequiredMixin, ListView):
@@ -42,6 +45,7 @@ def _user_has_match_access(user, match):
 
 def match_owner_required(view_func):
     """Декоратор: пускает только автора совпадения (продавца или покупателя)."""
+    @wraps(view_func)
     @login_required
     def wrapper(request, pk, *args, **kwargs):
         match = get_object_or_404(Match, pk=pk)
@@ -65,20 +69,22 @@ def match_detail_view(request, pk, match):
 @match_owner_required
 def confirm_match_view(request, pk, match):
     if request.method == "POST":
-        deal, created = Deal.objects.get_or_create(
-            match=match,
-            defaults={"amount": match.ad.price * match.ad.volume},
-        )
-        deal.archive()
-        match.confirm()
-
-        for user, text in (
-            (match.ad.seller, "Сделка подтверждена, объявление перенесено в архив."),
-            (match.request.buyer, "Сделка подтверждена, запрос перенесён в архив."),
-        ):
-            Notification.objects.create(
-                user=user, match=match, notif_type=NotificationType.DEAL_CONFIRMED, text=text,
+        with transaction.atomic():
+            deal, created = Deal.objects.get_or_create(
+                match=match,
+                defaults={"amount": match.ad.price * match.ad.volume},
             )
+            deal.archive()
+            match.confirm()
+
+            for user, text in (
+                (match.ad.seller, "Сделка подтверждена, объявление перенесено в архив."),
+                (match.request.buyer, "Сделка подтверждена, запрос перенесён в архив."),
+            ):
+                Notification.objects.create(
+                    user=user, match=match,
+                    notif_type=NotificationType.DEAL_CONFIRMED, text=text,
+                )
         messages.success(request, "Сделка завершена, объявление и запрос перенесены в архив.")
     return redirect("matching:detail", pk=match.pk)
 

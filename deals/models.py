@@ -7,7 +7,7 @@ deals/models.py
 в архив (см. диаграмму состояний ЛР15: «Сделка завершена» -> «В архиве»).
 """
 
-from django.db import models
+from django.db import models, transaction
 
 from matching.models import Match
 
@@ -40,7 +40,8 @@ class Deal(models.Model):
 
     def archive(self):
         """Перевод сделки и связанных объявления/запроса в архив."""
-        self.status = DealStatus.ARCHIVED
-        self.save(update_fields=["status"])
-        self.match.ad.archive()
-        self.match.request.archive()
+        with transaction.atomic():
+            self.status = DealStatus.ARCHIVED
+            self.save(update_fields=["status"])
+            self.match.ad.archive()
+            self.match.request.archive()

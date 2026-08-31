@@ -12,7 +12,7 @@ ads/models.py
 """
 
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 
 from core.choices import PaymentMethod, Unit
 from core.models import StatusTransitionMixin
@@ -85,7 +85,8 @@ class Ad(StatusTransitionMixin, models.Model):
 
     # --- Переходы состояний (диаграмма состояний ЛР15) --------------------------
     def publish(self):
-        self.status = AdStatus.PUBLISHED
-        self.save(update_fields=["status", "updated_at"])
-        from matching.services import find_matches_for_ad
-        find_matches_for_ad(self)
+        with transaction.atomic():
+            self.status = AdStatus.PUBLISHED
+            self.save(update_fields=["status", "updated_at"])
+            from matching.services import find_matches_for_ad
+            find_matches_for_ad(self)

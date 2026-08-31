@@ -6,7 +6,7 @@ buyrequests/forms.py — форма добавления/редактирова�
 
 from django import forms
 
-from core.choices import PaymentMethod, Unit
+from core.choices import PaymentMethod
 
 from .models import BuyRequest
 

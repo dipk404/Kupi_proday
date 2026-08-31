@@ -10,6 +10,8 @@ accounts/permissions.py
     - ObjectOwnerRequiredMixin— миксин для CBV (владелец объекта)
 """
 
+from functools import wraps
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
@@ -18,6 +20,7 @@ from django.shortcuts import get_object_or_404, redirect
 
 def admin_required(view_func):
     """Декоратор для FBV: пускает только суперпользователей и администраторов."""
+    @wraps(view_func)
     @login_required
     def wrapper(request, *args, **kwargs):
         if not (request.user.is_superuser or request.user.is_admin_role):
@@ -35,6 +38,7 @@ def object_owner_required(model, owner_field, redirect_url):
     redirect_url —куда редиректить при отказе
     """
     def decorator(view_func):
+        @wraps(view_func)
         @login_required
         def wrapper(request, pk, *args, **kwargs):
             obj = get_object_or_404(model, pk=pk)

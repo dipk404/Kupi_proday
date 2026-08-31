@@ -15,7 +15,7 @@ buyrequests/models.py
 """
 
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 
 from core.choices import PaymentMethod, Unit
 from core.models import StatusTransitionMixin
@@ -84,7 +84,8 @@ class BuyRequest(StatusTransitionMixin, models.Model):
         )
 
     def activate(self):
-        self.status = RequestStatus.ACTIVE
-        self.save(update_fields=["status", "updated_at"])
-        from matching.services import find_matches_for_request
-        find_matches_for_request(self)
+        with transaction.atomic():
+            self.status = RequestStatus.ACTIVE
+            self.save(update_fields=["status", "updated_at"])
+            from matching.services import find_matches_for_request
+            find_matches_for_request(self)
