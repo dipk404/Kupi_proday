@@ -18,21 +18,21 @@
             {% if profiles.seller %}
               <div class="col">
                 <div class="fs-4 fw-bold">{{ profiles.seller.rating|floatformat:1 }}</div>
-                <div class="text-muted small">Рейтинг (продавец)</div>
+                <div class="text-muted small">Рейтинг продавца</div>
               </div>
               <div class="col">
                 <div class="fs-4 fw-bold">{{ profiles.seller.deals_count }}</div>
-                <div class="text-muted small">Сделок совершено</div>
+                <div class="text-muted small">Сделок</div>
               </div>
             {% endif %}
             {% if profiles.buyer %}
               <div class="col">
                 <div class="fs-4 fw-bold">{{ profiles.buyer.rating|floatformat:1 }}</div>
-                <div class="text-muted small">Рейтинг (покупатель)</div>
+                <div class="text-muted small">Рейтинг покупателя</div>
               </div>
               <div class="col">
                 <div class="fs-4 fw-bold">{{ profiles.buyer.requests_count }}</div>
-                <div class="text-muted small">Запросов оставлено</div>
+                <div class="text-muted small">Запросов</div>
               </div>
             {% endif %}
           </div>
