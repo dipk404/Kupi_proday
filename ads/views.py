@@ -17,7 +17,13 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, DeleteView, ListView, UpdateView
 
-from accounts.permissions import AdminRequiredMixin, SellerRequiredMixin, ObjectOwnerRequiredMixin, admin_required, object_owner_required
+from accounts.permissions import (
+    AdminRequiredMixin,
+    SellerRequiredMixin,
+    ObjectOwnerRequiredMixin,
+    admin_required,
+    object_owner_required,
+)
 from core.views import FilterListView
 
 from .forms import AdFilterForm, AdForm
