@@ -3,15 +3,17 @@ accounts/permissions.py
 
 Декоратор и миксины проверки доступа:
     - admin_required          — декоратор для FBV (только администраторы)
+    - object_owner_required   — декоратор для FBV (владелец объекта)
     - SellerRequiredMixin     — миксин для CBV (продавцы)
     - BuyerRequiredMixin      — миксин для CBV (покупатели)
     - AdminRequiredMixin      — миксин для CBV (администраторы)
+    - ObjectOwnerRequiredMixin— миксин для CBV (владелец объекта)
 """
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
-from django.shortcuts import redirect
+from django.shortcuts import get_object_or_404, redirect
 
 from .models import User
 
@@ -25,6 +27,26 @@ def admin_required(view_func):
             return redirect("core:home")
         return view_func(request, *args, **kwargs)
     return wrapper
+
+
+def object_owner_required(model, owner_field, redirect_url):
+    """Декоратор для FBV: пускает владельца объекта (или суперпользователя).
+
+    model        — модель объекта
+    owner_field  — имя FK-поля ('seller', 'buyer')
+    redirect_url —куда редиректить при отказе
+    """
+    def decorator(view_func):
+        @login_required
+        def wrapper(request, pk, *args, **kwargs):
+            obj = get_object_or_404(model, pk=pk)
+            owner_id = getattr(obj, f"{owner_field}_id", None)
+            if not (request.user.is_superuser or owner_id == request.user.id):
+                messages.error(request, "У вас нет прав на это действие.")
+                return redirect(redirect_url)
+            return view_func(request, pk=pk, obj=obj, *args, **kwargs)
+        return wrapper
+    return decorator
 
 
 class SellerRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):

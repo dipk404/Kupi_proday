@@ -13,12 +13,11 @@ AdDeleteView  — полное удаление (только автор). Ар�
 """
 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, DeleteView, ListView, UpdateView
 
-from accounts.permissions import AdminRequiredMixin, SellerRequiredMixin, admin_required, ObjectOwnerRequiredMixin
+from accounts.permissions import AdminRequiredMixin, SellerRequiredMixin, admin_required, ObjectOwnerRequiredMixin, object_owner_required
 from core.views import FilterListView
 
 from .forms import AdFilterForm, AdForm
@@ -103,28 +102,16 @@ class AdDeleteView(AdOwnerMixin, DeleteView):
         return super().form_valid(form)
 
 
-@login_required
-def ad_archive_view(request, pk):
-    ad = get_object_or_404(Ad, pk=pk)
-    if not (request.user.is_superuser or ad.seller_id == request.user.id):
-        messages.error(request, "У вас нет прав на это действие.")
-        return redirect("ads:my_ads")
-    ad.archive()
+@object_owner_required(Ad, "seller", "ads:my_ads")
+def ad_archive_view(request, pk, obj):
+    obj.archive()
     messages.success(request, "Объявление перенесено в архив.")
     return redirect("ads:my_ads")
 
 
-@login_required
-def ad_print_view(request, pk):
-    """
-    «Сформировать объявление» (Экран 2, LABA_21.html) — версия объявления
-    для печати, доступна автору объявления (или администратору).
-    """
-    ad = get_object_or_404(Ad, pk=pk)
-    if not (request.user.is_superuser or request.user.is_admin_role or ad.seller_id == request.user.id):
-        messages.error(request, "У вас нет прав на это действие.")
-        return redirect("ads:my_ads")
-    return render(request, "ads/ad_print.html", {"ad": ad})
+@object_owner_required(Ad, "seller", "ads:my_ads")
+def ad_print_view(request, pk, obj):
+    return render(request, "ads/ad_print.html", {"ad": obj})
 
 
 # --- Модерация объявлений (Администратор, ТЗ ЛР2-3 п.1.1.1) --------------------

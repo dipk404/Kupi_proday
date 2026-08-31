@@ -4,12 +4,11 @@ buyrequests/views.py — по аналогии с ads/views.py, но для за
 """
 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, DeleteView, ListView, UpdateView
 
-from accounts.permissions import AdminRequiredMixin, BuyerRequiredMixin, ObjectOwnerRequiredMixin, admin_required
+from accounts.permissions import AdminRequiredMixin, BuyerRequiredMixin, ObjectOwnerRequiredMixin, admin_required, object_owner_required
 from core.views import FilterListView
 
 from .forms import BuyRequestFilterForm, BuyRequestForm
@@ -89,12 +88,8 @@ class BuyRequestDeleteView(RequestOwnerMixin, DeleteView):
         return super().form_valid(form)
 
 
-@login_required
-def request_archive_view(request, pk):
-    obj = get_object_or_404(BuyRequest, pk=pk)
-    if not (request.user.is_superuser or obj.buyer_id == request.user.id):
-        messages.error(request, "У вас нет прав на это действие.")
-        return redirect("buyrequests:my_requests")
+@object_owner_required(BuyRequest, "buyer", "buyrequests:my_requests")
+def request_archive_view(request, pk, obj):
     obj.archive()
     messages.success(request, "Запрос перенесён в архив.")
     return redirect("buyrequests:my_requests")
