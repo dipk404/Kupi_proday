@@ -122,9 +122,21 @@ def archive_view(request):
 def admin_dashboard_view(request):
     context = {
         "cards": [
-            {"value": Ad.objects.filter(status=AdStatus.MODERATION).count(), "label": "объявлений на модерации", "url": "ads:moderation"},
-            {"value": BuyRequest.objects.filter(status=RequestStatus.MODERATION).count(), "label": "запросов на модерации", "url": "buyrequests:moderation"},
-            {"value": User.objects.count(), "label": "зарегистрированных пользователей", "url": "accounts:user_list"},
+            {
+                "value": Ad.objects.filter(status=AdStatus.MODERATION).count(),
+                "label": "объявлений на модерации",
+                "url": "ads:moderation",
+            },
+            {
+                "value": BuyRequest.objects.filter(status=RequestStatus.MODERATION).count(),
+                "label": "запросов на модерации",
+                "url": "buyrequests:moderation",
+            },
+            {
+                "value": User.objects.count(),
+                "label": "зарегистрированных пользователей",
+                "url": "accounts:user_list",
+            },
         ],
     }
     return render(request, "core/admin_dashboard.html", context)

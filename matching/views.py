@@ -12,7 +12,7 @@ confirm_match_view / decline_match_view
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.generic import ListView
@@ -34,15 +34,6 @@ class MatchListView(LoginRequiredMixin, ListView):
         return Match.objects.filter(
             Q(ad__seller=user) | Q(request__buyer=user)
         ).select_related("ad", "request")
-
-
-class MatchAccessMixin(LoginRequiredMixin, UserPassesTestMixin):
-    raise_exception = True
-
-    def test_func(self):
-        match = self.get_object()
-        user = self.request.user
-        return user.is_superuser or match.ad.seller_id == user.id or match.request.buyer_id == user.id
 
 
 def _user_has_match_access(user, match):
