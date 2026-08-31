@@ -22,9 +22,7 @@
           <td>{{ match.ad.product_name }} ({{ match.ad.price }} руб.)</td>
           <td>{{ match.request.product_name }} ({{ match.request.price_min }}–{{ match.request.price_max }} руб.)</td>
           <td>
-            <span class="badge {% if match.match_percentage == 100 %}bg-success{% else %}bg-warning text-dark{% endif %}">
-              {{ match.match_percentage|floatformat:0 }}%
-            </span>
+            {% include "partials/percentage_badge.html" with value=match.match_percentage %}
           </td>
           <td>
             {% include "partials/status_badge.html" with status=match.status display=match.get_status_display %}
