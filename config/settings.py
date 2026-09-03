@@ -179,5 +179,25 @@ AXES_COOLOFF_TIME = 1  # 1 hour
 AXES_LOCKOUT_PARAMETERS = ["username"]
 SILENCED_SYSTEM_CHECKS = ["axes.W006"]
 
+# --- Логирование -------------------------------------------------------------
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {
+        "console": {"class": "logging.StreamHandler"},
+        "file": {
+            "class": "logging.FileHandler",
+            "filename": BASE_DIR / "security.log",
+        },
+    },
+    "loggers": {
+        "accounts": {
+            "handlers": ["console", "file"],
+            "level": "INFO",
+            "propagate": True,
+        },
+    },
+}
+
 # --- django-ratelimit --------------------------------------------------------
 RATELIMIT_VIEW = None  # default HttpResponseForbidden

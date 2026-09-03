@@ -16,20 +16,24 @@ user_list_view / user_block_view / user_delete_view — «для админис�
 """
 
 from datetime import timedelta
+import logging
 
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.tokens import default_token_generator
-from django.core.mail import send_mail
+from django.core.mail import EmailMultiAlternatives, send_mail
 from django.conf import settings
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django_ratelimit.decorators import ratelimit
+
+logger = logging.getLogger("accounts")
 
 from .forms import RegistrationForm, SellerProfileForm, UserProfileForm
 from .models import BannedContact, User
@@ -44,6 +48,34 @@ def register_view(request):
     if request.method == "POST":
         form = RegistrationForm(request.POST)
         if form.is_valid():
+            email = form.cleaned_data["email"]
+            existing = User.objects.filter(email__iexact=email).first()
+
+            if existing is not None:
+                # Не подтверждаем и не опровергаем существование аккаунта
+                text_body = render_to_string(
+                    "accounts/email/already_registered.txt",
+                    {"username": existing.username},
+                )
+                html_body = render_to_string(
+                    "accounts/email/already_registered.html",
+                    {"username": existing.username},
+                )
+                email_msg = EmailMultiAlternatives(
+                    subject="Попытка регистрации — Купи-Продай",
+                    body=text_body,
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    to=[email],
+                )
+                email_msg.attach_alternative(html_body, "text/html")
+                try:
+                    email_msg.send(fail_silently=False)
+                except Exception:
+                    logger.exception(
+                        "Не удалось отправить письмо о повторной регистрации на %s", email
+                    )
+                return render(request, "accounts/check_email.html", {"email": email})
+
             try:
                 with transaction.atomic():
                     user = form.save()
@@ -71,6 +103,7 @@ def register_view(request):
                     )
                 return render(request, "accounts/check_email.html", {"email": user.email})
             except Exception:
+                logger.exception("Ошибка при регистрации пользователя %s", email)
                 messages.error(
                     request,
                     "Не удалось отправить письмо с подтверждением "

@@ -80,8 +80,6 @@ class RegistrationForm(UserCreationForm):
 
     def clean_email(self):
         email = self.cleaned_data["email"]
-        if User.objects.filter(email__iexact=email).exists():
-            raise forms.ValidationError("Пользователь с таким email уже зарегистрирован.")
         if BannedContact.objects.filter(email__iexact=email).exists():
             raise forms.ValidationError(
                 "Регистрация с этим email заблокирована администрацией."
