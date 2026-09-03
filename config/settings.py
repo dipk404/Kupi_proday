@@ -67,6 +67,7 @@ INSTALLED_APPS = [
     "deals",           # Сделка
     "axes",            # Защита от brute-force
     "csp",             # Content Security Policy
+    "django_cleanup.apps.CleanupConfig",  # Автоочистка файлов при удалении объектов
 ]
 
 AUTHENTICATION_BACKENDS = [
