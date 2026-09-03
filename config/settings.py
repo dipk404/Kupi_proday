@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     "notifications",   # Уведомление
     "deals",           # Сделка
     "axes",            # Защита от brute-force
+    "csp",             # Content Security Policy
 ]
 
 AUTHENTICATION_BACKENDS = [
@@ -75,6 +76,7 @@ AUTHENTICATION_BACKENDS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "csp.middleware.CSPMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -197,6 +199,17 @@ LOGGING = {
             "propagate": True,
         },
     },
+}
+
+# --- Content Security Policy --------------------------------------------------
+CONTENT_SECURITY_POLICY = {
+    "DIRECTIVES": {
+        "default-src": ("'self'",),
+        "style-src": ("'self'", "cdn.jsdelivr.net", "'unsafe-inline'"),
+        "script-src": ("'self'", "cdn.jsdelivr.net"),
+        "img-src": ("'self'", "data:"),
+        "font-src": ("'self'", "cdn.jsdelivr.net"),
+    }
 }
 
 # --- django-ratelimit --------------------------------------------------------

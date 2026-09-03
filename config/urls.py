@@ -2,9 +2,12 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
+from decouple import config
+
+admin_path = config("ADMIN_URL", default="admin/")
 
 urlpatterns = [
-    path("admin/", admin.site.urls),
+    path(admin_path, admin.site.urls),
     path("accounts/", include("accounts.urls")),
     path("ads/", include("ads.urls")),
     path("requests/", include("buyrequests.urls")),
