@@ -12,6 +12,8 @@ AdDeleteView  — полное удаление (только автор). Ар�
                 отдельным простым представлением ad_archive_view.
 """
 
+import logging
+
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.shortcuts import get_object_or_404, redirect, render
@@ -30,6 +32,8 @@ from core.views import FilterListView, PageSizeMixin
 
 from .forms import AdFilterForm, AdForm
 from .models import Ad, AdStatus
+
+logger = logging.getLogger("accounts")
 
 
 class AdListView(FilterListView):
@@ -166,5 +170,6 @@ def ad_moderate_reject_view(request, pk):
         return redirect("ads:moderation")
     ad = get_object_or_404(Ad.objects.select_related("seller"), pk=pk)
     ad.reject()
+    logger.info("Админ %s отклонил объявление %s", request.user.username, ad.product_name)
     messages.info(request, f"Объявление «{ad.product_name}» отклонено.")
     return redirect("ads:moderation")

@@ -198,6 +198,8 @@ def user_block_view(request, pk):
         return redirect("accounts:user_list")
     target.is_active = not target.is_active
     target.save(update_fields=["is_active"])
+    action = "разблокирован" if target.is_active else "заблокирован"
+    logger.info("Админ %s %s вход для %s", request.user.username, action, target.username)
     messages.success(
         request,
         f"Пользователь «{target.email}» "
@@ -217,7 +219,9 @@ def user_delete_view(request, pk):
         return redirect("accounts:user_list")
     if request.method == "POST":
         user_email = target.email
+        username = target.username
         target.delete()
+        logger.info("Админ %s удалил аккаунт %s", request.user.username, username)
         messages.success(request, f"Учётная запись «{user_email}» полностью удалена.")
         return redirect("accounts:user_list")
     return render(request, "accounts/user_confirm_delete.html", {"target": target})
@@ -237,6 +241,7 @@ def user_ban_view(request, pk):
         if "unban" in request.POST:
             target.banned_until = None
             target.save(update_fields=["banned_until"])
+            logger.info("Админ %s снял бан с %s", request.user.username, target.username)
             messages.success(request, f"Блокировка «{target.username}» снята.")
         else:
             try:
@@ -248,6 +253,10 @@ def user_ban_view(request, pk):
                 return redirect("accounts:user_ban", pk=pk)
             target.banned_until = timezone.now() + timedelta(days=days)
             target.save(update_fields=["banned_until"])
+            logger.info(
+                "Админ %s забанил %s на %s дней",
+                request.user.username, target.username, days,
+            )
             messages.success(
                 request,
                 f"«{target.username}» заблокирован до "
@@ -295,6 +304,10 @@ def user_ban_delete_view(request, pk):
         )
         username = target.username
         target.delete()
+        logger.info(
+            "Админ %s забанил и удалил %s (причина: %s)",
+            request.user.username, username, reason,
+        )
         messages.success(
             request,
             f"Учётная запись «{username}» удалена, email и телефон "

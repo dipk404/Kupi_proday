@@ -3,6 +3,8 @@ buyrequests/views.py — по аналогии с ads/views.py, но для за
 покупателей.
 """
 
+import logging
+
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.shortcuts import get_object_or_404, redirect
@@ -21,6 +23,8 @@ from core.views import FilterListView, PageSizeMixin
 
 from .forms import BuyRequestFilterForm, BuyRequestForm
 from .models import BuyRequest, RequestStatus
+
+logger = logging.getLogger("accounts")
 
 
 class BuyRequestListView(FilterListView):
@@ -149,5 +153,6 @@ def request_moderate_reject_view(request, pk):
         return redirect("buyrequests:moderation")
     obj = get_object_or_404(BuyRequest.objects.select_related("buyer"), pk=pk)
     obj.reject()
+    logger.info("Админ %s отклонил запрос %s", request.user.username, obj.product_name)
     messages.info(request, f"Запрос «{obj.product_name}» отклонён.")
     return redirect("buyrequests:moderation")
