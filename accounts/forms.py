@@ -18,7 +18,7 @@ from django import forms
 from django.contrib.auth import authenticate
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 
-from .models import SellerProfile, User
+from .models import BannedContact, SellerProfile, User
 
 PHONE_TAKEN_MSG = "Пользователь с таким номером телефона уже зарегистрирован."
 
@@ -82,12 +82,21 @@ class RegistrationForm(UserCreationForm):
         email = self.cleaned_data["email"]
         if User.objects.filter(email__iexact=email).exists():
             raise forms.ValidationError("Пользователь с таким email уже зарегистрирован.")
+        if BannedContact.objects.filter(email__iexact=email).exists():
+            raise forms.ValidationError(
+                "Регистрация с этим email заблокирована администрацией."
+            )
         return email
 
     def clean_phone(self):
         phone = self.cleaned_data.get("phone")
-        if phone and User.objects.filter(phone=phone).exists():
-            raise forms.ValidationError(PHONE_TAKEN_MSG)
+        if phone:
+            if User.objects.filter(phone=phone).exists():
+                raise forms.ValidationError(PHONE_TAKEN_MSG)
+            if BannedContact.objects.filter(phone=phone).exists():
+                raise forms.ValidationError(
+                    "Регистрация с этим номером телефона заблокирована администрацией."
+                )
         return phone
 
     def save(self, commit=True):

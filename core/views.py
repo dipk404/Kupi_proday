@@ -22,7 +22,7 @@ from django.utils.http import urlencode
 from django.views.generic import ListView
 
 from accounts.permissions import admin_required
-from accounts.models import User
+from accounts.models import BannedContact, User
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
 from core.choices import PaymentMethod
@@ -149,6 +149,11 @@ def admin_dashboard_view(request):
                 "value": User.objects.count(),
                 "label": "зарегистрированных пользователей",
                 "url": "accounts:user_list",
+            },
+            {
+                "value": BannedContact.objects.count(),
+                "label": "заблокированных контактов",
+                "url": "accounts:banned_contacts",
             },
         ],
     }

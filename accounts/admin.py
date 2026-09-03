@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 
-from .models import AdminProfile, BuyerProfile, SellerProfile, User
+from .models import AdminProfile, BannedContact, BuyerProfile, SellerProfile, User
 
 
 @admin.register(User)
@@ -28,3 +28,9 @@ class BuyerProfileAdmin(admin.ModelAdmin):
 @admin.register(AdminProfile)
 class AdminProfileAdmin(admin.ModelAdmin):
     list_display = ("user", "access_level", "department")
+
+
+@admin.register(BannedContact)
+class BannedContactAdmin(admin.ModelAdmin):
+    list_display = ("email", "phone", "reason", "banned_by", "created_at")
+    search_fields = ("email", "phone")

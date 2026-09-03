@@ -38,6 +38,7 @@
               </button>
             </form>
             <a href="{% url 'accounts:user_ban' u.pk %}" class="btn btn-sm btn-outline-warning">Бан</a>
+            <a href="{% url 'accounts:user_ban_delete' u.pk %}" class="btn btn-sm btn-outline-dark">Бан + удаление</a>
             <a href="{% url 'accounts:user_delete' u.pk %}" class="btn btn-sm btn-outline-danger">Удалить</a>
           </td>
         </tr>

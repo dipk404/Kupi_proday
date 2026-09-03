@@ -31,7 +31,7 @@ from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 
 from .forms import RegistrationForm, SellerProfileForm, UserProfileForm
-from .models import User
+from .models import BannedContact, User
 from .permissions import admin_required
 
 
@@ -239,3 +239,41 @@ def profile_delete_view(request):
         messages.success(request, f"Учётная запись «{user_email}» удалена.")
         return redirect("core:home")
     return render(request, "accounts/profile_confirm_delete.html")
+
+
+@login_required
+def user_ban_delete_view(request, pk):
+    if not (request.user.is_superuser or request.user.is_admin_role):
+        messages.error(request, "У вас нет доступа к этому разделу.")
+        return redirect("core:home")
+    target = get_object_or_404(User, pk=pk)
+    if target.pk == request.user.pk:
+        messages.error(request, "Нельзя удалить самого себя.")
+        return redirect("accounts:user_list")
+
+    if request.method == "POST":
+        reason = request.POST.get("reason", "")
+        BannedContact.objects.create(
+            email=target.email, phone=target.phone,
+            reason=reason, banned_by=request.user,
+        )
+        username = target.username
+        target.delete()
+        messages.success(
+            request,
+            f"Учётная запись «{username}» удалена, email и телефон "
+            f"занесены в чёрный список — повторная регистрация с ними "
+            f"невозможна.",
+        )
+        return redirect("accounts:user_list")
+
+    return render(request, "accounts/user_ban_delete_confirm.html", {"target": target})
+
+
+@login_required
+def banned_contacts_list_view(request):
+    if not (request.user.is_superuser or request.user.is_admin_role):
+        messages.error(request, "У вас нет доступа к этому разделу.")
+        return redirect("core:home")
+    contacts = BannedContact.objects.all().order_by("-created_at")
+    return render(request, "accounts/banned_contacts_list.html", {"contacts": contacts})

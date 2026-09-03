@@ -27,6 +27,7 @@ accounts/models.py
         подразделение   -> department
 """
 
+from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.core.validators import RegexValidator
 from django.db import models
@@ -146,3 +147,28 @@ class AdminProfile(models.Model):
 
     def __str__(self):
         return f"Администратор: {self.user.email}"
+
+
+class BannedContact(models.Model):
+    """
+    Чёрный список email/телефонов, которым запрещена регистрация —
+    заполняется при действии «Забанить и удалить», переживает
+    удаление самого User (иначе освободившийся email/телефон снова
+    можно было бы использовать для регистрации).
+    """
+    email = models.EmailField("Email", blank=True)
+    phone = models.CharField("Телефон", max_length=32, blank=True)
+    reason = models.CharField("Причина", max_length=255, blank=True)
+    banned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="+",
+        verbose_name="Кем заблокирован",
+    )
+    created_at = models.DateTimeField("Дата", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Заблокированный контакт"
+        verbose_name_plural = "Заблокированные контакты"
+
+    def __str__(self):
+        return self.email or self.phone or f"BannedContact#{self.pk}"
