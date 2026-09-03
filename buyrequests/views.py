@@ -4,6 +4,7 @@ buyrequests/views.py — по аналогии с ads/views.py, но для за
 """
 
 from django.contrib import messages
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, DeleteView, ListView, UpdateView
@@ -77,14 +78,35 @@ class BuyRequestUpdateView(RequestOwnerMixin, UpdateView):
         return super().form_valid(form)
 
 
-class BuyRequestDeleteView(RequestOwnerMixin, DeleteView):
+class RequestDeletePermissionMixin(LoginRequiredMixin, UserPassesTestMixin):
+    raise_exception = True
+
+    def test_func(self):
+        req = self.get_object()
+        return (
+            self.request.user.is_superuser
+            or self.request.user.is_admin_role
+            or req.buyer_id == self.request.user.id
+        )
+
+
+class BuyRequestDeleteView(RequestDeletePermissionMixin, DeleteView):
     model = BuyRequest
     template_name = "buyrequests/request_confirm_delete.html"
-    success_url = reverse_lazy("buyrequests:my_requests")
+    success_url = reverse_lazy("buyrequests:list")
 
     def form_valid(self, form):
-        messages.success(self.request, "Запрос полностью удалён.")
+        is_admin_action = self.request.user.is_admin_role or self.request.user.is_superuser
+        if is_admin_action and self.object.buyer_id != self.request.user.id:
+            messages.success(self.request, "Запрос удалён администратором.")
+        else:
+            messages.success(self.request, "Запрос полностью удалён.")
         return super().form_valid(form)
+
+    def get_object(self, queryset=None):
+        if self.object is None:
+            self.object = super().get_object(queryset)
+        return self.object
 
 
 @object_owner_required(BuyRequest, "buyer", "buyrequests:my_requests", select_related=("buyer",))

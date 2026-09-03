@@ -85,6 +85,8 @@
               </form>
               <a href="{% url 'ads:delete' ad.pk %}" class="btn btn-sm btn-outline-danger">Удал.</a>
               {% include "partials/matches_button.html" with count=ad.matches_count %}
+            {% elif user.is_authenticated and user.is_admin_role %}
+              <a href="{% url 'ads:delete' ad.pk %}" class="btn btn-sm btn-outline-danger">Удалить (админ)</a>
             {% else %}
               <span class="text-muted small">—</span>
             {% endif %}

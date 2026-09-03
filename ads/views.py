@@ -13,6 +13,7 @@ AdDeleteView  — полное удаление (только автор). Ар�
 """
 
 from django.contrib import messages
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, DeleteView, ListView, UpdateView
@@ -87,16 +88,37 @@ class AdUpdateView(AdOwnerMixin, UpdateView):
         return super().form_valid(form)
 
 
-class AdDeleteView(AdOwnerMixin, DeleteView):
+class AdDeletePermissionMixin(LoginRequiredMixin, UserPassesTestMixin):
+    raise_exception = True
+
+    def test_func(self):
+        ad = self.get_object()
+        return (
+            self.request.user.is_superuser
+            or self.request.user.is_admin_role
+            or ad.seller_id == self.request.user.id
+        )
+
+
+class AdDeleteView(AdDeletePermissionMixin, DeleteView):
     """Полное удаление (используется при отказе от услуг, п. ТЗ)."""
 
     model = Ad
     template_name = "ads/ad_confirm_delete.html"
-    success_url = reverse_lazy("ads:my_ads")
+    success_url = reverse_lazy("ads:list")
 
     def form_valid(self, form):
-        messages.success(self.request, "Объявление полностью удалено.")
+        is_admin_action = self.request.user.is_admin_role or self.request.user.is_superuser
+        if is_admin_action and self.object.seller_id != self.request.user.id:
+            messages.success(self.request, "Объявление удалено администратором.")
+        else:
+            messages.success(self.request, "Объявление полностью удалено.")
         return super().form_valid(form)
+
+    def get_object(self, queryset=None):
+        if self.object is None:
+            self.object = super().get_object(queryset)
+        return self.object
 
 
 @object_owner_required(Ad, "seller", "ads:my_ads", select_related=("seller",))
