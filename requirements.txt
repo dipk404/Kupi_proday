@@ -2,3 +2,5 @@ Django==4.2.30
 PyMySQL==1.2.0
 python-decouple==3.8
 Pillow==12.3.0
+django-axes==8.3.1
+django-ratelimit==4.1.0

@@ -29,12 +29,14 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
+from django_ratelimit.decorators import ratelimit
 
 from .forms import RegistrationForm, SellerProfileForm, UserProfileForm
 from .models import BannedContact, User
 from .permissions import admin_required
 
 
+@ratelimit(key="ip", rate="5/h", method="POST", block=True)
 def register_view(request):
     if request.user.is_authenticated:
         return redirect("core:home")
@@ -81,6 +83,7 @@ def register_view(request):
     return render(request, "accounts/register.html", {"form": form})
 
 
+@ratelimit(key="ip", rate="20/h", method="GET", block=True)
 def confirm_email_view(request, uidb64, token):
     try:
         uid = urlsafe_base64_decode(uidb64).decode()
