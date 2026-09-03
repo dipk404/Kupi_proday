@@ -1,11 +1,18 @@
 from django.contrib.auth import views as auth_views
-from django.urls import path
+from django.urls import path, reverse_lazy
+from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_POST
+from django_ratelimit.decorators import ratelimit
 
 from . import views
-from .forms import LoginForm
+from .forms import LoginForm, StyledPasswordResetForm, StyledSetPasswordForm
 
 app_name = "accounts"
+
+
+@method_decorator(ratelimit(key="ip", rate="5/h", method="POST", block=True), name="dispatch")
+class RateLimitedPasswordResetView(auth_views.PasswordResetView):
+    pass
 
 urlpatterns = [
     path("register/", views.register_view, name="register"),
@@ -33,5 +40,40 @@ urlpatterns = [
         "confirm/<uidb64>/<token>/",
         views.confirm_email_view,
         name="confirm_email",
+    ),
+    path(
+        "password-reset/",
+        RateLimitedPasswordResetView.as_view(
+            template_name="accounts/password_reset_form.html",
+            email_template_name="accounts/email/password_reset_email.txt",
+            html_email_template_name="accounts/email/password_reset_email.html",
+            subject_template_name="accounts/email/password_reset_subject.txt",
+            form_class=StyledPasswordResetForm,
+            success_url=reverse_lazy("accounts:password_reset_done"),
+        ),
+        name="password_reset",
+    ),
+    path(
+        "password-reset/done/",
+        auth_views.PasswordResetDoneView.as_view(
+            template_name="accounts/password_reset_done.html",
+        ),
+        name="password_reset_done",
+    ),
+    path(
+        "reset/<uidb64>/<token>/",
+        auth_views.PasswordResetConfirmView.as_view(
+            template_name="accounts/password_reset_confirm.html",
+            form_class=StyledSetPasswordForm,
+            success_url=reverse_lazy("accounts:password_reset_complete"),
+        ),
+        name="password_reset_confirm",
+    ),
+    path(
+        "reset/done/",
+        auth_views.PasswordResetCompleteView.as_view(
+            template_name="accounts/password_reset_complete.html",
+        ),
+        name="password_reset_complete",
     ),
 ]

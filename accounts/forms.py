@@ -16,7 +16,12 @@ UserProfileForm / SellerProfileForm
 
 from django import forms
 from django.contrib.auth import authenticate
-from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
+from django.contrib.auth.forms import (
+    AuthenticationForm,
+    PasswordResetForm,
+    SetPasswordForm,
+    UserCreationForm,
+)
 
 from .models import BannedContact, SellerProfile, User
 
@@ -144,3 +149,21 @@ class SellerProfileForm(forms.ModelForm):
         fields = ("company",)
         labels = {"company": "Компания"}
         widgets = {"company": forms.TextInput(attrs={"class": "form-control"})}
+
+
+class StyledPasswordResetForm(PasswordResetForm):
+    email = forms.EmailField(
+        label="Email",
+        widget=forms.EmailInput(attrs={
+            "class": "form-control",
+            "placeholder": "you@example.com",
+            "autofocus": True,
+        }),
+    )
+
+
+class StyledSetPasswordForm(SetPasswordForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name, field in self.fields.items():
+            field.widget.attrs["class"] = "form-control"
