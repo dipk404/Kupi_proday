@@ -26,6 +26,26 @@ SECRET_KEY = config("SECRET_KEY")
 DEBUG = config("DEBUG", default=False, cast=bool)
 ALLOWED_HOSTS = config("ALLOWED_HOSTS", default="127.0.0.1,localhost", cast=Csv())
 
+# --- Безопасность сессий, CSRF и транспорта -----------------------------------
+# Secure-флаги и HSTS включаются автоматически только вне DEBUG (то есть
+# при реальном деплое на HTTPS) — иначе локальная разработка на
+# http://127.0.0.1 сломается, так как браузер не отправит Secure-куки
+# по обычному HTTP.
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_HTTPONLY = True
+CSRF_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SAMESITE = "Lax"
+
+SECURE_SSL_REDIRECT = not DEBUG
+SECURE_HSTS_SECONDS = 31536000 if not DEBUG else 0
+SECURE_HSTS_INCLUDE_SUBDOMAINS = not DEBUG
+SECURE_HSTS_PRELOAD = not DEBUG
+SECURE_CONTENT_TYPE_NOSNIFF = True
+
+SESSION_COOKIE_AGE = 60 * 60 * 24 * 3  # 3 дня вместо 2 недель по умолчанию
+SESSION_SAVE_EVERY_REQUEST = True      # сессия продлевается при активности
+
 # --- Приложения --------------------------------------------------------------
 INSTALLED_APPS = [
     "django.contrib.admin",
