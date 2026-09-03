@@ -1,8 +1,9 @@
 """
 При создании пользователя автоматически создаётся профиль,
 соответствующий его роли:
-- Обычный пользователь (role=USER) получает SellerProfile И BuyerProfile.
-- Администратор (role=ADMIN) получает только AdminProfile.
+- Администратор (role=ADMIN) получает AdminProfile.
+- Все пользователи (включая администратора) получают SellerProfile И BuyerProfile,
+  чтобы иметь возможность полноценно пользоваться платформой.
 """
 
 from django.conf import settings
@@ -21,6 +22,5 @@ def create_role_profile(sender, instance: "User", created, **kwargs):
     with transaction.atomic():
         if instance.role == User.Role.ADMIN:
             AdminProfile.objects.get_or_create(user=instance)
-        else:
-            SellerProfile.objects.get_or_create(user=instance)
-            BuyerProfile.objects.get_or_create(user=instance)
+        SellerProfile.objects.get_or_create(user=instance)
+        BuyerProfile.objects.get_or_create(user=instance)
