@@ -21,6 +21,7 @@ urlpatterns = [
     path("users/", views.user_list_view, name="user_list"),
     path("users/<int:pk>/block/", views.user_block_view, name="user_block"),
     path("users/<int:pk>/delete/", views.user_delete_view, name="user_delete"),
+    path("users/<int:pk>/ban/", views.user_ban_view, name="user_ban"),
     path(
         "confirm/<uidb64>/<token>/",
         views.confirm_email_view,

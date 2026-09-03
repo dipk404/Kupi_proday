@@ -26,6 +26,9 @@
             {% else %}
               <span class="badge bg-secondary">Заблокирована</span>
             {% endif %}
+            {% if u.is_currently_banned %}
+              <span class="badge bg-warning text-dark">Бан до {{ u.banned_until|date:"d.m.Y" }}</span>
+            {% endif %}
           </td>
           <td class="text-nowrap">
             <form method="post" action="{% url 'accounts:user_block' u.pk %}" class="d-inline">
@@ -34,6 +37,7 @@
                 {% if u.is_active %}Заблокировать{% else %}Разблокировать{% endif %}
               </button>
             </form>
+            <a href="{% url 'accounts:user_ban' u.pk %}" class="btn btn-sm btn-outline-warning">Бан</a>
             <a href="{% url 'accounts:user_delete' u.pk %}" class="btn btn-sm btn-outline-danger">Удалить</a>
           </td>
         </tr>

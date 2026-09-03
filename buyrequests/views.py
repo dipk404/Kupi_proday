@@ -12,6 +12,7 @@ from django.views.generic import CreateView, DeleteView, ListView, UpdateView
 from accounts.permissions import (
     AdminRequiredMixin,
     BuyerRequiredMixin,
+    NotBannedMixin,
     ObjectOwnerRequiredMixin,
     admin_required,
     object_owner_required,
@@ -46,7 +47,7 @@ class BuyRequestListView(FilterListView):
         return qs
 
 
-class BuyRequestCreateView(BuyerRequiredMixin, CreateView):
+class BuyRequestCreateView(NotBannedMixin, BuyerRequiredMixin, CreateView):
     model = BuyRequest
     form_class = BuyRequestForm
     template_name = "buyrequests/request_form.html"

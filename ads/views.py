@@ -20,6 +20,7 @@ from django.views.generic import CreateView, DeleteView, ListView, UpdateView
 
 from accounts.permissions import (
     AdminRequiredMixin,
+    NotBannedMixin,
     SellerRequiredMixin,
     ObjectOwnerRequiredMixin,
     admin_required,
@@ -55,7 +56,7 @@ class AdListView(FilterListView):
         return qs
 
 
-class AdCreateView(SellerRequiredMixin, CreateView):
+class AdCreateView(NotBannedMixin, SellerRequiredMixin, CreateView):
     model = Ad
     form_class = AdForm
     template_name = "ads/ad_form.html"

@@ -92,3 +92,16 @@ class ObjectOwnerRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
         user = self.request.user
         owner_id = getattr(obj, f"{self.owner_field}_id", None)
         return user.is_superuser or owner_id == user.id
+
+
+class NotBannedMixin:
+    def dispatch(self, request, *args, **kwargs):
+        if request.user.is_authenticated and request.user.is_currently_banned:
+            messages.error(
+                request,
+                f"Вы временно заблокированы до "
+                f"{request.user.banned_until:%d.%m.%Y %H:%M} и не можете "
+                f"размещать новые объявления или запросы.",
+            )
+            return redirect("core:home")
+        return super().dispatch(request, *args, **kwargs)

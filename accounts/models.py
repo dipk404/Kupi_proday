@@ -30,6 +30,7 @@ accounts/models.py
 from django.contrib.auth.models import AbstractUser
 from django.core.validators import RegexValidator
 from django.db import models
+from django.utils import timezone
 
 
 class User(AbstractUser):
@@ -59,6 +60,7 @@ class User(AbstractUser):
     role = models.CharField(
         "Роль", max_length=16, choices=Role.choices, default=Role.USER
     )
+    banned_until = models.DateTimeField("Заблокирован до", null=True, blank=True)
 
     REQUIRED_FIELDS = ["email"]  # username остаётся USERNAME_FIELD (логин)
 
@@ -81,6 +83,10 @@ class User(AbstractUser):
     @property
     def is_admin_role(self):
         return self.role == self.Role.ADMIN
+
+    @property
+    def is_currently_banned(self):
+        return self.banned_until is not None and self.banned_until > timezone.now()
 
     def get_profiles(self):
         """Вернуть {'seller': SellerProfile|None, 'buyer': BuyerProfile|None}."""

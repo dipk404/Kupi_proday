@@ -15,6 +15,8 @@ user_list_view / user_block_view / user_delete_view — «для админис�
 п.1.1.1).
 """
 
+from datetime import timedelta
+
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
@@ -24,6 +26,7 @@ from django.conf import settings
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 
@@ -182,6 +185,41 @@ def user_delete_view(request, pk):
         messages.success(request, f"Учётная запись «{user_email}» полностью удалена.")
         return redirect("accounts:user_list")
     return render(request, "accounts/user_confirm_delete.html", {"target": target})
+
+
+@login_required
+def user_ban_view(request, pk):
+    if not (request.user.is_superuser or request.user.is_admin_role):
+        messages.error(request, "У вас нет доступа к этому разделу.")
+        return redirect("core:home")
+    target = get_object_or_404(User, pk=pk)
+    if target.pk == request.user.pk:
+        messages.error(request, "Нельзя заблокировать самого себя.")
+        return redirect("accounts:user_list")
+
+    if request.method == "POST":
+        if "unban" in request.POST:
+            target.banned_until = None
+            target.save(update_fields=["banned_until"])
+            messages.success(request, f"Блокировка «{target.username}» снята.")
+        else:
+            try:
+                days = int(request.POST.get("days", 0))
+            except (TypeError, ValueError):
+                days = 0
+            if days <= 0:
+                messages.error(request, "Укажите положительное число дней.")
+                return redirect("accounts:user_ban", pk=pk)
+            target.banned_until = timezone.now() + timedelta(days=days)
+            target.save(update_fields=["banned_until"])
+            messages.success(
+                request,
+                f"«{target.username}» заблокирован до "
+                f"{target.banned_until:%d.%m.%Y %H:%M}.",
+            )
+        return redirect("accounts:user_list")
+
+    return render(request, "accounts/user_ban.html", {"target": target})
 
 
 @login_required
