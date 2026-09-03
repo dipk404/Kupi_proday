@@ -21,6 +21,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import send_mail
 from django.conf import settings
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.encoding import force_bytes
@@ -38,28 +39,39 @@ def register_view(request):
     if request.method == "POST":
         form = RegistrationForm(request.POST)
         if form.is_valid():
-            user = form.save()
+            try:
+                with transaction.atomic():
+                    user = form.save()
+                    user.is_active = False
+                    user.save(update_fields=["is_active"])
 
-            uidb64 = urlsafe_base64_encode(force_bytes(user.pk))
-            token = default_token_generator.make_token(user)
-            confirm_url = request.build_absolute_uri(
-                reverse("accounts:confirm_email", kwargs={"uidb64": uidb64, "token": token})
-            )
-            send_mail(
-                subject="Подтверждение регистрации на Купи-Продай",
-                message=(
-                    f"Здравствуйте, {user.email}!\n\n"
-                    f"Для завершения регистрации перейдите по ссылке:\n"
-                    f"{confirm_url}\n\n"
-                    f"Ссылка действительна 1 день.\n\n"
-                    f"Если вы не регистрировались на нашем сайте, просто "
-                    f"проигнорируйте это письмо."
-                ),
-                from_email=settings.DEFAULT_FROM_EMAIL,
-                recipient_list=[user.email],
-                fail_silently=False,
-            )
-            return render(request, "accounts/check_email.html", {"email": user.email})
+                    uidb64 = urlsafe_base64_encode(force_bytes(user.pk))
+                    token = default_token_generator.make_token(user)
+                    confirm_url = request.build_absolute_uri(
+                        reverse("accounts:confirm_email", kwargs={"uidb64": uidb64, "token": token})
+                    )
+                    send_mail(
+                        subject="Подтверждение регистрации на Купи-Продай",
+                        message=(
+                            f"Здравствуйте, {user.email}!\n\n"
+                            f"Для завершения регистрации перейдите по ссылке:\n"
+                            f"{confirm_url}\n\n"
+                            f"Ссылка действительна 1 день.\n\n"
+                            f"Если вы не регистрировались на нашем сайте, просто "
+                            f"проигнорируйте это письмо."
+                        ),
+                        from_email=settings.DEFAULT_FROM_EMAIL,
+                        recipient_list=[user.email],
+                        fail_silently=False,
+                    )
+                return render(request, "accounts/check_email.html", {"email": user.email})
+            except Exception:
+                messages.error(
+                    request,
+                    "Не удалось отправить письмо с подтверждением "
+                    "(проблема с почтовым сервером или сетью). "
+                    "Попробуйте зарегистрироваться ещё раз.",
+                )
     else:
         form = RegistrationForm()
 
