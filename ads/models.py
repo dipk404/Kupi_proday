@@ -12,7 +12,8 @@ ads/models.py
 """
 
 from django.conf import settings
-from django.core.validators import MinValueValidator
+from django.core.exceptions import ValidationError
+from django.core.validators import FileExtensionValidator, MinValueValidator
 from django.db import models, transaction
 
 from core.choices import PaymentMethod, Unit
@@ -25,6 +26,12 @@ class AdStatus(models.TextChoices):
     PUBLISHED = "published", "Опубликовано"
     ARCHIVED = "archived", "В архиве"
     DELETED = "deleted", "Удалено"
+
+
+def validate_image_size(file):
+    max_size_mb = 5
+    if file.size > max_size_mb * 1024 * 1024:
+        raise ValidationError(f"Максимальный размер файла — {max_size_mb} МБ.")
 
 
 class Ad(StatusTransitionMixin, models.Model):
@@ -70,7 +77,11 @@ class Ad(StatusTransitionMixin, models.Model):
 
     # --- Необязательное фото (уточнение пользователя: не обязательно) ---------
     image = models.ImageField(
-        "Фотография товара", upload_to="ads/%Y/%m/", blank=True, null=True
+        "Фотография товара", upload_to="ads/%Y/%m/", blank=True, null=True,
+        validators=[
+            FileExtensionValidator(allowed_extensions=["jpg", "jpeg", "png", "webp"]),
+            validate_image_size,
+        ],
     )
 
     # --- Служебные поля ---------------------------------------------------------
