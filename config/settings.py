@@ -210,6 +210,7 @@ CONTENT_SECURITY_POLICY = {
         "script-src": ("'self'", "cdn.jsdelivr.net"),
         "img-src": ("'self'", "data:"),
         "font-src": ("'self'", "cdn.jsdelivr.net"),
+        "connect-src": ("'self'", "cdn.jsdelivr.net"),
     }
 }
 
