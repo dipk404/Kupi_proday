@@ -13,24 +13,20 @@
 
           {% include "partials/non_field_errors.html" %}
 
-          {% with fields=form|fieldset_fields:"product" %}
-            {% if fields %}
-              <p class="text-uppercase text-muted small mb-2">Данные о товаре</p>
-              {% for field in fields %}
-                {% include "partials/form_field.html" %}
-              {% endfor %}
+          <p class="text-uppercase text-muted small mb-2">Данные о товаре</p>
+          {% for field in form %}
+            {% if field.name in "product_name,volume,unit,price,shipping_conditions" %}
+              {% include "partials/form_field.html" %}
             {% endif %}
-          {% endwith %}
+          {% endfor %}
 
-          {% with fields=form|fieldset_fields:"commercial" %}
-            {% if fields %}
-              <hr class="my-4">
-              <p class="text-uppercase text-muted small mb-2">Коммерческие условия и контакт</p>
-              {% for field in fields %}
-                {% include "partials/form_field.html" %}
-              {% endfor %}
+          <hr class="my-4">
+          <p class="text-uppercase text-muted small mb-2">Коммерческие условия и контакт</p>
+          {% for field in form %}
+            {% if field.name in "payment_method,contact,note,image" %}
+              {% include "partials/form_field.html" %}
             {% endif %}
-          {% endwith %}
+          {% endfor %}
 
           <div class="d-flex gap-2 mt-4">
             <button type="submit" class="btn btn-dark">Сохранить</button>
