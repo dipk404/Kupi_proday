@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Отзывы по сделке №{{ deal.pk }} — Купи-Продай{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-8">
+    <div class="card shadow-sm mb-4">
+      <div class="card-body">
+        <h1 class="h4 mb-3">Отзывы по сделке №{{ deal.pk }}</h1>
+        <p class="text-muted">Сумма: {{ deal.amount }} руб. · {{ deal.created_at|date:"d.m.Y H:i" }}</p>
+      </div>
+    </div>
+
+    {% if reviews %}
+      {% for review in reviews %}
+        <div class="card shadow-sm mb-3">
+          <div class="card-body">
+            <div class="d-flex justify-content-between">
+              <div>
+                <strong>{{ review.author.username }}</strong>
+                <span class="text-muted ms-2">→ {{ review.target.username }}</span>
+              </div>
+              <div>
+                {% for i in "12345" %}
+                  {% if forloop.counter <= review.rating %}★{% else %}☆{% endif %}
+                {% endfor %}
+                <span class="ms-1">{{ review.rating }}/5</span>
+              </div>
+            </div>
+            {% if review.comment %}
+              <p class="mt-2 mb-0">{{ review.comment }}</p>
+            {% endif %}
+            <small class="text-muted">{{ review.created_at|date:"d.m.Y H:i" }}</small>
+          </div>
+        </div>
+      {% endfor %}
+    {% else %}
+      <div class="alert alert-secondary">Пока нет отзывов по этой сделке.</div>
+    {% endif %}
+
+    {% if user.is_authenticated %}
+      {% if user.pk not in author_ids %}
+        <div class="card shadow-sm mt-4">
+          <div class="card-body">
+            <h2 class="h5 mb-3">Оставить отзыв</h2>
+            <form method="post" novalidate>
+              {% csrf_token %}
+              {% for field in form %}
+                <div class="mb-3">
+                  <label class="form-label">{{ field.label }}</label>
+                  {{ field }}
+                  {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                </div>
+              {% endfor %}
+              <button type="submit" class="btn btn-dark">Отправить отзыв</button>
+            </form>
+          </div>
+        </div>
+      {% else %}
+        <div class="alert alert-secondary mt-4">Вы уже оставили отзыв по этой сделке.</div>
+      {% endif %}
+    {% endif %}
+
+    <a href="{% url 'core:archive' %}" class="btn btn-outline-secondary mt-3">← Назад к архиву</a>
+  </div>
+</div>
+{% endblock %}

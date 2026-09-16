@@ -13,6 +13,7 @@ urlpatterns = [
     path("requests/", include("buyrequests.urls")),
     path("matches/", include("matching.urls")),
     path("notifications/", include("notifications.urls")),
+    path("deals/", include("deals.urls")),
     path("", include("core.urls")),
 ]
 
