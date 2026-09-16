@@ -16,6 +16,15 @@
   </ul>
 {% endif %}
 
+{% if mine %}
+  <ul class="nav nav-tabs mb-3">
+    <li class="nav-item"><a class="nav-link {% if status_filter == 'active' %}active{% endif %}" href="?mine=1&status=active">Активные</a></li>
+    <li class="nav-item"><a class="nav-link {% if status_filter == 'moderation' %}active{% endif %}" href="?mine=1&status=moderation">На модерации</a></li>
+    <li class="nav-item"><a class="nav-link {% if status_filter == 'rejected' %}active{% endif %}" href="?mine=1&status=rejected">Отклонённые</a></li>
+    <li class="nav-item"><a class="nav-link {% if status_filter == 'archived' %}active{% endif %}" href="?mine=1&status=archived">В архиве</a></li>
+  </ul>
+{% endif %}
+
 <div class="card shadow-sm mb-4">
   <div class="card-body">
     <p class="text-uppercase text-muted small mb-3">Фильтры</p>

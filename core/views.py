@@ -53,6 +53,8 @@ class FilterListView(LoginRequiredMixin, PageSizeMixin, ListView):
     public_status = ""    # статус для публичного списка — задаётся в подклассе
     deleted_status = ""   # статус «Удалено» для исключения из «моих»
     filter_form_class = None  # форма фильтрации — задаётся в подклассе
+    status_choices = None     # класс choices для фильтрации по статусу (AdStatus / RequestStatus)
+    default_status = None     # статус по умолчанию для "моих" (published / active)
 
     def _get_mine_qs(self):
         """Вернуть queryset «Мои объявления/запросы»."""
@@ -73,14 +75,18 @@ class FilterListView(LoginRequiredMixin, PageSizeMixin, ListView):
     def get_queryset(self):
         self.show_mine = self.mine_only or self.request.GET.get("mine") == "1"
         qs = self._get_mine_qs() if self.show_mine else self._get_public_qs()
-        if self.show_mine:
-            qs = qs.annotate(matches_count=Count("matches"))
+        if self.show_mine and self.status_choices:
+            status_filter = self.request.GET.get("status", self.default_status)
+            if status_filter in dict(self.status_choices.choices):
+                qs = qs.filter(status=status_filter)
+            self.status_filter = status_filter
         qs = self._apply_filters(qs)
         return qs
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx["mine"] = getattr(self, "show_mine", False)
+        ctx["status_filter"] = getattr(self, "status_filter", self.default_status)
         ctx["page_size"] = self.get_page_size()
         if self.filter_form_class is not None:
             ctx["filter_form"] = getattr(self, "filter_form", self.filter_form_class())

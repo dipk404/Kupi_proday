@@ -44,6 +44,8 @@ class AdListView(FilterListView):
     public_status = AdStatus.PUBLISHED
     deleted_status = AdStatus.DELETED
     filter_form_class = AdFilterForm
+    status_choices = AdStatus
+    default_status = "published"
 
     def _apply_filters(self, qs):
         self.filter_form = self.filter_form_class(self.request.GET or None)

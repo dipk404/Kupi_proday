@@ -35,6 +35,8 @@ class BuyRequestListView(FilterListView):
     public_status = RequestStatus.ACTIVE
     deleted_status = RequestStatus.DELETED
     filter_form_class = BuyRequestFilterForm
+    status_choices = RequestStatus
+    default_status = "active"
 
     def _apply_filters(self, qs):
         self.filter_form = self.filter_form_class(self.request.GET or None)
