@@ -30,6 +30,8 @@ urlpatterns = [
     ),
     path("profile/", views.profile_view, name="profile"),
     path("profile/delete/", views.profile_delete_view, name="profile_delete"),
+    path("settings/", views.settings_view, name="settings"),
+    path("settings/password/", views.settings_password_view, name="settings_password"),
     path("users/", views.user_list_view, name="user_list"),
     path("users/<int:pk>/block/", views.user_block_view, name="user_block"),
     path("users/<int:pk>/delete/", views.user_delete_view, name="user_delete"),

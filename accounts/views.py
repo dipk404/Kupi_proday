@@ -326,3 +326,64 @@ def banned_contacts_list_view(request):
         return redirect("core:home")
     contacts = BannedContact.objects.all().order_by("-created_at")
     return render(request, "accounts/banned_contacts_list.html", {"contacts": contacts})
+
+
+@login_required
+def settings_view(request):
+    user = request.user
+    seller_profile = getattr(user, "seller_profile", None)
+
+    if request.method == "POST":
+        user_form = UserProfileForm(request.POST, instance=user)
+        seller_form = (
+            SellerProfileForm(request.POST, instance=seller_profile)
+            if seller_profile is not None else None
+        )
+        forms_valid = user_form.is_valid()
+        if seller_form is not None:
+            forms_valid = forms_valid and seller_form.is_valid()
+
+        if forms_valid:
+            user_form.save()
+            if seller_form is not None:
+                seller_form.save()
+            messages.success(request, "Профиль успешно обновлён.")
+            return redirect("accounts:settings")
+    else:
+        user_form = UserProfileForm(instance=user)
+        seller_form = (
+            SellerProfileForm(instance=seller_profile)
+            if seller_profile is not None else None
+        )
+
+    return render(
+        request,
+        "accounts/settings.html",
+        {
+            "user_form": user_form,
+            "seller_form": seller_form,
+            "active_section": "profile",
+        },
+    )
+
+
+@login_required
+def settings_password_view(request):
+    from django.contrib.auth.forms import PasswordChangeForm
+
+    if request.method == "POST":
+        form = PasswordChangeForm(user=request.user, data=request.POST)
+        if form.is_valid():
+            form.save()
+            from django.contrib.auth import update_session_auth_hash
+            update_session_auth_hash(request, request.user)
+            messages.success(request, "Пароль успешно изменён.")
+            return redirect("accounts:settings_password")
+    else:
+        form = PasswordChangeForm(user=request.user)
+
+    return render(
+        request,
+        "accounts/settings_password.html",
+        {"form": form, "active_section": "password"},
+    )

@@ -11,10 +11,6 @@
           {{ user.email }}
           &nbsp;·&nbsp; На платформе с {{ user.date_joined|date:"d.m.Y" }}
         </p>
-        <form method="post" action="{% url 'accounts:logout' %}" class="d-inline mb-3">
-          {% csrf_token %}
-          <button type="submit" class="btn btn-outline-secondary btn-sm">Выйти из аккаунта</button>
-        </form>
 
         {% if profiles.seller or profiles.buyer %}
           <div class="row text-center mb-4">
@@ -41,29 +37,13 @@
           </div>
         {% endif %}
 
-        <form method="post" novalidate>
-          {% csrf_token %}
-
-          <h2 class="h6 text-uppercase text-muted">Контактные данные</h2>
-          {% for field in user_form %}
-            {% include "partials/form_field.html" %}
-          {% endfor %}
-
-          {% if seller_form %}
-            <h2 class="h6 text-uppercase text-muted mt-4">Данные продавца</h2>
-            {% for field in seller_form %}
-              {% include "partials/form_field.html" %}
-            {% endfor %}
-          {% endif %}
-
-          <button type="submit" class="btn btn-dark w-100 mt-2">Сохранить изменения</button>
-        </form>
-
-        <hr class="my-4">
-        <h2 class="h6 text-danger">Опасная зона</h2>
-        <a href="{% url 'accounts:profile_delete' %}" class="btn btn-outline-danger btn-sm">
-          Удалить профиль
-        </a>
+        <div class="d-grid gap-2">
+          <a href="{% url 'accounts:settings' %}" class="btn btn-dark">Настройки профиля</a>
+          <form method="post" action="{% url 'accounts:logout' %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-secondary w-100">Выйти из аккаунта</button>
+          </form>
+        </div>
       </div>
     </div>
   </div>
