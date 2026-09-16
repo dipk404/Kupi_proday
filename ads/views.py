@@ -97,6 +97,21 @@ class AdCreateView(NotBannedMixin, SellerRequiredMixin, CreateView):
     template_name = "ads/ad_form.html"
     success_url = reverse_lazy("ads:my_ads")
 
+    def dispatch(self, request, *args, **kwargs):
+        response = super().dispatch(request, *args, **kwargs)
+        if (
+            request.user.is_authenticated
+            and request.method == "GET"
+            and not request.user.first_name.strip()
+        ):
+            messages.warning(
+                request,
+                "Чтобы разместить объявление, сначала укажите ваше имя "
+                "в настройках профиля.",
+            )
+            return redirect("accounts:settings")
+        return response
+
     def form_valid(self, form):
         form.instance.seller = self.request.user
         messages.success(

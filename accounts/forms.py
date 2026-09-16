@@ -116,9 +116,11 @@ class RegistrationForm(UserCreationForm):
 class UserProfileForm(forms.ModelForm):
     class Meta:
         model = User
-        fields = ("email", "phone")
-        labels = {"email": "Email", "phone": "Контактный телефон"}
+        fields = ("first_name", "email", "phone")
+        labels = {"first_name": "Имя", "email": "Email", "phone": "Контактный телефон"}
+        help_texts = {"first_name": "Обязательно для размещения объявлений и запросов."}
         widgets = {
+            "first_name": forms.TextInput(attrs={"class": "form-control"}),
             "email": forms.EmailInput(attrs={"class": "form-control"}),
             "phone": forms.TextInput(attrs={
                 "class": "form-control",

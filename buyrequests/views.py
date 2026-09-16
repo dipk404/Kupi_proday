@@ -89,6 +89,21 @@ class BuyRequestCreateView(NotBannedMixin, BuyerRequiredMixin, CreateView):
     template_name = "buyrequests/request_form.html"
     success_url = reverse_lazy("buyrequests:my_requests")
 
+    def dispatch(self, request, *args, **kwargs):
+        response = super().dispatch(request, *args, **kwargs)
+        if (
+            request.user.is_authenticated
+            and request.method == "GET"
+            and not request.user.first_name.strip()
+        ):
+            messages.warning(
+                request,
+                "Чтобы разместить запрос, сначала укажите ваше имя "
+                "в настройках профиля.",
+            )
+            return redirect("accounts:settings")
+        return response
+
     def form_valid(self, form):
         form.instance.buyer = self.request.user
         messages.success(
