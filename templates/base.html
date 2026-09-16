@@ -33,13 +33,6 @@
             </ul>
           </li>
         {% endif %}
-        {% if user.is_authenticated %}
-          <li class="nav-item"><a class="nav-link" href="{% url 'matching:list' %}">Совпадения</a></li>
-          <li class="nav-item"><a class="nav-link" href="{% url 'core:archive' %}">Архив</a></li>
-        {% endif %}
-        {% if user.is_authenticated and user.is_admin_role %}
-          <li class="nav-item"><a class="nav-link" href="{% url 'core:admin_dashboard' %}">⚙ Администрирование</a></li>
-        {% endif %}
       </ul>
       <ul class="navbar-nav">
         {% if user.is_authenticated %}
@@ -53,17 +46,28 @@
               {% endif %}
             </a>
           </li>
-          <li class="nav-item">
-            <span class="navbar-text text-light me-3 ms-2">
-              {{ user.email }}
-            </span>
-          </li>
-          <li class="nav-item"><a class="nav-link" href="{% url 'accounts:profile' %}">Профиль</a></li>
-          <li class="nav-item">
-            <form method="post" action="{% url 'accounts:logout' %}" class="d-inline">
-              {% csrf_token %}
-              <button type="submit" class="btn btn-outline-light btn-sm ms-2">Выйти</button>
-            </form>
+          <li class="nav-item dropdown">
+            <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
+              👤 {{ user.username }}
+            </a>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <li><a class="dropdown-item" href="{% url 'accounts:profile' %}">Профиль</a></li>
+              {% if user.is_seller %}<li><a class="dropdown-item" href="{% url 'ads:my_ads' %}">Мои объявления</a></li>{% endif %}
+              {% if user.is_buyer %}<li><a class="dropdown-item" href="{% url 'buyrequests:my_requests' %}">Мои запросы</a></li>{% endif %}
+              <li><a class="dropdown-item" href="{% url 'matching:list' %}">Совпадения</a></li>
+              <li><a class="dropdown-item" href="{% url 'core:archive' %}">Архив</a></li>
+              {% if user.is_admin_role or user.is_superuser %}
+                <li><hr class="dropdown-divider"></li>
+                <li><a class="dropdown-item" href="{% url 'core:admin_dashboard' %}">⚙ Администрирование</a></li>
+              {% endif %}
+              <li><hr class="dropdown-divider"></li>
+              <li>
+                <form method="post" action="{% url 'accounts:logout' %}" class="px-3">
+                  {% csrf_token %}
+                  <button type="submit" class="dropdown-item p-0 border-0 bg-transparent text-danger">Выйти</button>
+                </form>
+              </li>
+            </ul>
           </li>
         {% else %}
           <li class="nav-item"><a class="nav-link" href="#" data-bs-toggle="modal" data-bs-target="#authModal">Вход</a></li>
