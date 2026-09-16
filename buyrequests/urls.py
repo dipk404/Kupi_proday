@@ -28,4 +28,5 @@ urlpatterns = [
         views.request_moderate_reject_view,
         name="moderate_reject",
     ),
+    path("<int:pk>/", views.BuyRequestDetailView.as_view(), name="detail"),
 ]

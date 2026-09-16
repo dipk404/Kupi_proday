@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}{{ ad.product_name }} — Купи-Продай{% endblock %}
+
+{% block content %}
+<div class="row">
+  <div class="col-md-8">
+    <div class="card shadow-sm mb-4">
+      <div class="card-body p-4">
+        <h1 class="h4 mb-3">{{ ad.product_name }}</h1>
+
+        {% if ad.image %}
+          <img src="{{ ad.image.url }}" alt="{{ ad.product_name }}" class="img-fluid rounded mb-3" style="max-height:400px;">
+        {% endif %}
+
+        <table class="table table-borderless mt-3">
+          <tbody>
+            <tr><th style="width:240px;">Объём партии</th><td>{{ ad.volume }} {{ ad.get_unit_display }}</td></tr>
+            <tr><th>Цена за единицу</th><td>{{ ad.price }} руб.</td></tr>
+            <tr><th>Условия продажи-отгрузки</th><td>{{ ad.shipping_conditions|default:"—" }}</td></tr>
+            <tr><th>Форма оплаты</th><td>{{ ad.get_payment_method_display }}</td></tr>
+            {% if ad.note %}<tr><th>Примечание</th><td>{{ ad.note }}</td></tr>{% endif %}
+            <tr><th>Дата размещения</th><td>{{ ad.created_at|date:"d.m.Y" }}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+      <div class="card-body">
+        <p class="text-uppercase text-muted small mb-2">Спросите у продавца</p>
+        <button type="button" class="btn btn-outline-secondary btn-sm mb-1"
+                onclick="navigator.clipboard.writeText('Здравствуйте, ещё актуально?')">
+          Здравствуйте, ещё актуально?
+        </button>
+        <button type="button" class="btn btn-outline-secondary btn-sm mb-1"
+                onclick="navigator.clipboard.writeText('Здравствуйте, торг уместен?')">
+          Здравствуйте, торг уместен?
+        </button>
+        <button type="button" class="btn btn-outline-secondary btn-sm mb-1"
+                onclick="navigator.clipboard.writeText('Здравствуйте, как получить товар?')">
+          Здравствуйте, как получить товар?
+        </button>
+        <p class="text-muted small mt-1">Нажмите, чтобы скопировать фразу, и напишите продавцу по контакту ниже.</p>
+        <p><strong>Контакт:</strong> {{ ad.contact }}</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-4">
+    <div class="card shadow-sm mb-4">
+      <div class="card-body">
+        <h2 class="h6">{{ ad.seller.username }}</h2>
+        <p class="mb-1">
+          {% with rating=ad.seller.seller_profile.rating %}
+            {% if rating %}
+              &#9733; {{ rating }} &middot; Оценок: {{ seller_reviews_count }}
+            {% else %}
+              <span class="text-muted small">Пока нет оценок</span>
+            {% endif %}
+          {% endwith %}
+        </p>
+        <p class="text-muted small mb-3">
+          Все объявления: {{ seller_ads_count }}<br>
+          На сайте с {{ ad.seller.date_joined|date:"F Y" }}
+        </p>
+        {% if user.is_authenticated and user != ad.seller %}
+          <form method="post" action="{% url 'ads:toggle_favorite' ad.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-dark btn-sm w-100">
+              {% if is_favorited %}&#9829; В избранном{% else %}&#9825; В избранное{% endif %}
+            </button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<a href="{% url 'ads:list' %}" class="btn btn-outline-secondary">&larr; Назад к списку</a>
+{% endblock %}

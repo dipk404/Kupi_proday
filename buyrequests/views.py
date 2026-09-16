@@ -8,9 +8,10 @@ import logging
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.db import models
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
-from django.views.generic import CreateView, DeleteView, ListView, UpdateView
+from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
 from accounts.permissions import (
     AdminRequiredMixin,
@@ -23,7 +24,7 @@ from accounts.permissions import (
 from core.views import FilterListView, PageSizeMixin
 
 from .forms import BuyRequestFilterForm, BuyRequestForm
-from .models import BuyRequest, RequestStatus
+from .models import BuyRequest, FavoriteRequest, RequestStatus
 
 logger = logging.getLogger("accounts")
 
@@ -52,6 +53,34 @@ class BuyRequestListView(FilterListView):
             if data.get("payment_method"):
                 qs = qs.filter(payment_method=data["payment_method"])
         return qs
+
+
+class BuyRequestDetailView(DetailView):
+    model = BuyRequest
+    template_name = "buyrequests/request_detail.html"
+    context_object_name = "req"
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if self.request.user.is_authenticated:
+            return qs.filter(
+                models.Q(status=RequestStatus.ACTIVE) | models.Q(buyer=self.request.user)
+            )
+        return qs.filter(status=RequestStatus.ACTIVE)
+
+    def get_context_data(self, **kwargs):
+        from deals.models import Review
+        ctx = super().get_context_data(**kwargs)
+        buyer = self.object.buyer
+        ctx["buyer_reviews_count"] = Review.objects.filter(target=buyer).count()
+        ctx["buyer_requests_count"] = BuyRequest.objects.filter(
+            buyer=buyer, status=RequestStatus.ACTIVE
+        ).count()
+        if self.request.user.is_authenticated:
+            ctx["is_favorited"] = FavoriteRequest.objects.filter(
+                user=self.request.user, request=self.object
+            ).exists()
+        return ctx
 
 
 class BuyRequestCreateView(NotBannedMixin, BuyerRequiredMixin, CreateView):

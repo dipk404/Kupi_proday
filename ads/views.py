@@ -19,7 +19,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
-from django.views.generic import CreateView, DeleteView, ListView, UpdateView
+from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
 from accounts.permissions import (
     AdminRequiredMixin,
@@ -32,7 +32,7 @@ from accounts.permissions import (
 from core.views import FilterListView, PageSizeMixin
 
 from .forms import AdFilterForm, AdForm
-from .models import Ad, AdStatus
+from .models import Ad, AdStatus, FavoriteAd
 
 logger = logging.getLogger("accounts")
 
@@ -61,6 +61,34 @@ class AdListView(FilterListView):
             if data.get("payment_method"):
                 qs = qs.filter(payment_method=data["payment_method"])
         return qs
+
+
+class AdDetailView(DetailView):
+    model = Ad
+    template_name = "ads/ad_detail.html"
+    context_object_name = "ad"
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if self.request.user.is_authenticated:
+            return qs.filter(
+                models.Q(status=AdStatus.PUBLISHED) | models.Q(seller=self.request.user)
+            )
+        return qs.filter(status=AdStatus.PUBLISHED)
+
+    def get_context_data(self, **kwargs):
+        from deals.models import Review
+        ctx = super().get_context_data(**kwargs)
+        seller = self.object.seller
+        ctx["seller_reviews_count"] = Review.objects.filter(target=seller).count()
+        ctx["seller_ads_count"] = Ad.objects.filter(
+            seller=seller, status=AdStatus.PUBLISHED
+        ).count()
+        if self.request.user.is_authenticated:
+            ctx["is_favorited"] = FavoriteAd.objects.filter(
+                user=self.request.user, ad=self.object
+            ).exists()
+        return ctx
 
 
 class AdCreateView(NotBannedMixin, SellerRequiredMixin, CreateView):
