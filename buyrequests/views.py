@@ -6,8 +6,9 @@ buyrequests/views.py — по аналогии с ads/views.py, но для за
 import logging
 
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
-from django.shortcuts import get_object_or_404, redirect
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, DeleteView, ListView, UpdateView
 
@@ -158,3 +159,26 @@ def request_moderate_reject_view(request, pk):
     logger.info("Админ %s отклонил запрос %s", request.user.username, obj.product_name)
     messages.info(request, f"Запрос «{obj.product_name}» отклонён.")
     return redirect("buyrequests:moderation")
+
+
+@login_required
+def request_toggle_favorite_view(request, pk):
+    if request.method != "POST":
+        return redirect("buyrequests:list")
+    obj = get_object_or_404(BuyRequest, pk=pk, status=RequestStatus.ACTIVE)
+    from .models import FavoriteRequest
+    fav, created = FavoriteRequest.objects.get_or_create(user=request.user, request=obj)
+    if not created:
+        fav.delete()
+        messages.info(request, "Убрано из избранного.")
+    else:
+        messages.success(request, "Добавлено в избранное.")
+    return redirect(request.META.get("HTTP_REFERER", "buyrequests:list"))
+
+
+@login_required
+def favorites_view(request):
+    from .models import FavoriteRequest
+    favorites = FavoriteRequest.objects.filter(user=request.user).select_related("request")
+    requests_list = [f.request for f in favorites]
+    return render(request, "buyrequests/favorites.html", {"requests": requests_list})

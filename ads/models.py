@@ -108,3 +108,16 @@ class Ad(StatusTransitionMixin, models.Model):
             self.save(update_fields=["status", "updated_at"])
             from matching.services import find_matches_for_ad
             find_matches_for_ad(self)
+
+
+class FavoriteAd(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="favorite_ads")
+    ad = models.ForeignKey(Ad, on_delete=models.CASCADE, related_name="favorited_by")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("user", "ad")
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.user.username} → {self.ad}"

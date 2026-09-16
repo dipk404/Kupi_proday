@@ -95,6 +95,12 @@
             {% else %}
               <span class="text-muted small">—</span>
             {% endif %}
+            {% if user.is_authenticated and not user.is_admin_role %}
+              <form method="post" action="{% url 'buyrequests:toggle_favorite' req.pk %}" class="d-inline">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-outline-warning" title="В избранное">★</button>
+              </form>
+            {% endif %}
           </td>
         </tr>
         {% empty %}

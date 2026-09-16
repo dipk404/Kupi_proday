@@ -15,6 +15,8 @@ urlpatterns = [
     path("<int:pk>/edit/", views.BuyRequestUpdateView.as_view(), name="edit"),
     path("<int:pk>/delete/", views.BuyRequestDeleteView.as_view(), name="delete"),
     path("<int:pk>/archive/", views.request_archive_view, name="archive"),
+    path("<int:pk>/favorite/", views.request_toggle_favorite_view, name="toggle_favorite"),
+    path("favorites/", views.favorites_view, name="favorites"),
     path("moderation/", views.RequestModerationListView.as_view(), name="moderation"),
     path(
         "moderation/<int:pk>/approve/",

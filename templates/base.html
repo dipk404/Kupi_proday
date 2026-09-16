@@ -55,6 +55,8 @@
               {% if user.is_seller %}<li><a class="dropdown-item" href="{% url 'ads:my_ads' %}">Мои объявления</a></li>{% endif %}
               {% if user.is_buyer %}<li><a class="dropdown-item" href="{% url 'buyrequests:my_requests' %}">Мои запросы</a></li>{% endif %}
               <li><a class="dropdown-item" href="{% url 'matching:list' %}">Совпадения</a></li>
+              <li><a class="dropdown-item" href="{% url 'ads:favorites' %}">Избранное (объявления)</a></li>
+              <li><a class="dropdown-item" href="{% url 'buyrequests:favorites' %}">Избранное (запросы)</a></li>
               <li><a class="dropdown-item" href="{% url 'core:archive' %}">Архив</a></li>
               {% if user.is_admin_role or user.is_superuser %}
                 <li><hr class="dropdown-divider"></li>

@@ -15,6 +15,7 @@ AdDeleteView  — полное удаление (только автор). Ар�
 import logging
 
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
@@ -175,3 +176,26 @@ def ad_moderate_reject_view(request, pk):
     logger.info("Админ %s отклонил объявление %s", request.user.username, ad.product_name)
     messages.info(request, f"Объявление «{ad.product_name}» отклонено.")
     return redirect("ads:moderation")
+
+
+@login_required
+def ad_toggle_favorite_view(request, pk):
+    if request.method != "POST":
+        return redirect("ads:list")
+    ad = get_object_or_404(Ad, pk=pk, status=AdStatus.PUBLISHED)
+    from .models import FavoriteAd
+    fav, created = FavoriteAd.objects.get_or_create(user=request.user, ad=ad)
+    if not created:
+        fav.delete()
+        messages.info(request, "Убрано из избранного.")
+    else:
+        messages.success(request, "Добавлено в избранное.")
+    return redirect(request.META.get("HTTP_REFERER", "ads:list"))
+
+
+@login_required
+def favorites_view(request):
+    from .models import FavoriteAd
+    favorites = FavoriteAd.objects.filter(user=request.user).select_related("ad")
+    ads = [f.ad for f in favorites]
+    return render(request, "ads/favorites.html", {"ads": ads})

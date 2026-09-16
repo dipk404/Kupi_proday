@@ -98,3 +98,16 @@ class BuyRequest(StatusTransitionMixin, models.Model):
             self.save(update_fields=["status", "updated_at"])
             from matching.services import find_matches_for_request
             find_matches_for_request(self)
+
+
+class FavoriteRequest(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="favorite_requests")
+    request = models.ForeignKey(BuyRequest, on_delete=models.CASCADE, related_name="favorited_by")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("user", "request")
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.user.username} → {self.request}"
