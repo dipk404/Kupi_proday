@@ -1,9 +1,8 @@
 """
 core/context_processors.py
 
-Добавляет unread_notifications_count в контекст всех шаблонов, чтобы
-показывать счётчик непрочитанных уведомлений в навигации (base.html)
-без дублирования запроса в каждом view.
+Добавляет unread_notifications_count и формы аутентификации в контекст
+всех шаблонов (для модального окна входа/регистрации в base.html).
 """
 
 
@@ -13,3 +12,11 @@ def notifications(request):
             "unread_notifications_count": request.user.notifications.filter(is_read=False).count()
         }
     return {"unread_notifications_count": 0}
+
+
+def auth_forms(request):
+    from accounts.forms import LoginForm, RegistrationForm
+    return {
+        "login_form": LoginForm(),
+        "register_form": RegistrationForm(),
+    }

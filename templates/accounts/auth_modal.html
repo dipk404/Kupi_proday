@@ -1,0 +1,52 @@
+{% load form_tags %}
+<div class="modal fade" id="authModal" tabindex="-1" aria-labelledby="authModalLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <ul class="nav nav-tabs" role="tablist">
+          <li class="nav-item" role="presentation">
+            <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-login" type="button" role="tab">Вход</button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-register" type="button" role="tab">Регистрация</button>
+          </li>
+        </ul>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+      </div>
+      <div class="modal-body">
+        <div class="tab-content">
+          <div class="tab-pane fade show active" id="tab-login" role="tabpanel">
+            <form method="post" action="{% url 'accounts:login' %}" novalidate>
+              {% csrf_token %}
+              {% for field in login_form %}
+                <div class="mb-3">
+                  <label class="form-label">{{ field.label }}</label>
+                  {{ field }}
+                  {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                </div>
+              {% endfor %}
+              <input type="hidden" name="next" value="{{ next }}">
+              <button type="submit" class="btn btn-dark w-100">Войти</button>
+            </form>
+            <div class="text-center mt-2">
+              <a href="{% url 'accounts:password_reset' %}" class="small">Забыли пароль?</a>
+            </div>
+          </div>
+          <div class="tab-pane fade" id="tab-register" role="tabpanel">
+            <form method="post" action="{% url 'accounts:register' %}" novalidate>
+              {% csrf_token %}
+              {% for field in register_form %}
+                <div class="mb-3">
+                  <label class="form-label">{{ field.label }}</label>
+                  {{ field }}
+                  {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                </div>
+              {% endfor %}
+              <button type="submit" class="btn btn-dark w-100">Зарегистрироваться</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
