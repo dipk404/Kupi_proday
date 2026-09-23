@@ -329,6 +329,19 @@ def banned_contacts_list_view(request):
 
 
 @login_required
+def banned_contact_unban_view(request, pk):
+    if not (request.user.is_superuser or request.user.is_admin_role):
+        messages.error(request, "У вас нет доступа к этому разделу.")
+        return redirect("core:home")
+    contact = get_object_or_404(BannedContact, pk=pk)
+    if request.method == "POST":
+        identifier = contact.email or contact.phone
+        contact.delete()
+        messages.success(request, f"«{identifier}» удалён из чёрного списка.")
+    return redirect("accounts:banned_contacts")
+
+
+@login_required
 def settings_view(request):
     user = request.user
     seller_profile = getattr(user, "seller_profile", None)
