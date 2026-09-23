@@ -90,7 +90,7 @@
               <a href="{% url 'ads:print' ad.pk %}" class="btn btn-sm btn-outline-secondary">Печать</a>
               <form method="post" action="{% url 'ads:archive' ad.pk %}" class="d-inline">
                 {% csrf_token %}
-                <button type="submit" class="btn btn-sm btn-outline-secondary">Арх.</button>
+                <button type="submit" class="btn btn-sm btn-outline-secondary">{% if ad.status == 'archived' %}Разархивировать{% else %}Архивировать{% endif %}</button>
               </form>
               <a href="{% url 'ads:delete' ad.pk %}" class="btn btn-sm btn-outline-danger">Удал.</a>
               {% include "partials/matches_button.html" with count=ad.matches_count %}

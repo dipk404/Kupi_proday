@@ -164,11 +164,15 @@ class BuyRequestDeleteView(RequestDeletePermissionMixin, DeleteView):
 
 
 @object_owner_required(BuyRequest, "buyer", "buyrequests:my_requests", select_related=("buyer",))
-def request_archive_view(request, pk, obj):
+def request_archive_toggle_view(request, pk, obj):
     if request.method != "POST":
         return redirect("buyrequests:my_requests")
-    obj.archive()
-    messages.success(request, "Запрос перенесён в архив.")
+    if obj.status == RequestStatus.ARCHIVED:
+        obj.unarchive()
+        messages.success(request, "Запрос возвращён из архива.")
+    else:
+        obj.archive()
+        messages.success(request, "Запрос перенесён в архив.")
     return redirect("buyrequests:my_requests")
 
 

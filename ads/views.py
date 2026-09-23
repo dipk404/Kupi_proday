@@ -174,11 +174,15 @@ class AdDeleteView(AdDeletePermissionMixin, DeleteView):
 
 
 @object_owner_required(Ad, "seller", "ads:my_ads", select_related=("seller",))
-def ad_archive_view(request, pk, obj):
+def ad_archive_toggle_view(request, pk, obj):
     if request.method != "POST":
         return redirect("ads:my_ads")
-    obj.archive()
-    messages.success(request, "Объявление перенесено в архив.")
+    if obj.status == AdStatus.ARCHIVED:
+        obj.unarchive()
+        messages.success(request, "Объявление возвращено из архива.")
+    else:
+        obj.archive()
+        messages.success(request, "Объявление перенесено в архив.")
     return redirect("ads:my_ads")
 
 
