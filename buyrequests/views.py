@@ -143,6 +143,8 @@ class RequestDeletePermissionMixin(LoginRequiredMixin, UserPassesTestMixin):
 
 
 class BuyRequestDeleteView(RequestDeletePermissionMixin, DeleteView):
+    object = None
+
     model = BuyRequest
     template_name = "buyrequests/request_confirm_delete.html"
     success_url = reverse_lazy("buyrequests:list")

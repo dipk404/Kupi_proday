@@ -153,6 +153,7 @@ class AdDeletePermissionMixin(LoginRequiredMixin, UserPassesTestMixin):
 
 class AdDeleteView(AdDeletePermissionMixin, DeleteView):
     """Полное удаление (используется при отказе от услуг, п. ТЗ)."""
+    object = None
 
     model = Ad
     template_name = "ads/ad_confirm_delete.html"
