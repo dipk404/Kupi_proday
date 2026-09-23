@@ -59,7 +59,7 @@ class Command(BaseCommand):
             product_name="Яблоки",
             defaults=dict(
                 volume=300, unit="kg", price_min=70, price_max=90,
-                payment_method="cashless", contact="user@kupi-prodai.local",
+                payment_method="card", contact="user@kupi-prodai.local",
             ),
         )
         if req_created:

@@ -10,7 +10,6 @@ from django.db import models
 
 class PaymentMethod(models.TextChoices):
     CASH = "cash", "Наличные"
-    CASHLESS = "cashless", "Безнал"
     CARD = "card", "Карта"
     COMBINED = "combined", "Комбинированная"
 
