@@ -84,6 +84,7 @@ class BuyRequest(StatusTransitionMixin, models.Model):
             models.CheckConstraint(
                 check=models.Q(price_max__gte=models.F("price_min")),
                 name="buyrequest_price_max_gte_price_min",
+                violation_error_message='Поле «Приемлемая цена до» не может быть меньше «от».',
             )
         ]
 

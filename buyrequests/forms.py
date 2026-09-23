@@ -39,13 +39,6 @@ class BuyRequestForm(forms.ModelForm):
             "note": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
         }
 
-    def clean(self):
-        cleaned = super().clean()
-        price_min, price_max = cleaned.get("price_min"), cleaned.get("price_max")
-        if price_min is not None and price_max is not None and price_max < price_min:
-            raise forms.ValidationError('Поле «Приемлемая цена до» не может быть меньше «от».')
-        return cleaned
-
 
 class BuyRequestFilterForm(forms.Form):
     product = forms.CharField(
