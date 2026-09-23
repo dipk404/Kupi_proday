@@ -20,25 +20,7 @@
       </div>
     </div>
 
-    <div class="card shadow-sm mb-4">
-      <div class="card-body">
-        <p class="text-uppercase text-muted small mb-2">Спросите у покупателя</p>
-        <button type="button" class="btn btn-outline-secondary btn-sm mb-1"
-                onclick="navigator.clipboard.writeText('Здравствуйте, ещё актуально?')">
-          Здравствуйте, ещё актуально?
-        </button>
-        <button type="button" class="btn btn-outline-secondary btn-sm mb-1"
-                onclick="navigator.clipboard.writeText('Здравствуйте, торг уместен?')">
-          Здравствуйте, торг уместен?
-        </button>
-        <button type="button" class="btn btn-outline-secondary btn-sm mb-1"
-                onclick="navigator.clipboard.writeText('Здравствуйте, как удобнее получить товар?')">
-          Здравствуйте, как удобнее получить товар?
-        </button>
-        <p class="text-muted small mt-1">Нажмите, чтобы скопировать фразу, и напишите покупателю по контакту ниже.</p>
-        <p><strong>Контакт:</strong> {{ req.contact }}</p>
-      </div>
-    </div>
+    <p><strong>Контакт:</strong> {{ req.contact }}</p>
   </div>
 
   <div class="col-md-4">
