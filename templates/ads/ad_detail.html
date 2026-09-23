@@ -49,7 +49,7 @@
   <div class="col-md-4">
     <div class="card shadow-sm mb-4">
       <div class="card-body">
-        <h2 class="h6">{{ ad.seller.username }}</h2>
+        <h2 class="h6">{{ ad.seller.first_name|default:ad.seller.username }}</h2>
         <p class="mb-1">
           {% with rating=ad.seller.seller_profile.rating %}
             {% if rating %}

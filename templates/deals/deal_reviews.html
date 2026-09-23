@@ -17,8 +17,8 @@
           <div class="card-body">
             <div class="d-flex justify-content-between">
               <div>
-                <strong>{{ review.author.username }}</strong>
-                <span class="text-muted ms-2">→ {{ review.target.username }}</span>
+                <strong>{{ review.author.first_name|default:review.author.username }}</strong>
+                <span class="text-muted ms-2">→ {{ review.target.first_name|default:review.target.username }}</span>
               </div>
               <div>
                 {% for i in "12345" %}
