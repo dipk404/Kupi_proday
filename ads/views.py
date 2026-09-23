@@ -18,6 +18,8 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
@@ -193,6 +195,7 @@ def ad_print_view(request, pk, obj):
 
 # --- Модерация объявлений (Администратор, ТЗ ЛР2-3 п.1.1.1) --------------------
 
+@method_decorator(never_cache, name="dispatch")
 class AdModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
     model = Ad
     template_name = "ads/ad_moderation_list.html"

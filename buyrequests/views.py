@@ -11,6 +11,8 @@ from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.db import models
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
 from accounts.permissions import (
@@ -178,6 +180,7 @@ def request_archive_toggle_view(request, pk, obj):
 
 # --- Модерация запросов (Администратор) -----------------------------------------
 
+@method_decorator(never_cache, name="dispatch")
 class RequestModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
     model = BuyRequest
     template_name = "buyrequests/request_moderation_list.html"

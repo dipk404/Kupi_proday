@@ -19,6 +19,7 @@ from django.db.models import Count, Q
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.http import urlencode
+from django.views.decorators.cache import never_cache
 from django.views.generic import ListView
 
 from accounts.permissions import admin_required
@@ -138,6 +139,7 @@ def archive_view(request):
 
 
 @admin_required
+@never_cache
 def admin_dashboard_view(request):
     context = {
         "cards": [
