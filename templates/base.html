@@ -40,7 +40,8 @@
             <a class="nav-link position-relative" href="{% url 'notifications:list' %}" title="Уведомления">
               🔔
               {% if unread_notifications_count %}
-                <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
+                <span class="position-absolute bottom-0 start-100 translate-middle badge rounded-pill bg-danger"
+                      style="font-size:0.65rem;">
                   {{ unread_notifications_count }}
                 </span>
               {% endif %}
