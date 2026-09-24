@@ -25,7 +25,11 @@
   <div class="col-md-4">
     <div class="card shadow-sm mb-4">
       <div class="card-body">
-        <h2 class="h6">{{ req.buyer.first_name|default:req.buyer.username }}</h2>
+        <h2 class="h6">
+          <a class="text-decoration-none" href="{% url 'accounts:public_profile' req.buyer.pk %}">
+            {{ req.buyer.first_name|default:req.buyer.username }}
+          </a>
+        </h2>
         <p class="mb-1">
           {% with rating=req.buyer.buyer_profile.rating %}
             {% if rating %}

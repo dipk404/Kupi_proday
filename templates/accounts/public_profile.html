@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ profile_user.first_name|default:profile_user.username }} — профиль{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-6">
+    <div class="card shadow-sm">
+      <div class="card-body p-4">
+        <h1 class="h4 mb-1">{{ profile_user.first_name|default:profile_user.username }}</h1>
+        <p class="text-muted mb-4">
+          {{ profile_user.email }}
+          &nbsp;·&nbsp; На платформе с {{ profile_user.date_joined|date:"d.m.Y" }}
+        </p>
+
+        {% if profile_user.is_currently_banned %}
+          <div class="alert alert-danger py-2 small">
+            Пользователь заблокирован до
+            {{ profile_user.banned_until|date:"d.m.Y H:i" }}.
+          </div>
+        {% endif %}
+
+        {% if profiles.seller or profiles.buyer %}
+          <div class="row text-center mb-4">
+            {% if profiles.seller %}
+              <div class="col">
+                <div class="fs-4 fw-bold">{{ profiles.seller.rating|floatformat:1 }}</div>
+                <div class="text-muted small">Рейтинг продавца</div>
+              </div>
+              <div class="col">
+                <div class="fs-4 fw-bold">{{ profiles.seller.deals_count }}</div>
+                <div class="text-muted small">Сделок</div>
+              </div>
+            {% endif %}
+            {% if profiles.buyer %}
+              <div class="col">
+                <div class="fs-4 fw-bold">{{ profiles.buyer.rating|floatformat:1 }}</div>
+                <div class="text-muted small">Рейтинг покупателя</div>
+              </div>
+              <div class="col">
+                <div class="fs-4 fw-bold">{{ profiles.buyer.requests_count }}</div>
+                <div class="text-muted small">Запросов</div>
+              </div>
+            {% endif %}
+          </div>
+        {% endif %}
+
+        <div class="row text-center mb-2 small text-muted">
+          <div class="col">Предложений: {{ user_ads_count }}</div>
+          <div class="col">Запросов: {{ buy_requests_count }}</div>
+          <div class="col">Отзывов: {{ reviews_count }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

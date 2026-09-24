@@ -12,6 +12,12 @@
           &nbsp;·&nbsp; На платформе с {{ user.date_joined|date:"d.m.Y" }}
         </p>
 
+        {% if user.is_currently_banned %}
+          <div class="alert alert-danger py-2 small">
+            Вы заблокированы до {{ user.banned_until|date:"d.m.Y H:i" }}.
+          </div>
+        {% endif %}
+
         {% if profiles.seller or profiles.buyer %}
           <div class="row text-center mb-4">
             {% if profiles.seller %}

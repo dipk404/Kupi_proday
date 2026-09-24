@@ -29,6 +29,7 @@ urlpatterns = [
         name="logout",
     ),
     path("profile/", views.profile_view, name="profile"),
+    path("users/<int:pk>/profile/", views.public_profile_view, name="public_profile"),
     path("profile/delete/", views.profile_delete_view, name="profile_delete"),
     path("settings/", views.settings_view, name="settings"),
     path("settings/password/", views.settings_password_view, name="settings_password"),

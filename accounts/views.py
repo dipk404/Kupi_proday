@@ -38,6 +38,9 @@ logger = logging.getLogger("accounts")
 from .forms import RegistrationForm, SellerProfileForm, UserProfileForm
 from .models import AdminProfile, BannedContact, User
 from .permissions import admin_required
+from ads.models import Ad, AdStatus
+from buyrequests.models import BuyRequest, RequestStatus
+from deals.models import Review
 from notifications.models import Notification, NotificationType
 
 
@@ -174,6 +177,30 @@ def profile_view(request):
             "user_form": user_form,
             "seller_form": seller_form,
             "profiles": user.get_profiles(),
+        },
+    )
+
+
+def public_profile_view(request, pk):
+    """Публичная страница профиля пользователя (доступна без входа)."""
+
+    user = get_object_or_404(User, pk=pk)
+    user_ads_count = Ad.objects.filter(
+        seller=user, status__in=[AdStatus.PUBLISHED, AdStatus.ARCHIVED]
+    ).count()
+    buy_requests_count = BuyRequest.objects.filter(
+        buyer=user, status__in=[RequestStatus.ACTIVE, RequestStatus.ARCHIVED]
+    ).count()
+    reviews_count = Review.objects.filter(target=user).count()
+    return render(
+        request,
+        "accounts/public_profile.html",
+        {
+            "profile_user": user,
+            "profiles": user.get_profiles(),
+            "user_ads_count": user_ads_count,
+            "buy_requests_count": buy_requests_count,
+            "reviews_count": reviews_count,
         },
     )
 
