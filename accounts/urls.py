@@ -33,6 +33,7 @@ urlpatterns = [
     path("settings/", views.settings_view, name="settings"),
     path("settings/password/", views.settings_password_view, name="settings_password"),
     path("users/", views.user_list_view, name="user_list"),
+    path("users/<int:pk>/promote/", views.user_promote_admin_view, name="user_promote"),
     path("users/<int:pk>/block/", views.user_block_view, name="user_block"),
     path("users/<int:pk>/delete/", views.user_delete_view, name="user_delete"),
     path("users/<int:pk>/ban/", views.user_ban_view, name="user_ban"),

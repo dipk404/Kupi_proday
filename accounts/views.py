@@ -36,7 +36,7 @@ from django_ratelimit.decorators import ratelimit
 logger = logging.getLogger("accounts")
 
 from .forms import RegistrationForm, SellerProfileForm, UserProfileForm
-from .models import BannedContact, User
+from .models import AdminProfile, BannedContact, User
 from .permissions import admin_required
 from notifications.models import Notification, NotificationType
 
@@ -241,8 +241,26 @@ def user_delete_view(request, pk):
 
 
 @login_required
+def user_promote_admin_view(request, pk):
+    if not (request.user.is_superuser or request.user.is_admin_role):
+        messages.error(request, "У вас нет доступа к этому разделу.")
+        return redirect("core:home")
+    target = get_object_or_404(User, pk=pk)
+    if target.role == User.Role.ADMIN:
+        messages.info(request, f"«{target.username}» уже администратор.")
+        return redirect("accounts:user_list")
+    target.role = User.Role.ADMIN
+    target.save(update_fields=["role"])
+    AdminProfile.objects.get_or_create(user=target)
+    messages.success(request, f"«{target.username}» назначен администратором.")
+    return redirect("accounts:user_list")
+
+
+@login_required
 def user_ban_view(request, pk):
     if not (request.user.is_superuser or request.user.is_admin_role):
+        messages.error(request, "У вас нет доступа к этому разделу.")
+        return redirect("core:home")
         messages.error(request, "У вас нет доступа к этому разделу.")
         return redirect("core:home")
     target = get_object_or_404(User, pk=pk)
