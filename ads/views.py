@@ -225,6 +225,11 @@ def ad_moderate_approve_view(request, pk):
         return redirect("ads:moderation")
     ad = get_object_or_404(Ad.objects.select_related("seller"), pk=pk)
     ad.publish()
+    Notification.objects.create(
+        user=ad.seller,
+        notif_type=NotificationType.AD_APPROVED,
+        text=f"Ваше объявление «{ad.product_name}» одобрено администратором.",
+    )
     messages.success(request, f"Объявление «{ad.product_name}» опубликовано.")
     return redirect("ads:moderation")
 
@@ -235,6 +240,11 @@ def ad_moderate_reject_view(request, pk):
         return redirect("ads:moderation")
     ad = get_object_or_404(Ad.objects.select_related("seller"), pk=pk)
     ad.reject()
+    Notification.objects.create(
+        user=ad.seller,
+        notif_type=NotificationType.AD_REJECTED,
+        text=f"Ваше объявление «{ad.product_name}» отклонено администратором.",
+    )
     logger.info("Админ %s отклонил объявление %s", request.user.username, ad.product_name)
     messages.info(request, f"Объявление «{ad.product_name}» отклонено.")
     return redirect("ads:moderation")

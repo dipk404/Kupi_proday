@@ -4,30 +4,45 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h1 class="h4 mb-0">Уведомления</h1>
-  {% if has_unread %}
-    <form method="post" action="{% url 'notifications:read_all' %}">
+  <div class="d-flex gap-2">
+    {% if has_unread %}
+      <form method="post" action="{% url 'notifications:read_all' %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-sm btn-outline-secondary">Отметить все прочитанными</button>
+      </form>
+    {% endif %}
+    <form method="post" action="{% url 'notifications:bulk_delete' %}" id="notif-form">
       {% csrf_token %}
-      <button type="submit" class="btn btn-sm btn-outline-secondary">Отметить все прочитанными</button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" id="select-all-btn">Выбрать все</button>
+      <button type="submit" class="btn btn-sm btn-outline-danger">Очистить</button>
     </form>
-  {% endif %}
+  </div>
 </div>
 
 <div class="list-group shadow-sm">
   {% for notif in notifications %}
-    <form method="post" action="{% url 'notifications:read' notif.pk %}">
-      {% csrf_token %}
-      <button type="submit"
-         class="list-group-item list-group-item-action d-flex justify-content-between align-items-start w-100 text-start border-0
-                {% if not notif.is_read %}bg-light{% endif %}">
-        <div>
-          {% if not notif.is_read %}<span class="badge bg-dark me-2">новое</span>{% endif %}
-          <span class="{% if not notif.is_read %}fw-semibold{% endif %}">{{ notif.text }}</span>
-          <div class="text-muted small mt-1">{{ notif.get_notif_type_display }} · {{ notif.created_at|date:"d.m.Y H:i" }}</div>
-        </div>
-      </button>
-    </form>
+    <div class="list-group-item d-flex align-items-start gap-2 {% if not notif.is_read %}bg-light{% endif %}">
+      <input type="checkbox" name="notif_ids" value="{{ notif.pk }}" class="notif-checkbox form-check-input mt-1" form="notif-form">
+      <form method="post" action="{% url 'notifications:read' notif.pk %}" class="flex-grow-1">
+        {% csrf_token %}
+        <button type="submit"
+           class="p-0 m-0 border-0 bg-transparent text-start w-100">
+          <div>
+            {% if not notif.is_read %}<span class="badge bg-dark me-2">новое</span>{% endif %}
+            <span class="{% if not notif.is_read %}fw-semibold{% endif %}">{{ notif.text }}</span>
+            <div class="text-muted small mt-1">{{ notif.get_notif_type_display }} · {{ notif.created_at|date:"d.m.Y H:i" }}</div>
+          </div>
+        </button>
+      </form>
+    </div>
   {% empty %}
     <div class="list-group-item text-center text-muted py-4">Уведомлений пока нет.</div>
   {% endfor %}
 </div>
+
+<script>
+  document.getElementById('select-all-btn').addEventListener('click', function() {
+    document.querySelectorAll('.notif-checkbox').forEach(cb => cb.checked = true);
+  });
+</script>
 {% endblock %}

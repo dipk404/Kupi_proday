@@ -19,6 +19,14 @@ class NotificationType(models.TextChoices):
     SYSTEM = "system", "Системное сообщение"
     NEW_AD_PENDING = "new_ad_pending", "Новое объявление на модерации"
     NEW_REQUEST_PENDING = "new_request_pending", "Новый запрос на модерации"
+    AD_APPROVED = "ad_approved", "Объявление одобрено"
+    AD_REJECTED = "ad_rejected", "Объявление отклонено"
+    REQUEST_APPROVED = "request_approved", "Запрос одобрен"
+    REQUEST_REJECTED = "request_rejected", "Запрос отклонён"
+    ACCOUNT_BANNED = "account_banned", "Аккаунт заблокирован"
+    ACCOUNT_UNBANNED = "account_unbanned", "Блокировка аккаунта снята"
+    ACCOUNT_BLOCKED = "account_blocked", "Аккаунт деактивирован"
+    ACCOUNT_UNBLOCKED = "account_unblocked", "Аккаунт активирован"
 
 
 class Notification(models.Model):

@@ -209,6 +209,11 @@ def request_moderate_approve_view(request, pk):
         return redirect("buyrequests:moderation")
     obj = get_object_or_404(BuyRequest.objects.select_related("buyer"), pk=pk)
     obj.activate()
+    Notification.objects.create(
+        user=obj.buyer,
+        notif_type=NotificationType.REQUEST_APPROVED,
+        text=f"Ваш запрос «{obj.product_name}» одобрен администратором.",
+    )
     messages.success(request, f"Запрос «{obj.product_name}» активирован.")
     return redirect("buyrequests:moderation")
 
@@ -219,6 +224,11 @@ def request_moderate_reject_view(request, pk):
         return redirect("buyrequests:moderation")
     obj = get_object_or_404(BuyRequest.objects.select_related("buyer"), pk=pk)
     obj.reject()
+    Notification.objects.create(
+        user=obj.buyer,
+        notif_type=NotificationType.REQUEST_REJECTED,
+        text=f"Ваш запрос «{obj.product_name}» отклонён администратором.",
+    )
     logger.info("Админ %s отклонил запрос %s", request.user.username, obj.product_name)
     messages.info(request, f"Запрос «{obj.product_name}» отклонён.")
     return redirect("buyrequests:moderation")

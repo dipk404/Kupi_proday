@@ -38,6 +38,7 @@ logger = logging.getLogger("accounts")
 from .forms import RegistrationForm, SellerProfileForm, UserProfileForm
 from .models import BannedContact, User
 from .permissions import admin_required
+from notifications.models import Notification, NotificationType
 
 
 @ratelimit(key="ip", rate="5/h", method="POST", block=True)
@@ -198,6 +199,18 @@ def user_block_view(request, pk):
         return redirect("accounts:user_list")
     target.is_active = not target.is_active
     target.save(update_fields=["is_active"])
+    Notification.objects.create(
+        user=target,
+        notif_type=(
+            NotificationType.ACCOUNT_BLOCKED
+            if not target.is_active else NotificationType.ACCOUNT_UNBLOCKED
+        ),
+        text=(
+            "Ваш аккаунт деактивирован администратором."
+            if not target.is_active
+            else "Ваш аккаунт снова активирован."
+        ),
+    )
     action = "разблокирован" if target.is_active else "заблокирован"
     logger.info("Админ %s %s вход для %s", request.user.username, action, target.username)
     messages.success(
@@ -241,6 +254,11 @@ def user_ban_view(request, pk):
         if "unban" in request.POST:
             target.banned_until = None
             target.save(update_fields=["banned_until"])
+            Notification.objects.create(
+                user=target,
+                notif_type=NotificationType.ACCOUNT_UNBANNED,
+                text="Блокировка вашего аккаунта снята администратором.",
+            )
             logger.info("Админ %s снял бан с %s", request.user.username, target.username)
             messages.success(request, f"Блокировка «{target.username}» снята.")
         else:
@@ -253,6 +271,11 @@ def user_ban_view(request, pk):
                 return redirect("accounts:user_ban", pk=pk)
             target.banned_until = timezone.now() + timedelta(days=days)
             target.save(update_fields=["banned_until"])
+            Notification.objects.create(
+                user=target,
+                notif_type=NotificationType.ACCOUNT_BANNED,
+                text=f"Ваш аккаунт заблокирован до {target.banned_until:%d.%m.%Y %H:%M}.",
+            )
             logger.info(
                 "Админ %s забанил %s на %s дней",
                 request.user.username, target.username, days,

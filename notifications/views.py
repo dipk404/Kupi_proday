@@ -6,6 +6,7 @@ notification_read_view — отметить уведомление прочит�
     к связанному сопоставлению (Экран 4), если оно есть.
 """
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -40,4 +41,14 @@ def notification_read_view(request, pk):
 def notification_read_all_view(request):
     if request.method == "POST":
         request.user.notifications.filter(is_read=False).update(is_read=True)
+    return redirect("notifications:list")
+
+
+@login_required
+def notification_bulk_delete_view(request):
+    if request.method == "POST":
+        ids = request.POST.getlist("notif_ids")
+        deleted_count = request.user.notifications.filter(pk__in=ids).delete()[0]
+        if deleted_count:
+            messages.success(request, f"Удалено уведомлений: {deleted_count}.")
     return redirect("notifications:list")
