@@ -3,5 +3,5 @@
 
 {% block content %}
 {% url 'ads:my_ads' as cancel_url %}
-{% include "partials/confirm_delete.html" with title="Удалить объявление?" message="Вы уверены, что хотите удалить «{{ object }}»? Это действие необратимо." cancel_url=cancel_url %}
+{% include "partials/confirm_delete.html" with title="Удалить объявление?" message="Вы уверены, что хотите удалить это объявление?" cancel_url=cancel_url %}
 {% endblock %}
