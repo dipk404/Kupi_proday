@@ -41,8 +41,10 @@
 </div>
 
 <script>
-  document.getElementById('select-all-btn').addEventListener('click', function() {
-    document.querySelectorAll('.notif-checkbox').forEach(cb => cb.checked = true);
+  document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('select-all-btn').addEventListener('click', function() {
+      document.querySelectorAll('.notif-checkbox').forEach(cb => cb.checked = true);
+    });
   });
 </script>
 {% endblock %}
