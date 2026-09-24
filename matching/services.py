@@ -18,7 +18,7 @@ matching/services.py
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
 
-from .models import Match
+from .models import Match, MatchStatus
 
 # Минимальный процент совпадения, при котором пара считается найденной
 # и показывается пользователю (совпадение по товару обязательно + хотя
