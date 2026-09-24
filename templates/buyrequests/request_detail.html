@@ -13,14 +13,13 @@
             <tr><th style="width:240px;">Объём партии</th><td>{{ req.volume }} {{ req.get_unit_display }}</td></tr>
             <tr><th>Приемлемая цена</th><td>{{ req.price_min }}&ndash;{{ req.price_max }} руб.</td></tr>
             <tr><th>Форма оплаты</th><td>{{ req.get_payment_method_display }}</td></tr>
+            <tr><th>Контакт</th><td>{{ req.contact }}</td></tr>
             {% if req.note %}<tr><th>Примечание</th><td>{{ req.note }}</td></tr>{% endif %}
             <tr><th>Дата размещения</th><td>{{ req.created_at|date:"d.m.Y" }}</td></tr>
           </tbody>
         </table>
       </div>
     </div>
-
-    <p><strong>Контакт:</strong> {{ req.contact }}</p>
   </div>
 
   <div class="col-md-4">
