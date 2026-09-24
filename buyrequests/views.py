@@ -128,6 +128,7 @@ class BuyRequestCreateView(NotBannedMixin, BuyerRequiredMixin, CreateView):
             Notification.objects.create(
                 user=admin,
                 notif_type=NotificationType.NEW_REQUEST_PENDING,
+                buy_request=self.object,
                 text=f"Новый запрос «{self.object.product_name}» ожидает модерации.",
             )
         messages.success(

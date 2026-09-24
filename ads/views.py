@@ -137,6 +137,7 @@ class AdCreateView(NotBannedMixin, SellerRequiredMixin, CreateView):
             Notification.objects.create(
                 user=admin,
                 notif_type=NotificationType.NEW_AD_PENDING,
+                ad=self.object,
                 text=f"Новое объявление «{self.object.product_name}» ожидает модерации.",
             )
         messages.success(

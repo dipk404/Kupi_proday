@@ -28,16 +28,16 @@ def notification_read_view(request, pk):
     notif = get_object_or_404(Notification, pk=pk, user=request.user)
     if request.method == "POST":
         notif.mark_as_read()
-        if notif.ad_id:
-            return redirect("ads:detail", pk=notif.ad_id)
-        if notif.buy_request_id:
-            return redirect("buyrequests:detail", pk=notif.buy_request_id)
-        if notif.notif_type in (NotificationType.AD_DELETED_BY_ADMIN, NotificationType.REQUEST_DELETED_BY_ADMIN):
-            return redirect("notifications:list")
         if notif.notif_type == NotificationType.NEW_AD_PENDING:
             return redirect("ads:moderation")
         if notif.notif_type == NotificationType.NEW_REQUEST_PENDING:
             return redirect("buyrequests:moderation")
+        if notif.notif_type in (NotificationType.AD_DELETED_BY_ADMIN, NotificationType.REQUEST_DELETED_BY_ADMIN):
+            return redirect("notifications:list")
+        if notif.ad_id:
+            return redirect("ads:detail", pk=notif.ad_id)
+        if notif.buy_request_id:
+            return redirect("buyrequests:detail", pk=notif.buy_request_id)
         if notif.match_id:
             return redirect("matching:detail", pk=notif.match_id)
     return redirect("notifications:list")
