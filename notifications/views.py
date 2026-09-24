@@ -9,7 +9,7 @@ notification_read_view — отметить уведомление прочит�
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 
-from .models import Notification
+from .models import Notification, NotificationType
 
 
 @login_required
@@ -27,6 +27,10 @@ def notification_read_view(request, pk):
     notif = get_object_or_404(Notification, pk=pk, user=request.user)
     if request.method == "POST":
         notif.mark_as_read()
+        if notif.notif_type == NotificationType.NEW_AD_PENDING:
+            return redirect("ads:moderation")
+        if notif.notif_type == NotificationType.NEW_REQUEST_PENDING:
+            return redirect("buyrequests:moderation")
         if notif.match_id:
             return redirect("matching:detail", pk=notif.match_id)
     return redirect("notifications:list")

@@ -32,7 +32,9 @@ from accounts.permissions import (
     admin_required,
     object_owner_required,
 )
+from accounts.models import User
 from core.views import FilterListView, PageSizeMixin
+from notifications.models import Notification, NotificationType
 
 from .forms import AdFilterForm, AdForm
 from .models import Ad, AdStatus, FavoriteAd
@@ -117,12 +119,20 @@ class AdCreateView(NotBannedMixin, SellerRequiredMixin, CreateView):
 
     def form_valid(self, form):
         form.instance.seller = self.request.user
+        response = super().form_valid(form)
+        admins = User.objects.filter(role=User.Role.ADMIN)
+        for admin in admins:
+            Notification.objects.create(
+                user=admin,
+                notif_type=NotificationType.NEW_AD_PENDING,
+                text=f"Новое объявление «{self.object.product_name}» ожидает модерации.",
+            )
         messages.success(
             self.request,
             "Предложение отправлено на модерацию и появится в общем списке "
             "после проверки администратором.",
         )
-        return super().form_valid(form)
+        return response
 
 
 class AdOwnerMixin(ObjectOwnerRequiredMixin):

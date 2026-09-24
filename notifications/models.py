@@ -17,6 +17,8 @@ class NotificationType(models.TextChoices):
     MATCH_FOUND = "match_found", "Найдено совпадение"
     DEAL_CONFIRMED = "deal_confirmed", "Сделка подтверждена"
     SYSTEM = "system", "Системное сообщение"
+    NEW_AD_PENDING = "new_ad_pending", "Новое объявление на модерации"
+    NEW_REQUEST_PENDING = "new_request_pending", "Новый запрос на модерации"
 
 
 class Notification(models.Model):
