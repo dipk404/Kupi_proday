@@ -84,6 +84,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "axes.middleware.AxesMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "core.middleware.BannedUserRestrictionMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
