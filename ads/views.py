@@ -205,6 +205,29 @@ def ad_print_view(request, pk, obj):
     return render(request, "ads/ad_print.html", {"ad": obj})
 
 
+@login_required
+def ad_complain_view(request, pk):
+    ad = get_object_or_404(Ad, pk=pk)
+    if request.user == ad.seller:
+        messages.error(request, "Нельзя пожаловаться на своё же объявление.")
+        return redirect("ads:detail", pk=pk)
+    if request.method == "POST":
+        reason = request.POST.get("reason", "").strip()
+        if not reason:
+            messages.error(request, "Опишите суть жалобы.")
+            return redirect("ads:detail", pk=pk)
+        admins = User.objects.filter(role=User.Role.ADMIN)
+        for admin in admins:
+            Notification.objects.create(
+                user=admin,
+                notif_type=NotificationType.COMPLAINT_RECEIVED,
+                ad=ad,
+                text=f"Жалоба от {request.user.username} на объявление «{ad.product_name}»: {reason}",
+            )
+        messages.success(request, "Жалоба отправлена администратору.")
+    return redirect("ads:detail", pk=pk)
+
+
 # --- Модерация объявлений (Администратор, ТЗ ЛР2-3 п.1.1.1) --------------------
 
 @login_required

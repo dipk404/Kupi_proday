@@ -189,6 +189,29 @@ def request_archive_toggle_view(request, pk, obj):
     return redirect("buyrequests:my_requests")
 
 
+@login_required
+def request_complain_view(request, pk):
+    obj = get_object_or_404(BuyRequest, pk=pk)
+    if request.user == obj.buyer:
+        messages.error(request, "Нельзя пожаловаться на свой же запрос.")
+        return redirect("buyrequests:detail", pk=pk)
+    if request.method == "POST":
+        reason = request.POST.get("reason", "").strip()
+        if not reason:
+            messages.error(request, "Опишите суть жалобы.")
+            return redirect("buyrequests:detail", pk=pk)
+        admins = User.objects.filter(role=User.Role.ADMIN)
+        for admin in admins:
+            Notification.objects.create(
+                user=admin,
+                notif_type=NotificationType.COMPLAINT_RECEIVED,
+                buy_request=obj,
+                text=f"Жалоба от {request.user.username} на запрос «{obj.product_name}»: {reason}",
+            )
+        messages.success(request, "Жалоба отправлена администратору.")
+    return redirect("buyrequests:detail", pk=pk)
+
+
 # --- Модерация запросов (Администратор) -----------------------------------------
 
 @login_required

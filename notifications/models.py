@@ -29,6 +29,7 @@ class NotificationType(models.TextChoices):
     ACCOUNT_UNBLOCKED = "account_unblocked", "Аккаунт активирован"
     AD_DELETED_BY_ADMIN = "ad_deleted_by_admin", "Объявление удалено администратором"
     REQUEST_DELETED_BY_ADMIN = "request_deleted_by_admin", "Запрос удалён администратором"
+    COMPLAINT_RECEIVED = "complaint_received", "Получена жалоба"
 
 
 class Notification(models.Model):
@@ -47,6 +48,20 @@ class Notification(models.Model):
         null=True,
         blank=True,
         verbose_name="Связанное сопоставление",
+    )
+    ad = models.ForeignKey(
+        "ads.Ad",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="notifications",
+    )
+    buy_request = models.ForeignKey(
+        "buyrequests.BuyRequest",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="notifications",
     )
 
     text = models.CharField("Текст уведомления", max_length=500)

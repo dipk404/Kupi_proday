@@ -18,5 +18,6 @@ urlpatterns = [
     path("moderation/<int:pk>/approve/", views.ad_moderate_approve_view, name="moderate_approve"),
     path("moderation/<int:pk>/reject/", views.ad_moderate_reject_view, name="moderate_reject"),
     path("<int:pk>/admin-delete/", views.ad_admin_delete_view, name="admin_delete"),
+    path("<int:pk>/complain/", views.ad_complain_view, name="complain"),
     path("<int:pk>/", views.AdDetailView.as_view(), name="detail"),
 ]
