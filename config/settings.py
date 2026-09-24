@@ -2,7 +2,7 @@
 Django settings for проекта «Купи-Продай».
 
 Стек и параметры соответствуют обоснованию, сделанному в ЛР №20
-(Python 3.11, Django 4.x, MVT-архитектура, MySQL, Bootstrap 5).
+(Python 3.14, Django 5.2 LTS, MVT-архитектура, MySQL, Bootstrap 5).
 """
 
 from pathlib import Path
