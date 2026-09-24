@@ -97,7 +97,11 @@
             {% elif user.is_authenticated and not user.is_admin_role %}
               <form method="post" action="{% url 'ads:toggle_favorite' ad.pk %}" class="d-inline">
                 {% csrf_token %}
-                <button type="submit" class="btn btn-sm btn-outline-warning" title="В избранное">★</button>
+                {% if ad.pk in favorite_ad_ids %}
+                  <button type="submit" class="btn btn-sm btn-outline-danger">★ Убрать</button>
+                {% else %}
+                  <button type="submit" class="btn btn-sm btn-outline-secondary">☆ В избранное</button>
+                {% endif %}
               </form>
             {% elif user.is_authenticated and user.is_admin_role %}
               <button type="button" class="btn btn-sm btn-outline-danger"

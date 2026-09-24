@@ -68,6 +68,17 @@ class AdListView(FilterListView):
                 qs = qs.filter(payment_method=data["payment_method"])
         return qs
 
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        if self.request.user.is_authenticated:
+            from .models import FavoriteAd
+            ctx["favorite_ad_ids"] = set(
+                FavoriteAd.objects.filter(user=self.request.user).values_list("ad_id", flat=True)
+            )
+        else:
+            ctx["favorite_ad_ids"] = set()
+        return ctx
+
 
 class AdDetailView(DetailView):
     model = Ad

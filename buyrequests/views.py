@@ -59,6 +59,17 @@ class BuyRequestListView(FilterListView):
                 qs = qs.filter(payment_method=data["payment_method"])
         return qs
 
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        if self.request.user.is_authenticated:
+            from .models import FavoriteRequest
+            ctx["favorite_request_ids"] = set(
+                FavoriteRequest.objects.filter(user=self.request.user).values_list("request_id", flat=True)
+            )
+        else:
+            ctx["favorite_request_ids"] = set()
+        return ctx
+
 
 class BuyRequestDetailView(DetailView):
     model = BuyRequest

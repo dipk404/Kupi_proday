@@ -42,9 +42,11 @@
         {% if user.is_authenticated and user != req.buyer %}
           <form method="post" action="{% url 'buyrequests:toggle_favorite' req.pk %}">
             {% csrf_token %}
-            <button type="submit" class="btn btn-outline-dark btn-sm w-100">
-              {% if is_favorited %}&#9829; В избранном{% else %}&#9825; В избранное{% endif %}
-            </button>
+            {% if is_favorited %}
+              <button type="submit" class="btn btn-sm btn-outline-danger w-100">★ Убрать</button>
+            {% else %}
+              <button type="submit" class="btn btn-sm btn-outline-secondary w-100">☆ В избранное</button>
+            {% endif %}
           </form>
         {% endif %}
       </div>

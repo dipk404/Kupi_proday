@@ -120,7 +120,11 @@
             {% if user.is_authenticated and not user.is_admin_role %}
               <form method="post" action="{% url 'buyrequests:toggle_favorite' req.pk %}" class="d-inline">
                 {% csrf_token %}
-                <button type="submit" class="btn btn-sm btn-outline-warning" title="В избранное">★</button>
+                {% if req.pk in favorite_request_ids %}
+                  <button type="submit" class="btn btn-sm btn-outline-danger">★ Убрать</button>
+                {% else %}
+                  <button type="submit" class="btn btn-sm btn-outline-secondary">☆ В избранное</button>
+                {% endif %}
               </form>
             {% endif %}
           </td>
