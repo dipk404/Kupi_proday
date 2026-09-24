@@ -92,8 +92,6 @@
               {% include "partials/matches_button.html" with count=req.matches_count %}
             {% elif user.is_authenticated and user.is_admin_role %}
               <a href="{% url 'buyrequests:delete' req.pk %}" class="btn btn-sm btn-outline-danger">Удалить (админ)</a>
-            {% else %}
-              <span class="text-muted small">—</span>
             {% endif %}
             {% if user.is_authenticated and not user.is_admin_role %}
               <form method="post" action="{% url 'buyrequests:toggle_favorite' req.pk %}" class="d-inline">
