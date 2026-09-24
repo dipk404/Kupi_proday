@@ -8,6 +8,7 @@ import logging
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.core.exceptions import PermissionDenied
 from django.db import models
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
@@ -189,6 +190,27 @@ def request_archive_toggle_view(request, pk, obj):
 
 
 # --- Модерация запросов (Администратор) -----------------------------------------
+
+@login_required
+def request_admin_delete_view(request, pk):
+    if not (request.user.is_superuser or request.user.is_admin_role):
+        raise PermissionDenied
+    obj = get_object_or_404(BuyRequest, pk=pk)
+    if request.method == "POST":
+        reason = request.POST.get("reason", "").strip()
+        if not reason:
+            messages.error(request, "Укажите причину удаления.")
+            return redirect(request.META.get("HTTP_REFERER", "buyrequests:list"))
+        buyer, product_name = obj.buyer, obj.product_name
+        obj.delete()
+        Notification.objects.create(
+            user=buyer,
+            notif_type=NotificationType.REQUEST_DELETED_BY_ADMIN,
+            text=f"Ваш запрос «{product_name}» удалён администратором. Причина: {reason}",
+        )
+        messages.success(request, "Запрос удалён, покупатель уведомлён.")
+    return redirect("buyrequests:list")
+
 
 @method_decorator(never_cache, name="dispatch")
 class RequestModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):

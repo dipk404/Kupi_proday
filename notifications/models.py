@@ -27,6 +27,8 @@ class NotificationType(models.TextChoices):
     ACCOUNT_UNBANNED = "account_unbanned", "Блокировка аккаунта снята"
     ACCOUNT_BLOCKED = "account_blocked", "Аккаунт деактивирован"
     ACCOUNT_UNBLOCKED = "account_unblocked", "Аккаунт активирован"
+    AD_DELETED_BY_ADMIN = "ad_deleted_by_admin", "Объявление удалено администратором"
+    REQUEST_DELETED_BY_ADMIN = "request_deleted_by_admin", "Запрос удалён администратором"
 
 
 class Notification(models.Model):

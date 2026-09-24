@@ -28,5 +28,6 @@ urlpatterns = [
         views.request_moderate_reject_view,
         name="moderate_reject",
     ),
+    path("<int:pk>/admin-delete/", views.request_admin_delete_view, name="admin_delete"),
     path("<int:pk>/", views.BuyRequestDetailView.as_view(), name="detail"),
 ]

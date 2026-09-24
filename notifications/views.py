@@ -28,6 +28,8 @@ def notification_read_view(request, pk):
     notif = get_object_or_404(Notification, pk=pk, user=request.user)
     if request.method == "POST":
         notif.mark_as_read()
+        if notif.notif_type in (NotificationType.AD_DELETED_BY_ADMIN, NotificationType.REQUEST_DELETED_BY_ADMIN):
+            return redirect("notifications:list")
         if notif.notif_type == NotificationType.NEW_AD_PENDING:
             return redirect("ads:moderation")
         if notif.notif_type == NotificationType.NEW_REQUEST_PENDING:

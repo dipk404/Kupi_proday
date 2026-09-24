@@ -17,6 +17,7 @@ import logging
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.core.exceptions import PermissionDenied
 from django.db import models
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.decorators import method_decorator
@@ -205,6 +206,27 @@ def ad_print_view(request, pk, obj):
 
 
 # --- Модерация объявлений (Администратор, ТЗ ЛР2-3 п.1.1.1) --------------------
+
+@login_required
+def ad_admin_delete_view(request, pk):
+    if not (request.user.is_superuser or request.user.is_admin_role):
+        raise PermissionDenied
+    ad = get_object_or_404(Ad, pk=pk)
+    if request.method == "POST":
+        reason = request.POST.get("reason", "").strip()
+        if not reason:
+            messages.error(request, "Укажите причину удаления.")
+            return redirect(request.META.get("HTTP_REFERER", "ads:list"))
+        seller, product_name = ad.seller, ad.product_name
+        ad.delete()
+        Notification.objects.create(
+            user=seller,
+            notif_type=NotificationType.AD_DELETED_BY_ADMIN,
+            text=f"Ваше объявление «{product_name}» удалено администратором. Причина: {reason}",
+        )
+        messages.success(request, "Объявление удалено, продавец уведомлён.")
+    return redirect("ads:list")
+
 
 @method_decorator(never_cache, name="dispatch")
 class AdModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):

@@ -58,4 +58,32 @@
 </div>
 
 <a href="{% url 'ads:list' %}" class="btn btn-outline-secondary">&larr; Назад к списку</a>
+
+{% if request.user.is_authenticated and (request.user.is_admin_role or request.user.is_superuser) %}
+  <button type="button" class="btn btn-sm btn-outline-danger"
+          data-bs-toggle="modal" data-bs-target="#adminDeleteModal{{ ad.pk }}">
+    Удалить (админ)
+  </button>
+  <div class="modal fade" id="adminDeleteModal{{ ad.pk }}" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <form method="post" action="{% url 'ads:admin_delete' ad.pk %}">
+          {% csrf_token %}
+          <div class="modal-header">
+            <h5 class="modal-title">Удалить объявление?</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <label class="form-label">Причина удаления</label>
+            <textarea name="reason" class="form-control" rows="3" required></textarea>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
+            <button type="submit" class="btn btn-danger">Удалить</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+{% endif %}
 {% endblock %}
