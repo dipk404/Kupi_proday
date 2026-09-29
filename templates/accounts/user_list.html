@@ -45,6 +45,12 @@
               </button>
             </form>
             <a href="{% url 'accounts:user_ban' u.pk %}" class="btn btn-sm btn-outline-warning">Бан</a>
+            {% if u.is_currently_banned %}
+              <form method="post" action="{% url 'accounts:user_quick_unban' u.pk %}" class="d-inline">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-outline-success">Разбан</button>
+              </form>
+            {% endif %}
             <a href="{% url 'accounts:user_ban_delete' u.pk %}" class="btn btn-sm btn-outline-dark">Бан + удаление</a>
             <a href="{% url 'accounts:user_delete' u.pk %}" class="btn btn-sm btn-outline-danger">Удалить</a>
           </td>

@@ -361,6 +361,21 @@ def profile_delete_view(request):
 
 
 @login_required
+def user_quick_unban_view(request, pk):
+    if not (request.user.is_superuser or request.user.is_admin_role):
+        messages.error(request, "У вас нет доступа к этому разделу.")
+        return redirect("core:home")
+    target = get_object_or_404(User, pk=pk)
+    if not target.is_currently_banned:
+        messages.info(request, f"«{target.username}» не заблокирован.")
+        return redirect("accounts:user_list")
+    target.banned_until = None
+    target.save(update_fields=["banned_until"])
+    messages.success(request, f"Блокировка «{target.username}» снята.")
+    return redirect("accounts:user_list")
+
+
+@login_required
 def user_ban_delete_view(request, pk):
     if not (request.user.is_superuser or request.user.is_admin_role):
         messages.error(request, "У вас нет доступа к этому разделу.")
