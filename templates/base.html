@@ -36,12 +36,12 @@
       </ul>
       <ul class="navbar-nav">
         {% if user.is_authenticated %}
-          <li class="nav-item">
-            <a class="nav-link position-relative" href="{% url 'notifications:list' %}" title="Уведомления">
+          <li class="nav-item me-2">
+            <a class="nav-link position-relative px-2" href="{% url 'notifications:list' %}" title="Уведомления">
               🔔
               {% if unread_notifications_count %}
                 <span class="position-absolute bottom-0 start-100 translate-middle badge rounded-pill bg-danger"
-                      style="font-size:0.65rem;">
+                      style="font-size:0.6rem; padding:2px 5px;">
                   {{ unread_notifications_count }}
                 </span>
               {% endif %}
