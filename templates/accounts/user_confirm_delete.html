@@ -3,5 +3,5 @@
 
 {% block content %}
 {% url 'accounts:user_list' as cancel_url %}
-{% include "partials/confirm_delete.html" with title="Удалить учётную запись?" message="Вы уверены, что хотите полностью удалить учётную запись «{{ target.email }}» ({{ target.get_role_display }})? Вместе с ней будут удалены все связанные объявления/запросы этого пользователя. Действие необратимо." cancel_url=cancel_url %}
+{% include "partials/confirm_delete.html" with title="Удалить учётную запись?" message="Вы уверены, что хотите полностью удалить этого пользователя? Вместе с ней будут удалены все связанные с ним объявления/запросы. Действие необратимо." cancel_url=cancel_url %}
 {% endblock %}
