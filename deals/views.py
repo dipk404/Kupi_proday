@@ -1,13 +1,14 @@
 from django import forms
-from django.contrib.auth import get_user_model
-from django.shortcuts import get_object_or_404, redirect, render
-from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import get_object_or_404, redirect, render
 
+from accounts.models import User
 from accounts.permissions import NotBannedMixin
+from notifications.models import Notification, NotificationType
 from .models import Deal, Review
 
-User = get_user_model()
+from .services import update_profile_rating_by_pk
 
 
 class ReviewForm(forms.ModelForm):
@@ -59,3 +60,67 @@ def _get_other_participant(deal, user):
     if user == req_buyer:
         return ad_seller
     return None
+
+
+@login_required
+def profile_review_create_view(request, target_pk):
+    target = get_object_or_404(User, pk=target_pk)
+    if request.user == target:
+        messages.error(request, "Нельзя оставить отзыв самому себе.")
+        return redirect("accounts:public_profile", pk=target_pk)
+
+    if request.method == "POST":
+        rating = request.POST.get("rating")
+        comment = request.POST.get("comment", "").strip()
+        try:
+            rating = int(rating)
+            assert 1 <= rating <= 5
+        except (TypeError, ValueError, AssertionError):
+            messages.error(request, "Выберите оценку от 1 до 5 звёзд.")
+            return redirect("accounts:public_profile", pk=target_pk)
+
+        from .services import update_profile_rating
+
+        Review.objects.update_or_create(
+            author=request.user, target=target,
+            defaults={"rating": rating, "comment": comment, "deal": None},
+        )
+        update_profile_rating(target)
+        messages.success(request, "Отзыв опубликован.")
+    return redirect("accounts:public_profile", pk=target_pk)
+
+
+@login_required
+def review_complain_view(request, pk):
+    review = get_object_or_404(Review, pk=pk)
+    if request.method == "POST":
+        reason = request.POST.get("reason", "").strip()
+        if not reason:
+            messages.error(request, "Опишите суть жалобы.")
+        else:
+            for admin in User.objects.filter(role=User.Role.ADMIN):
+                Notification.objects.create(
+                    user=admin,
+                    notif_type=NotificationType.COMPLAINT_RECEIVED,
+                    target_user=review.target,
+                    text=(
+                        f"Жалоба от {request.user.username} на отзыв "
+                        f"пользователя {review.author.username} "
+                        f"(профиль: {review.target.username}): {reason}"
+                    ),
+                )
+            messages.success(request, "Жалоба на отзыв отправлена администратору.")
+    return redirect("accounts:public_profile", pk=review.target_id)
+
+
+@login_required
+def review_delete_view(request, pk):
+    if not (request.user.is_superuser or request.user.is_admin_role):
+        messages.error(request, "У вас нет доступа к этому действию.")
+        return redirect("core:home")
+    review = get_object_or_404(Review, pk=pk)
+    target_pk = review.target_id
+    review.delete()
+    update_profile_rating_by_pk(target_pk)
+    messages.success(request, "Отзыв удалён.")
+    return redirect("accounts:public_profile", pk=target_pk)
