@@ -41,10 +41,14 @@
 </div>
 
 <script>
-  document.addEventListener('DOMContentLoaded', function() {
-    document.getElementById('select-all-btn').addEventListener('click', function() {
-      document.querySelectorAll('.notif-checkbox').forEach(cb => cb.checked = true);
-    });
-  });
+  (function() {
+    var selectAllBtn = document.getElementById('select-all-btn');
+    if (selectAllBtn) {
+      selectAllBtn.addEventListener('click', function() {
+        var boxes = document.querySelectorAll('.notif-checkbox');
+        boxes.forEach(function(cb) { cb.checked = true; });
+      });
+    }
+  })();
 </script>
 {% endblock %}
