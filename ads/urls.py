@@ -11,7 +11,6 @@ urlpatterns = [
     path("<int:pk>/edit/", views.AdUpdateView.as_view(), name="edit"),
     path("<int:pk>/delete/", views.AdDeleteView.as_view(), name="delete"),
     path("<int:pk>/archive/", views.ad_archive_toggle_view, name="archive"),
-    path("<int:pk>/print/", views.ad_print_view, name="print"),
     path("<int:pk>/favorite/", views.ad_toggle_favorite_view, name="toggle_favorite"),
     path("favorites/", views.favorites_view, name="favorites"),
     path("moderation/", views.AdModerationListView.as_view(), name="moderation"),

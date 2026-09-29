@@ -212,11 +212,6 @@ def ad_archive_toggle_view(request, pk, obj):
     return redirect("ads:my_ads")
 
 
-@object_owner_required(Ad, "seller", "ads:my_ads", select_related=("seller",))
-def ad_print_view(request, pk, obj):
-    return render(request, "ads/ad_print.html", {"ad": obj})
-
-
 @login_required
 def ad_complain_view(request, pk):
     ad = get_object_or_404(Ad, pk=pk)
