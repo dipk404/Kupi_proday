@@ -273,13 +273,19 @@ def user_promote_admin_view(request, pk):
         messages.error(request, "У вас нет доступа к этому разделу.")
         return redirect("core:home")
     target = get_object_or_404(User, pk=pk)
-    if target.role == User.Role.ADMIN:
-        messages.info(request, f"«{target.username}» уже администратор.")
+    if target.pk == request.user.pk:
+        messages.error(request, "Нельзя изменить статус администратора у самого себя.")
         return redirect("accounts:user_list")
-    target.role = User.Role.ADMIN
-    target.save(update_fields=["role"])
-    AdminProfile.objects.get_or_create(user=target)
-    messages.success(request, f"«{target.username}» назначен администратором.")
+
+    if target.role == User.Role.ADMIN:
+        target.role = User.Role.USER
+        target.save(update_fields=["role"])
+        messages.success(request, f"«{target.username}» больше не администратор.")
+    else:
+        target.role = User.Role.ADMIN
+        target.save(update_fields=["role"])
+        AdminProfile.objects.get_or_create(user=target)
+        messages.success(request, f"«{target.username}» назначен администратором.")
     return redirect("accounts:user_list")
 
 
