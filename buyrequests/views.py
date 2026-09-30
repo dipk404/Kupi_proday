@@ -207,20 +207,30 @@ def request_complain_view(request, pk):
     if request.user == obj.buyer:
         messages.error(request, "Нельзя пожаловаться на свой же запрос.")
         return redirect("buyrequests:detail", pk=pk)
-    if request.method == "POST":
-        reason = request.POST.get("reason", "").strip()
-        if not reason:
-            messages.error(request, "Опишите суть жалобы.")
-            return redirect("buyrequests:detail", pk=pk)
-        admins = User.objects.filter(role=User.Role.ADMIN)
-        for admin in admins:
-            Notification.objects.create(
-                user=admin,
-                notif_type=NotificationType.COMPLAINT_RECEIVED,
-                buy_request=obj,
-                text=f"Жалоба от {request.user.username} на запрос «{obj.product_name}»: {reason}",
-            )
-        messages.success(request, "Жалоба отправлена администратору.")
+    if request.method != "POST":
+        return redirect("buyrequests:detail", pk=pk)
+
+    reason = request.POST.get("reason", "").strip()
+    if not reason:
+        messages.error(request, "Опишите суть жалобы.")
+        return redirect("buyrequests:detail", pk=pk)
+
+    admins = list(User.objects.filter(role=User.Role.ADMIN))
+    if not admins:
+        messages.warning(request, "Жалоба принята, но в системе нет администраторов.")
+        return redirect("buyrequests:detail", pk=pk)
+
+    for admin in admins:
+        Notification.objects.create(
+            user=admin,
+            notif_type=NotificationType.COMPLAINT_RECEIVED,
+            buy_request=obj,
+            text=(
+                f"Жалоба от {request.user.username} на запрос "
+                f"«{obj.product_name}»: {reason}"
+            ),
+        )
+    messages.success(request, "Жалоба отправлена администратору.")
     return redirect("buyrequests:detail", pk=pk)
 
 

@@ -32,6 +32,12 @@ def notification_read_view(request, pk):
             return redirect("ads:moderation")
         if notif.notif_type == NotificationType.NEW_REQUEST_PENDING:
             return redirect("buyrequests:moderation")
+        if notif.notif_type == NotificationType.COMPLAINT_RECEIVED:
+            if notif.ad_id:
+                return redirect("ads:moderation")
+            if notif.buy_request_id:
+                return redirect("buyrequests:moderation")
+            return redirect("notifications:list")
         if notif.notif_type in (NotificationType.AD_DELETED_BY_ADMIN, NotificationType.REQUEST_DELETED_BY_ADMIN):
             return redirect("notifications:list")
         if notif.ad_id:
