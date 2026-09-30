@@ -91,7 +91,7 @@
                 {% csrf_token %}
                 <button type="submit" class="btn btn-sm btn-outline-secondary">{% if ad.status == 'archived' %}Разархивировать{% else %}Архивировать{% endif %}</button>
               </form>
-              <a href="{% url 'ads:delete' ad.pk %}" class="btn btn-sm btn-outline-danger">Удал.</a>
+              <a href="{% url 'ads:delete' ad.pk %}?next={{ request.get_full_path|urlencode }}" class="btn btn-sm btn-outline-danger">Удал.</a>
               {% include "partials/matches_button.html" with count=ad.matches_count %}
             {% elif user.is_authenticated and not user.is_admin_role %}
               <form method="post" action="{% url 'ads:toggle_favorite' ad.pk %}" class="d-inline">

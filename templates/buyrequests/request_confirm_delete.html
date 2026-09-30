@@ -9,8 +9,9 @@
         <h1 class="h5 mb-3">Удалить запрос?</h1>
         <form method="post">
           {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.GET.next }}">
           <button type="submit" class="btn btn-danger">Удалить</button>
-          <a href="{% url 'buyrequests:my_requests' %}" class="btn btn-outline-secondary">Отмена</a>
+          <a href="{{ request.GET.next|default:'/requests/my/' }}" class="btn btn-outline-secondary">Отмена</a>
         </form>
       </div>
     </div>

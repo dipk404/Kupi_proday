@@ -21,6 +21,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import models
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.decorators import method_decorator
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
@@ -189,7 +190,16 @@ class AdDeleteView(AdDeletePermissionMixin, DeleteView):
 
     model = Ad
     template_name = "ads/ad_confirm_delete.html"
-    success_url = reverse_lazy("ads:list")
+
+    def get_success_url(self):
+        next_url = self.request.POST.get("next") or self.request.GET.get("next")
+        if next_url and url_has_allowed_host_and_scheme(
+            next_url,
+            allowed_hosts={self.request.get_host()},
+            require_https=self.request.is_secure(),
+        ):
+            return next_url
+        return reverse_lazy("ads:my_ads")
 
     def form_valid(self, form):
         is_admin_action = self.request.user.is_admin_role or self.request.user.is_superuser

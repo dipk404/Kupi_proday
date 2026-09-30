@@ -88,7 +88,7 @@
                 {% csrf_token %}
                 <button type="submit" class="btn btn-sm btn-outline-secondary">{% if req.status == 'archived' %}Разархивировать{% else %}Архивировать{% endif %}</button>
               </form>
-              <a href="{% url 'buyrequests:delete' req.pk %}" class="btn btn-sm btn-outline-danger">Удал.</a>
+              <a href="{% url 'buyrequests:delete' req.pk %}?next={{ request.get_full_path|urlencode }}" class="btn btn-sm btn-outline-danger">Удал.</a>
               {% include "partials/matches_button.html" with count=req.matches_count %}
             {% elif user.is_authenticated and user.is_admin_role %}
               <button type="button" class="btn btn-sm btn-outline-danger"
