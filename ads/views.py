@@ -132,13 +132,19 @@ class AdCreateView(NotBannedMixin, SellerRequiredMixin, CreateView):
     def form_valid(self, form):
         form.instance.seller = self.request.user
         response = super().form_valid(form)
-        admins = User.objects.filter(role=User.Role.ADMIN)
+        admins = list(User.objects.filter(role=User.Role.ADMIN))
         for admin in admins:
             Notification.objects.create(
                 user=admin,
                 notif_type=NotificationType.NEW_AD_PENDING,
                 ad=self.object,
                 text=f"Новое объявление «{self.object.product_name}» ожидает модерации.",
+            )
+        if not admins:
+            messages.warning(
+                self.request,
+                "Предложение отправлено на модерацию, но в системе нет "
+                "администраторов — уведомить о нём некого.",
             )
         messages.success(
             self.request,

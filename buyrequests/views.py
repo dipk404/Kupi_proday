@@ -123,13 +123,19 @@ class BuyRequestCreateView(NotBannedMixin, BuyerRequiredMixin, CreateView):
     def form_valid(self, form):
         form.instance.buyer = self.request.user
         response = super().form_valid(form)
-        admins = User.objects.filter(role=User.Role.ADMIN)
+        admins = list(User.objects.filter(role=User.Role.ADMIN))
         for admin in admins:
             Notification.objects.create(
                 user=admin,
                 notif_type=NotificationType.NEW_REQUEST_PENDING,
                 buy_request=self.object,
                 text=f"Новый запрос «{self.object.product_name}» ожидает модерации.",
+            )
+        if not admins:
+            messages.warning(
+                self.request,
+                "Запрос отправлен на модерацию, но в системе нет "
+                "администраторов — уведомить о нём некого.",
             )
         messages.success(
             self.request,
