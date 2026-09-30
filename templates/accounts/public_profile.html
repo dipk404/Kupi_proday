@@ -60,13 +60,12 @@
             {% csrf_token %}
             <div class="star-rating mb-2">
               {% for i in "54321" %}
-                <input type="radio" id="star{{ i }}" name="rating" value="{{ i }}"
-                       {% if user_review.rating|stringformat:"s" == i %}checked{% endif %}>
+                <input type="radio" id="star{{ i }}" name="rating" value="{{ i }}">
                 <label for="star{{ i }}">★</label>
               {% endfor %}
             </div>
             <textarea name="comment" class="form-control mb-2" rows="2"
-                      placeholder="Комментарий (необязательно)">{{ user_review.comment|default:"" }}</textarea>
+                      placeholder="Комментарий (необязательно)"></textarea>
             <button type="submit" class="btn btn-dark btn-sm">Отправить</button>
           </form>
         </div>
@@ -74,61 +73,7 @@
     {% endif %}
 
     <div class="mt-3">
-      {% for review in reviews %}
-        <div class="card shadow-sm mb-2">
-          <div class="card-body d-flex justify-content-between">
-            <div>
-              <strong>{{ review.author.username }}</strong>
-              <span class="text-warning">{{ review.stars_display }}</span>
-              <p class="mb-0 small">{{ review.comment }}</p>
-            </div>
-            <div class="dropdown">
-              <button class="btn btn-sm btn-link text-dark" data-bs-toggle="dropdown">⋮</button>
-              <ul class="dropdown-menu dropdown-menu-end">
-                {% if request.user.is_authenticated and request.user != review.author %}
-                  <li>
-                    <button type="button" class="dropdown-item"
-                            data-bs-toggle="modal" data-bs-target="#complainReviewModal{{ review.pk }}">
-                      Пожаловаться
-                    </button>
-                  </li>
-                {% endif %}
-                {% if request.user.is_admin_role or request.user.is_superuser %}
-                  <li>
-                    <form method="post" action="{% url 'deals:review_delete' review.pk %}">
-                      {% csrf_token %}
-                      <button type="submit" class="dropdown-item text-danger">Удалить</button>
-                    </form>
-                  </li>
-                {% endif %}
-              </ul>
-            </div>
-          </div>
-        </div>
-
-        <div class="modal fade" id="complainReviewModal{{ review.pk }}" tabindex="-1">
-          <div class="modal-dialog">
-            <div class="modal-content">
-              <form method="post" action="{% url 'deals:review_complain' review.pk %}">
-                {% csrf_token %}
-                <div class="modal-header">
-                  <h5 class="modal-title">Пожаловаться на отзыв</h5>
-                  <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                  <textarea name="reason" class="form-control" rows="3" required placeholder="Опишите проблему"></textarea>
-                </div>
-                <div class="modal-footer">
-                  <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отменить</button>
-                  <button type="submit" class="btn btn-dark">Отправить</button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-      {% empty %}
-        <p class="text-muted small">Отзывов пока нет.</p>
-      {% endfor %}
+      {% include "partials/review_list.html" %}
     </div>
   </div>
 </div>

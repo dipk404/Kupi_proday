@@ -69,11 +69,6 @@ class Review(models.Model):
     class Meta:
         verbose_name = "Отзыв"
         verbose_name_plural = "Отзывы"
-        constraints = [
-            models.UniqueConstraint(
-                fields=["author", "target"], name="unique_review_per_author_target"
-            )
-        ]
         ordering = ["-created_at"]
 
     def __str__(self):

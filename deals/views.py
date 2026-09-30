@@ -1,14 +1,14 @@
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
 
 from accounts.models import User
 from accounts.permissions import NotBannedMixin
-from notifications.models import Notification, NotificationType
 from .models import Deal, Review
 
-from .services import update_profile_rating_by_pk
+from .services import update_profile_rating, update_profile_rating_by_pk
 
 
 class ReviewForm(forms.ModelForm):
@@ -79,38 +79,44 @@ def profile_review_create_view(request, target_pk):
             messages.error(request, "Выберите оценку от 1 до 5 звёзд.")
             return redirect("accounts:public_profile", pk=target_pk)
 
-        from .services import update_profile_rating
-
-        Review.objects.update_or_create(
-            author=request.user, target=target,
-            defaults={"rating": rating, "comment": comment, "deal": None},
+        Review.objects.create(
+            author=request.user, target=target, rating=rating, comment=comment
         )
-        update_profile_rating(target)
         messages.success(request, "Отзыв опубликован.")
     return redirect("accounts:public_profile", pk=target_pk)
 
 
 @login_required
-def review_complain_view(request, pk):
+def review_update_view(request, pk):
     review = get_object_or_404(Review, pk=pk)
+    if request.user != review.author:
+        raise PermissionDenied
     if request.method == "POST":
-        reason = request.POST.get("reason", "").strip()
-        if not reason:
-            messages.error(request, "Опишите суть жалобы.")
-        else:
-            for admin in User.objects.filter(role=User.Role.ADMIN):
-                Notification.objects.create(
-                    user=admin,
-                    notif_type=NotificationType.COMPLAINT_RECEIVED,
-                    target_user=review.target,
-                    text=(
-                        f"Жалоба от {request.user.username} на отзыв "
-                        f"пользователя {review.author.username} "
-                        f"(профиль: {review.target.username}): {reason}"
-                    ),
-                )
-            messages.success(request, "Жалоба на отзыв отправлена администратору.")
+        rating = request.POST.get("rating")
+        try:
+            rating = int(rating)
+            assert 1 <= rating <= 5
+        except (TypeError, ValueError, AssertionError):
+            messages.error(request, "Выберите оценку от 1 до 5 звёзд.")
+            return redirect("accounts:public_profile", pk=review.target_id)
+        review.rating = rating
+        review.comment = request.POST.get("comment", "").strip()
+        review.save(update_fields=["rating", "comment"])
+        update_profile_rating(review.target)
+        messages.success(request, "Отзыв обновлён.")
     return redirect("accounts:public_profile", pk=review.target_id)
+
+
+@login_required
+def review_delete_own_view(request, pk):
+    review = get_object_or_404(Review, pk=pk)
+    if request.user != review.author:
+        raise PermissionDenied
+    target = review.target
+    review.delete()
+    update_profile_rating(target)
+    messages.success(request, "Ваш отзыв удалён.")
+    return redirect("accounts:public_profile", pk=target.pk)
 
 
 @login_required

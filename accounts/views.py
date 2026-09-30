@@ -177,6 +177,11 @@ def profile_view(request):
             "user_form": user_form,
             "seller_form": seller_form,
             "profiles": user.get_profiles(),
+            "reviews": (
+                Review.objects.filter(target=user)
+                .select_related("author")
+                .order_by("-created_at")
+            ),
         },
     )
 
@@ -202,10 +207,6 @@ def public_profile_view(request, pk):
             "buy_requests_count": buy_requests_count,
             "reviews_count": reviews_count,
             "reviews": Review.objects.filter(target=user).select_related("author").order_by("-created_at"),
-            "user_review": (
-                Review.objects.filter(author=request.user, target=user).first()
-                if request.user.is_authenticated else None
-            ),
         },
     )
 

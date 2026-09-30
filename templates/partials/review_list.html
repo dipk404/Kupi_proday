@@ -1,0 +1,73 @@
+{% for review in reviews %}
+  <div class="card shadow-sm mb-2">
+    <div class="card-body d-flex justify-content-between">
+      <div>
+        <strong>{{ review.author.username }}</strong>
+        <span class="text-warning">{{ review.stars_display }}</span>
+        <p class="mb-0 small">{{ review.comment }}</p>
+      </div>
+      {% if request.user.is_authenticated and request.user == review.author %}
+        <div class="dropdown">
+          <button class="btn btn-sm btn-link text-dark" data-bs-toggle="dropdown">⋮</button>
+          <ul class="dropdown-menu dropdown-menu-end">
+            <li>
+              <a class="dropdown-item" href="#" data-bs-toggle="modal"
+                 data-bs-target="#editReviewModal{{ review.pk }}">Изменить</a>
+            </li>
+            <li>
+              <form method="post" action="{% url 'deals:review_delete_own' review.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="dropdown-item text-danger">Удалить</button>
+              </form>
+            </li>
+          </ul>
+        </div>
+      {% elif request.user.is_authenticated and request.user.is_admin_role or request.user.is_superuser %}
+        <div class="dropdown">
+          <button class="btn btn-sm btn-link text-dark" data-bs-toggle="dropdown">⋮</button>
+          <ul class="dropdown-menu dropdown-menu-end">
+            <li>
+              <form method="post" action="{% url 'deals:review_delete' review.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="dropdown-item text-danger">Удалить</button>
+              </form>
+            </li>
+          </ul>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if request.user.is_authenticated and request.user == review.author %}
+    <div class="modal fade" id="editReviewModal{{ review.pk }}" tabindex="-1">
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <form method="post" action="{% url 'deals:review_update' review.pk %}">
+            {% csrf_token %}
+            <div class="modal-header">
+              <h5 class="modal-title">Изменить отзыв</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+              <div class="star-rating mb-2">
+                {% for i in "54321" %}
+                  <input type="radio" id="editStar{{ review.pk }}{{ i }}" name="rating" value="{{ i }}"
+                         {% if review.rating|stringformat:"s" == i %}checked{% endif %}>
+                  <label for="editStar{{ review.pk }}{{ i }}">★</label>
+                {% endfor %}
+              </div>
+              <textarea name="comment" class="form-control" rows="3"
+                        placeholder="Комментарий (необязательно)">{{ review.comment }}</textarea>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
+              <button type="submit" class="btn btn-dark">Сохранить</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  {% endif %}
+{% empty %}
+  <p class="text-muted small">Отзывов пока нет.</p>
+{% endfor %}
