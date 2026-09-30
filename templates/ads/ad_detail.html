@@ -95,7 +95,7 @@
 {% if request.user.is_authenticated and request.user.is_admin_role or request.user.is_superuser %}
   <button type="button" class="btn btn-sm btn-outline-danger"
           data-bs-toggle="modal" data-bs-target="#adminDeleteModal{{ ad.pk }}">
-    Удалить (админ)
+    Удалить
   </button>
   <div class="modal fade" id="adminDeleteModal{{ ad.pk }}" tabindex="-1">
     <div class="modal-dialog">
