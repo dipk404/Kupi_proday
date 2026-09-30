@@ -177,6 +177,13 @@ def profile_view(request):
             "user_form": user_form,
             "seller_form": seller_form,
             "profiles": user.get_profiles(),
+            "ads_count": Ad.objects.filter(
+                seller=user, status__in=[AdStatus.PUBLISHED, AdStatus.ARCHIVED]
+            ).count(),
+            "requests_count": BuyRequest.objects.filter(
+                buyer=user, status__in=[RequestStatus.ACTIVE, RequestStatus.ARCHIVED]
+            ).count(),
+            "reviews_count": Review.objects.filter(target=user).count(),
             "reviews": (
                 Review.objects.filter(target=user)
                 .select_related("author")
@@ -190,10 +197,10 @@ def public_profile_view(request, pk):
     """Публичная страница профиля пользователя (доступна без входа)."""
 
     user = get_object_or_404(User, pk=pk)
-    user_ads_count = Ad.objects.filter(
+    ads_count = Ad.objects.filter(
         seller=user, status__in=[AdStatus.PUBLISHED, AdStatus.ARCHIVED]
     ).count()
-    buy_requests_count = BuyRequest.objects.filter(
+    requests_count = BuyRequest.objects.filter(
         buyer=user, status__in=[RequestStatus.ACTIVE, RequestStatus.ARCHIVED]
     ).count()
     reviews_count = Review.objects.filter(target=user).count()
@@ -203,8 +210,8 @@ def public_profile_view(request, pk):
         {
             "profile_user": user,
             "profiles": user.get_profiles(),
-            "user_ads_count": user_ads_count,
-            "buy_requests_count": buy_requests_count,
+            "ads_count": ads_count,
+            "requests_count": requests_count,
             "reviews_count": reviews_count,
             "reviews": Review.objects.filter(target=user).select_related("author").order_by("-created_at"),
         },
