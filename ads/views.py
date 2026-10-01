@@ -19,6 +19,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.core.exceptions import PermissionDenied
 from django.db import models
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.decorators import method_decorator
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -257,6 +258,8 @@ def ad_complain_view(request, pk):
                 f"«{ad.product_name}»: {reason}"
             ),
         )
+    ad.has_pending_complaint = True
+    ad.save(update_fields=["has_pending_complaint"])
     messages.success(request, "Жалоба отправлена администратору.")
     return redirect("ads:detail", pk=pk)
 
@@ -289,7 +292,15 @@ class AdModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
     model = Ad
     template_name = "ads/ad_moderation_list.html"
     context_object_name = "ads"
-    queryset = Ad.objects.filter(status=AdStatus.MODERATION).select_related("seller")
+
+    def get_queryset(self):
+        return (
+            Ad.objects.filter(
+                Q(status=AdStatus.MODERATION) | Q(has_pending_complaint=True)
+            )
+            .select_related("seller")
+            .distinct()
+        )
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -302,6 +313,8 @@ def ad_moderate_approve_view(request, pk):
     if request.method != "POST":
         return redirect("ads:moderation")
     ad = get_object_or_404(Ad.objects.select_related("seller"), pk=pk)
+    ad.has_pending_complaint = False
+    ad.save(update_fields=["has_pending_complaint"])
     ad.publish()
     Notification.objects.create(
         user=ad.seller,
@@ -317,6 +330,8 @@ def ad_moderate_reject_view(request, pk):
     if request.method != "POST":
         return redirect("ads:moderation")
     ad = get_object_or_404(Ad.objects.select_related("seller"), pk=pk)
+    ad.has_pending_complaint = False
+    ad.save(update_fields=["has_pending_complaint"])
     ad.reject()
     Notification.objects.create(
         user=ad.seller,

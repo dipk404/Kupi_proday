@@ -73,6 +73,7 @@ class BuyRequest(StatusTransitionMixin, models.Model):
         "Статус", max_length=16, choices=RequestStatus.choices,
         default=RequestStatus.MODERATION, db_index=True,
     )
+    has_pending_complaint = models.BooleanField("Есть жалоба", default=False)
     created_at = models.DateTimeField("Дата создания", auto_now_add=True)
     updated_at = models.DateTimeField("Дата обновления", auto_now=True)
 

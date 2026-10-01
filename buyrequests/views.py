@@ -10,6 +10,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.core.exceptions import PermissionDenied
 from django.db import models
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
@@ -246,6 +247,8 @@ def request_complain_view(request, pk):
                 f"«{obj.product_name}»: {reason}"
             ),
         )
+    obj.has_pending_complaint = True
+    obj.save(update_fields=["has_pending_complaint"])
     messages.success(request, "Жалоба отправлена администратору.")
     return redirect("buyrequests:detail", pk=pk)
 
@@ -278,7 +281,15 @@ class RequestModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
     model = BuyRequest
     template_name = "buyrequests/request_moderation_list.html"
     context_object_name = "requests"
-    queryset = BuyRequest.objects.filter(status=RequestStatus.MODERATION).select_related("buyer")
+
+    def get_queryset(self):
+        return (
+            BuyRequest.objects.filter(
+                Q(status=RequestStatus.MODERATION) | Q(has_pending_complaint=True)
+            )
+            .select_related("buyer")
+            .distinct()
+        )
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -291,6 +302,8 @@ def request_moderate_approve_view(request, pk):
     if request.method != "POST":
         return redirect("buyrequests:moderation")
     obj = get_object_or_404(BuyRequest.objects.select_related("buyer"), pk=pk)
+    obj.has_pending_complaint = False
+    obj.save(update_fields=["has_pending_complaint"])
     obj.activate()
     Notification.objects.create(
         user=obj.buyer,
@@ -306,6 +319,8 @@ def request_moderate_reject_view(request, pk):
     if request.method != "POST":
         return redirect("buyrequests:moderation")
     obj = get_object_or_404(BuyRequest.objects.select_related("buyer"), pk=pk)
+    obj.has_pending_complaint = False
+    obj.save(update_fields=["has_pending_complaint"])
     obj.reject()
     Notification.objects.create(
         user=obj.buyer,
