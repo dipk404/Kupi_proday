@@ -3,9 +3,11 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.generic import ListView
 
 from accounts.models import User
-from accounts.permissions import NotBannedMixin
+from accounts.permissions import AdminRequiredMixin, NotBannedMixin
+from notifications.models import Notification, NotificationType
 from .models import Deal, Review
 
 from .services import update_profile_rating, update_profile_rating_by_pk
@@ -130,3 +132,48 @@ def review_delete_view(request, pk):
     update_profile_rating_by_pk(target_pk)
     messages.success(request, "Отзыв удалён.")
     return redirect("accounts:public_profile", pk=target_pk)
+
+
+@login_required
+def review_report_view(request, pk):
+    review = get_object_or_404(Review, pk=pk)
+    if request.user != review.target:
+        raise PermissionDenied
+    if request.method == "POST":
+        reason = request.POST.get("reason", "").strip()
+        if not reason:
+            messages.error(request, "Опишите суть жалобы.")
+            return redirect("accounts:public_profile", pk=review.target_id)
+        review.reported = True
+        review.report_reason = reason
+        review.save(update_fields=["reported", "report_reason"])
+        for admin in User.objects.filter(role=User.Role.ADMIN):
+            Notification.objects.create(
+                user=admin,
+                notif_type=NotificationType.COMPLAINT_RECEIVED,
+                text=(
+                    f"Жалоба от {request.user.username} на отзыв "
+                    f"пользователя {review.author.username}: {reason}"
+                ),
+            )
+        messages.success(request, "Жалоба на отзыв отправлена администратору.")
+    return redirect("accounts:public_profile", pk=review.target_id)
+
+
+class ReportedReviewsListView(AdminRequiredMixin, ListView):
+    model = Review
+    template_name = "deals/reported_reviews_list.html"
+    context_object_name = "reviews"
+    queryset = Review.objects.filter(reported=True).select_related("author", "target")
+
+
+@login_required
+def review_dismiss_report_view(request, pk):
+    if not (request.user.is_superuser or request.user.is_admin_role):
+        raise PermissionDenied
+    review = get_object_or_404(Review, pk=pk)
+    review.reported = False
+    review.report_reason = ""
+    review.save(update_fields=["reported", "report_reason"])
+    messages.success(request, "Жалоба на отзыв отклонена.")
+    return redirect("deals:reported_reviews")

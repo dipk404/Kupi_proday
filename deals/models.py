@@ -64,6 +64,8 @@ class Review(models.Model):
     )
     rating = models.PositiveSmallIntegerField("Оценка", choices=[(i, str(i)) for i in range(1, 6)])
     comment = models.TextField("Комментарий", blank=True)
+    reported = models.BooleanField("Есть жалоба", default=False)
+    report_reason = models.TextField("Причина жалобы", blank=True)
     created_at = models.DateTimeField("Дата создания", auto_now_add=True)
 
     class Meta:

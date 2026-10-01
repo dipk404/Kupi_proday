@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Отзывы на модерации — Купи-Продай{% endblock %}
+
+{% block content %}
+<h1 class="h4 mb-4">Отзывы на модерации</h1>
+
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Автор</th><th>Отзыв о (target)</th><th>Отзыв</th><th>Причина жалобы</th><th>Действия</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for review in reviews %}
+        <tr>
+          <td>{{ review.author.username }}</td>
+          <td>{{ review.target.username }}</td>
+          <td class="small">{{ review.stars_display }} <span class="text-muted">{{ review.comment }}</span></td>
+          <td>{{ review.report_reason }}</td>
+          <td class="text-nowrap">
+            <form method="post" action="{% url 'deals:review_delete' review.pk %}" class="d-inline">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-sm btn-outline-danger">Удалить отзыв</button>
+            </form>
+            <form method="post" action="{% url 'deals:review_dismiss_report' review.pk %}" class="d-inline">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-sm btn-outline-secondary">Отклонить жалобу</button>
+            </form>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="text-center text-muted py-4">Нет отзывов с жалобами.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

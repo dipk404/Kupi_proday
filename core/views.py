@@ -27,7 +27,7 @@ from accounts.models import BannedContact, User
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
 from core.choices import PaymentMethod
-from deals.models import Deal
+from deals.models import Deal, Review
 
 
 class PageSizeMixin:
@@ -141,7 +141,9 @@ def archive_view(request):
 @admin_required
 @never_cache
 def admin_dashboard_view(request):
+    reported_reviews_count = Review.objects.filter(reported=True).count()
     context = {
+        "reported_reviews_count": reported_reviews_count,
         "cards": [
             {
                 "value": Ad.objects.filter(status=AdStatus.MODERATION).count(),
@@ -152,6 +154,11 @@ def admin_dashboard_view(request):
                 "value": BuyRequest.objects.filter(status=RequestStatus.MODERATION).count(),
                 "label": "запросов на модерации",
                 "url": "buyrequests:moderation",
+            },
+            {
+                "value": reported_reviews_count,
+                "label": "отзывов на модерации",
+                "url": "deals:reported_reviews",
             },
             {
                 "value": User.objects.count(),
