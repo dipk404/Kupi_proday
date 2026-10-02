@@ -308,19 +308,23 @@ class AdModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
         return ctx
 
 
-@admin_required
+@login_required
 def ad_moderate_approve_view(request, pk):
-    if request.method != "POST":
-        return redirect("ads:moderation")
-    ad = get_object_or_404(Ad.objects.select_related("seller"), pk=pk)
+    if not (request.user.is_superuser or request.user.is_admin_role):
+        messages.error(request, "У вас нет прав на это действие.")
+        return redirect("core:home")
+    ad = get_object_or_404(Ad, pk=pk)
+    was_complaint = ad.has_pending_complaint
+    ad.publish()
     ad.has_pending_complaint = False
     ad.save(update_fields=["has_pending_complaint"])
-    ad.publish()
-    Notification.objects.create(
-        user=ad.seller,
-        notif_type=NotificationType.AD_APPROVED,
-        text=f"Ваше объявление «{ad.product_name}» одобрено администратором.",
-    )
+    if not was_complaint:
+        Notification.objects.create(
+            user=ad.seller,
+            notif_type=NotificationType.AD_APPROVED,
+            ad=ad,
+            text=f"Ваше объявление «{ad.product_name}» одобрено администратором.",
+        )
     messages.success(request, f"Объявление «{ad.product_name}» опубликовано.")
     return redirect("ads:moderation")
 

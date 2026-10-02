@@ -297,19 +297,23 @@ class RequestModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
         return ctx
 
 
-@admin_required
+@login_required
 def request_moderate_approve_view(request, pk):
-    if request.method != "POST":
-        return redirect("buyrequests:moderation")
-    obj = get_object_or_404(BuyRequest.objects.select_related("buyer"), pk=pk)
+    if not (request.user.is_superuser or request.user.is_admin_role):
+        messages.error(request, "У вас нет прав на это действие.")
+        return redirect("core:home")
+    obj = get_object_or_404(BuyRequest, pk=pk)
+    was_complaint = obj.has_pending_complaint
+    obj.activate()
     obj.has_pending_complaint = False
     obj.save(update_fields=["has_pending_complaint"])
-    obj.activate()
-    Notification.objects.create(
-        user=obj.buyer,
-        notif_type=NotificationType.REQUEST_APPROVED,
-        text=f"Ваш запрос «{obj.product_name}» одобрен администратором.",
-    )
+    if not was_complaint:
+        Notification.objects.create(
+            user=obj.buyer,
+            notif_type=NotificationType.REQUEST_APPROVED,
+            buy_request=obj,
+            text=f"Ваш запрос «{obj.product_name}» одобрен администратором.",
+        )
     messages.success(request, f"Запрос «{obj.product_name}» активирован.")
     return redirect("buyrequests:moderation")
 
