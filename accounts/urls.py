@@ -2,6 +2,7 @@ from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_POST
+from django.views.generic import RedirectView
 from django_ratelimit.decorators import ratelimit
 
 from . import views
@@ -28,7 +29,11 @@ urlpatterns = [
         require_POST(auth_views.LogoutView.as_view()),
         name="logout",
     ),
-    path("profile/", views.profile_view, name="profile"),
+    path(
+        "profile/",
+        RedirectView.as_view(pattern_name="accounts:settings", permanent=False),
+        name="profile",
+    ),
     path("users/<int:pk>/profile/", views.public_profile_view, name="public_profile"),
     path("profile/delete/", views.profile_delete_view, name="profile_delete"),
     path("settings/", views.settings_view, name="settings"),

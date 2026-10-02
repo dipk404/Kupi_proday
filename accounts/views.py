@@ -2,7 +2,7 @@
 accounts/views.py
 
 register_view — сценарий «регистрация» (ТЗ ЛР2-3).
-profile_view  — сценарий «редактироватьПрофиль()» (диаграмма классов ЛР16).
+settings_view  — сценарий «редактироватьПрофиль()» (диаграмма классов ЛР16).
 confirm_email_view — подтверждение email по ссылке.
 
 Вход/выход (войти()/выйти() из ЛР16) реализованы стандартными
@@ -140,94 +140,6 @@ def confirm_email_view(request, uidb64, token):
         return redirect("core:home")
 
     return render(request, "accounts/confirm_invalid.html")
-
-
-@login_required
-def profile_view(request):
-    user = request.user
-    seller_form = None
-
-    # Снимок старых значений ДО создания формы — ModelForm с
-    # instance=user мутирует user.email/user.phone уже во время
-    # is_valid(), поэтому сравнивать нужно именно с этим снимком,
-    # а не с user.email после валидации.
-    old_email = user.email
-    old_phone = user.phone
-
-    if request.method == "POST":
-        user_form = UserProfileForm(request.POST, instance=user)
-        forms_valid = user_form.is_valid()
-        if user.is_seller:
-            seller_form = SellerProfileForm(request.POST, instance=user.seller_profile)
-            forms_valid = forms_valid and seller_form.is_valid()
-
-        if forms_valid:
-            new_email = user_form.cleaned_data.get("email")
-            new_phone = user_form.cleaned_data.get("phone")
-            contact_changed = False
-
-            # На этом этапе user.email/user.phone УЖЕ изменены
-            # Django-формой — откатываем на старые значения и
-            # переносим новые в pending-поля.
-            if new_email and new_email != old_email:
-                user.email = old_email
-                user.pending_email = new_email
-                user.pending_change_requested_at = timezone.now()
-                contact_changed = True
-            else:
-                user.pending_email = ""
-
-            if new_phone and new_phone != old_phone:
-                user.phone = old_phone
-                user.pending_phone = new_phone
-                user.pending_change_requested_at = timezone.now()
-                contact_changed = True
-            else:
-                user.pending_phone = ""
-
-            user.save()
-            if seller_form is not None:
-                seller_form.save()
-
-            if contact_changed:
-                messages.info(
-                    request,
-                    "Изменения email/телефона вступят в силу через 3 дня. "
-                    "До этого момента действуют текущие данные.",
-                )
-            else:
-                messages.success(request, "Профиль успешно обновлён.")
-            return redirect("accounts:profile")
-    else:
-        user_form = UserProfileForm(instance=user)
-        if user.is_seller:
-            seller_form = SellerProfileForm(instance=user.seller_profile)
-
-    return render(
-        request,
-        "accounts/profile.html",
-        {
-            "user_form": user_form,
-            "seller_form": seller_form,
-            "profiles": user.get_profiles(),
-            "pending_applies_at": (
-                user.pending_change_requested_at + timedelta(days=3)
-                if user.pending_change_requested_at else None
-            ),
-            "ads_count": Ad.objects.filter(
-                seller=user, status__in=[AdStatus.PUBLISHED, AdStatus.ARCHIVED]
-            ).count(),
-            "requests_count": BuyRequest.objects.filter(
-                buyer=user, status__in=[RequestStatus.ACTIVE, RequestStatus.ARCHIVED]
-            ).count(),
-            "reviews_count": Review.objects.filter(target=user).count(),
-            "reviews": (
-                Review.objects.filter(target=user)
-                .select_related("author")
-                .order_by("-created_at")
-            ),
-        },
-    )
 
 
 def public_profile_view(request, pk):
@@ -484,23 +396,59 @@ def banned_contact_unban_view(request, pk):
 @login_required
 def settings_view(request):
     user = request.user
+    seller_form = None
     seller_profile = getattr(user, "seller_profile", None)
+
+    # Снимок старых значений ДО создания формы — ModelForm с
+    # instance=user мутирует user.email/user.phone уже во время
+    # is_valid(), поэтому сравнивать нужно именно с этим снимком,
+    # а не с user.email после валидации.
+    old_email = user.email
+    old_phone = user.phone
 
     if request.method == "POST":
         user_form = UserProfileForm(request.POST, instance=user)
-        seller_form = (
-            SellerProfileForm(request.POST, instance=seller_profile)
-            if seller_profile is not None else None
-        )
         forms_valid = user_form.is_valid()
-        if seller_form is not None:
+        if seller_profile is not None:
+            seller_form = SellerProfileForm(request.POST, instance=seller_profile)
             forms_valid = forms_valid and seller_form.is_valid()
 
         if forms_valid:
-            user_form.save()
+            new_email = user_form.cleaned_data.get("email")
+            new_phone = user_form.cleaned_data.get("phone")
+            contact_changed = False
+
+            # На этом этапе user.email/user.phone УЖЕ изменены
+            # Django-формой — откатываем на старые значения и
+            # переносим новые в pending-поля.
+            if new_email and new_email != old_email:
+                user.email = old_email
+                user.pending_email = new_email
+                user.pending_change_requested_at = timezone.now()
+                contact_changed = True
+            else:
+                user.pending_email = ""
+
+            if new_phone and new_phone != old_phone:
+                user.phone = old_phone
+                user.pending_phone = new_phone
+                user.pending_change_requested_at = timezone.now()
+                contact_changed = True
+            else:
+                user.pending_phone = ""
+
+            user.save()
             if seller_form is not None:
                 seller_form.save()
-            messages.success(request, "Профиль успешно обновлён.")
+
+            if contact_changed:
+                messages.info(
+                    request,
+                    "Изменения email/телефона вступят в силу через 3 дня. "
+                    "До этого момента действуют текущие данные.",
+                )
+            else:
+                messages.success(request, "Профиль успешно обновлён.")
             return redirect("accounts:settings")
     else:
         user_form = UserProfileForm(instance=user)
@@ -516,6 +464,23 @@ def settings_view(request):
             "user_form": user_form,
             "seller_form": seller_form,
             "active_section": "profile",
+            "profiles": user.get_profiles(),
+            "pending_applies_at": (
+                user.pending_change_requested_at + timedelta(days=3)
+                if user.pending_change_requested_at else None
+            ),
+            "ads_count": Ad.objects.filter(
+                seller=user, status__in=[AdStatus.PUBLISHED, AdStatus.ARCHIVED]
+            ).count(),
+            "requests_count": BuyRequest.objects.filter(
+                buyer=user, status__in=[RequestStatus.ACTIVE, RequestStatus.ARCHIVED]
+            ).count(),
+            "reviews_count": Review.objects.filter(target=user).count(),
+            "reviews": (
+                Review.objects.filter(target=user)
+                .select_related("author")
+                .order_by("-created_at")
+            ),
         },
     )
 

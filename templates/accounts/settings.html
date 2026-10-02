@@ -19,7 +19,38 @@
   <div class="col-md-9">
     <div class="card shadow-sm">
       <div class="card-body p-4">
-        <h1 class="h4 mb-4">Настройки профиля</h1>
+        <h1 class="h4 mb-1">Настройки профиля</h1>
+
+        {% if pending_applies_at %}
+          <div class="alert alert-info mt-3">
+            Новые контактные данные вступят в силу {{ pending_applies_at|date:"d.m.Y H:i" }}.
+          </div>
+        {% endif %}
+
+        <p class="text-muted mb-4">
+          {{ user.email }}
+          {% if user.phone %}&nbsp;·&nbsp;{{ user.phone }}{% endif %}
+          &nbsp;·&nbsp; На платформе с {{ user.date_joined|date:"d.m.Y" }}
+        </p>
+
+        <div class="d-flex gap-4 text-center my-3">
+          <div>
+            <div class="h4 mb-0">{{ user.seller_profile.rating|default:0|floatformat:1 }}</div>
+            <div class="text-muted small">Рейтинг</div>
+          </div>
+          <div>
+            <div class="h4 mb-0">{{ ads_count }}</div>
+            <div class="text-muted small">Предложений</div>
+          </div>
+          <div>
+            <div class="h4 mb-0">{{ requests_count }}</div>
+            <div class="text-muted small">Запросов</div>
+          </div>
+          <div>
+            <div class="h4 mb-0">{{ reviews_count }}</div>
+            <div class="text-muted small">Отзывов</div>
+          </div>
+        </div>
 
         <form method="post" novalidate>
           {% csrf_token %}
@@ -42,6 +73,13 @@
         <a href="{% url 'accounts:profile_delete' %}" class="btn btn-outline-danger w-100 mt-2">
           Удалить профиль
         </a>
+      </div>
+    </div>
+
+    <div class="card shadow-sm mt-3">
+      <div class="card-body">
+        <p class="text-uppercase text-muted small mb-2">Отзывы</p>
+        {% include "partials/review_list.html" %}
       </div>
     </div>
   </div>
