@@ -213,6 +213,7 @@ def public_profile_view(request, pk):
             "ads_count": ads_count,
             "requests_count": requests_count,
             "reviews_count": reviews_count,
+            "viewer_is_admin": request.user.is_authenticated and (request.user.is_superuser or request.user.is_admin_role),
             "reviews": Review.objects.filter(target=user).select_related("author").order_by("-created_at"),
         },
     )
