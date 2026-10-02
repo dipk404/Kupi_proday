@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Учётные записи — Купи-Продай{% endblock %}
 
 {% block content %}
@@ -34,7 +35,7 @@
             <form method="post" action="{% url 'accounts:user_promote' u.pk %}" class="d-inline">
               {% csrf_token %}
               <button type="submit" class="btn btn-sm btn-outline-primary"
-                      onclick="return confirm('{% if u.role == "admin" %}Убрать права администратора у «{{ u.username }}»?{% else %}Сделать «{{ u.username }}» администратором?{% endif %}')">
+                      data-confirm="{% if u.role == 'admin' %}Убрать права администратора у «{{ u.username }}»?{% else %}Сделать «{{ u.username }}» администратором?{% endif %}">
                 {% if u.role == "admin" %}Убрать права админа{% else %}Сделать админом{% endif %}
               </button>
             </form>
@@ -62,4 +63,5 @@
     </table>
   </div>
 </div>
+<script src="{% static 'js/user_actions.js' %}"></script>
 {% endblock %}
