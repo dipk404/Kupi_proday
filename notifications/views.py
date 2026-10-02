@@ -38,6 +38,9 @@ def notification_read_view(request, pk):
             if notif.buy_request_id:
                 return redirect("buyrequests:moderation")
             return redirect("notifications:list")
+        if notif.notif_type == NotificationType.REVIEW_COMPLAINT_RECEIVED:
+            notif.mark_as_read()
+            return redirect("deals:reported_reviews")
         if notif.notif_type in (NotificationType.AD_DELETED_BY_ADMIN, NotificationType.REQUEST_DELETED_BY_ADMIN):
             return redirect("notifications:list")
         if notif.ad_id:

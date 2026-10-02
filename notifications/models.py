@@ -30,6 +30,7 @@ class NotificationType(models.TextChoices):
     AD_DELETED_BY_ADMIN = "ad_deleted_by_admin", "Объявление удалено администратором"
     REQUEST_DELETED_BY_ADMIN = "request_deleted_by_admin", "Запрос удалён администратором"
     COMPLAINT_RECEIVED = "complaint_received", "Получена жалоба"
+    REVIEW_COMPLAINT_RECEIVED = "review_complaint_received", "Жалоба на отзыв"
 
 
 class Notification(models.Model):

@@ -150,7 +150,7 @@ def review_report_view(request, pk):
         for admin in User.objects.filter(role=User.Role.ADMIN):
             Notification.objects.create(
                 user=admin,
-                notif_type=NotificationType.COMPLAINT_RECEIVED,
+                notif_type=NotificationType.REVIEW_COMPLAINT_RECEIVED,
                 text=(
                     f"Жалоба от {request.user.username} на отзыв "
                     f"пользователя {review.author.username}: {reason}"
