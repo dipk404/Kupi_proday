@@ -148,6 +148,8 @@ def profile_view(request):
     seller_profile = getattr(user, "seller_profile", None)
 
     if request.method == "POST":
+        original_email = user.email
+        original_phone = user.phone
         user_form = UserProfileForm(request.POST, instance=user)
         seller_form = (
             SellerProfileForm(request.POST, instance=seller_profile)
@@ -158,10 +160,29 @@ def profile_view(request):
             forms_valid = forms_valid and seller_form.is_valid()
 
         if forms_valid:
-            user_form.save()
+            if (
+                user_form.cleaned_data.get("email") != original_email
+                or user_form.cleaned_data.get("phone") != original_phone
+            ):
+                instance = user_form.save(commit=False)
+                if instance.email != original_email:
+                    instance.pending_email = instance.email
+                    instance.email = original_email
+                if instance.phone != original_phone:
+                    instance.pending_phone = instance.phone
+                    instance.phone = original_phone
+                if instance.pending_email or instance.pending_phone:
+                    instance.pending_change_requested_at = timezone.now()
+                instance.save()
+                messages.info(
+                    request,
+                    "Изменения email и/или телефона вступят в силу через 3 дня.",
+                )
+            else:
+                user_form.save()
+                messages.success(request, "Профиль успешно обновлён.")
             if seller_form is not None:
                 seller_form.save()
-            messages.success(request, "Профиль успешно обновлён.")
             return redirect("accounts:profile")
     else:
         user_form = UserProfileForm(instance=user)
@@ -184,6 +205,10 @@ def profile_view(request):
                 buyer=user, status__in=[RequestStatus.ACTIVE, RequestStatus.ARCHIVED]
             ).count(),
             "reviews_count": Review.objects.filter(target=user).count(),
+            "pending_applies_at": (
+                user.pending_change_requested_at + timedelta(days=3)
+                if user.pending_change_requested_at else None
+            ),
             "reviews": (
                 Review.objects.filter(target=user)
                 .select_related("author")

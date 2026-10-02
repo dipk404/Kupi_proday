@@ -62,6 +62,13 @@ class User(AbstractUser):
         "Роль", max_length=16, choices=Role.choices, default=Role.USER
     )
     banned_until = models.DateTimeField("Заблокирован до", null=True, blank=True)
+    pending_email = models.EmailField("Ожидающий email", null=True, blank=True)
+    pending_phone = models.CharField(
+        "Ожидающий телефон", max_length=32, blank=True, null=True
+    )
+    pending_change_requested_at = models.DateTimeField(
+        "Запрос на смену контактов", null=True, blank=True
+    )
 
     REQUIRED_FIELDS = ["email"]  # username остаётся USERNAME_FIELD (логин)
 

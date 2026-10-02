@@ -19,6 +19,13 @@
           </div>
         {% endif %}
 
+        {% if pending_applies_at %}
+          <div class="alert alert-info py-2 small">
+            Дополнительные контакты (email/телефон) вступят в силу после
+            {{ pending_applies_at|date:"d.m.Y H:i" }}.
+          </div>
+        {% endif %}
+
         <div class="d-flex gap-4 text-center my-3">
           <div>
             <div class="h4 mb-0">{{ user.seller_profile.rating|default:0|floatformat:1 }}</div>
