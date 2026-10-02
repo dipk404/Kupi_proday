@@ -54,11 +54,11 @@ class ApplyPendingContactChangesMiddleware:
                             email__iexact=user.pending_email
                         ).exclude(pk=user.pk).exists():
                             user.email = user.pending_email
-                        user.pending_email = None
+                        user.pending_email = ""
                         changed = True
                     if user.pending_phone:
                         user.phone = user.pending_phone
-                        user.pending_phone = None
+                        user.pending_phone = ""
                         changed = True
                     if changed:
                         user.pending_change_requested_at = None
