@@ -318,20 +318,25 @@ def request_moderate_approve_view(request, pk):
     return redirect("buyrequests:moderation")
 
 
-@admin_required
+@login_required
 def request_moderate_reject_view(request, pk):
-    if request.method != "POST":
+    if not (request.user.is_superuser or request.user.is_admin_role):
+        messages.error(request, "У вас нет прав на это действие.")
+        return redirect("core:home")
+    obj = get_object_or_404(BuyRequest, pk=pk)
+    reason = request.POST.get("reason", "").strip()
+    if not reason:
+        messages.error(request, "Укажите причину отклонения.")
         return redirect("buyrequests:moderation")
-    obj = get_object_or_404(BuyRequest.objects.select_related("buyer"), pk=pk)
+    obj.reject()
     obj.has_pending_complaint = False
     obj.save(update_fields=["has_pending_complaint"])
-    obj.reject()
     Notification.objects.create(
         user=obj.buyer,
         notif_type=NotificationType.REQUEST_REJECTED,
-        text=f"Ваш запрос «{obj.product_name}» отклонён администратором.",
+        buy_request=obj,
+        text=f"Ваш запрос «{obj.product_name}» отклонён. Причина: {reason}",
     )
-    logger.info("Админ %s отклонил запрос %s", request.user.username, obj.product_name)
     messages.info(request, f"Запрос «{obj.product_name}» отклонён.")
     return redirect("buyrequests:moderation")
 

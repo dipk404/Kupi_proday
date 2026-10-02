@@ -32,7 +32,7 @@
           <td class="text-nowrap">
             {% url 'ads:moderate_approve' ad.pk as approve %}
             {% url 'ads:moderate_reject' ad.pk as reject %}
-            {% include "partials/moderation_actions.html" with approve_url=approve reject_url=reject %}
+            {% include "partials/moderation_actions.html" with approve_url=approve reject_url=reject pk=ad.pk modal_title="Отклонить объявление?" %}
           </td>
         </tr>
         {% empty %}

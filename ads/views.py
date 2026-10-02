@@ -329,20 +329,25 @@ def ad_moderate_approve_view(request, pk):
     return redirect("ads:moderation")
 
 
-@admin_required
+@login_required
 def ad_moderate_reject_view(request, pk):
-    if request.method != "POST":
+    if not (request.user.is_superuser or request.user.is_admin_role):
+        messages.error(request, "У вас нет прав на это действие.")
+        return redirect("core:home")
+    ad = get_object_or_404(Ad, pk=pk)
+    reason = request.POST.get("reason", "").strip()
+    if not reason:
+        messages.error(request, "Укажите причину отклонения.")
         return redirect("ads:moderation")
-    ad = get_object_or_404(Ad.objects.select_related("seller"), pk=pk)
+    ad.reject()
     ad.has_pending_complaint = False
     ad.save(update_fields=["has_pending_complaint"])
-    ad.reject()
     Notification.objects.create(
         user=ad.seller,
         notif_type=NotificationType.AD_REJECTED,
-        text=f"Ваше объявление «{ad.product_name}» отклонено администратором.",
+        ad=ad,
+        text=f"Ваше объявление «{ad.product_name}» отклонено. Причина: {reason}",
     )
-    logger.info("Админ %s отклонил объявление %s", request.user.username, ad.product_name)
     messages.info(request, f"Объявление «{ad.product_name}» отклонено.")
     return redirect("ads:moderation")
 
