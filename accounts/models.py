@@ -51,6 +51,8 @@ class User(AbstractUser):
         "Контактный телефон",
         max_length=32,
         blank=True,
+        null=True,  # пустой телефон хранится как NULL, чтобы действовал UNIQUE
+        unique=True,
         validators=[
             RegexValidator(
                 regex=r"^\+?[1-9]\d{7,14}$",
@@ -82,6 +84,9 @@ class User(AbstractUser):
         return f"{self.email} ({self.get_role_display()})"
 
     def save(self, *args, **kwargs):
+        # Пустой телефон храним как NULL (иначе сломается UNIQUE-индекс).
+        if not self.phone:
+            self.phone = None
         if self.is_superuser and self.role != self.Role.ADMIN:
             self.role = self.Role.ADMIN
         super().save(*args, **kwargs)

@@ -11,13 +11,26 @@ ads/models.py
     На модерации -> Опубликовано -> В архиве / Удалено
 """
 
+import io
+import uuid
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import FileExtensionValidator, MinValueValidator
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.validators import (
+    FileExtensionValidator, MaxValueValidator, MinLengthValidator, MinValueValidator,
+)
 from django.db import models, transaction
+from django.utils import timezone
+from PIL import Image
 
 from core.choices import PaymentMethod, Unit
 from core.models import StatusTransitionMixin
+
+MAX_IMAGE_SIDE = 4000
+MAX_PRODUCT_NAME_LENGTH = 255
+MAX_VOLUME = 100000
+MAX_PRICE = 10000000
 
 
 class AdStatus(models.TextChoices):
@@ -34,6 +47,37 @@ def validate_image_size(file):
         raise ValidationError(f"Максимальный размер файла — {max_size_mb} МБ.")
 
 
+def ad_image_upload_path(instance, filename):
+    """Случайное имя файла (UUID), исключающее подбор имён в загрузках."""
+    ext = f".{filename.split('.')[-1].lower()}" if "." in filename else ""
+    return f"ads/{timezone.now():%Y/%m}/{uuid.uuid4().hex}{ext}"
+
+
+def process_image(uploaded):
+    """
+    Проверка формата и размеров через Pillow, пересохранение без
+    метаданных (в т.ч. EXIF). Возвращает новый файл на загрузку.
+    """
+    try:
+        image = Image.open(uploaded)
+        image.load()
+    except Exception:
+        raise ValidationError("Файл не является корректным изображением.")
+    img_format = (image.format or "").upper()
+    if img_format not in ("JPEG", "PNG", "WEBP"):
+        raise ValidationError("Поддерживаются только форматы JPEG, PNG и WEBP.")
+    if image.width > MAX_IMAGE_SIDE or image.height > MAX_IMAGE_SIDE:
+        raise ValidationError(
+            f"Изображение не должно превышать {MAX_IMAGE_SIDE}×{MAX_IMAGE_SIDE} пикселей."
+        )
+    buffer = io.BytesIO()
+    image.save(buffer, format=img_format)
+    buffer.seek(0)
+    return SimpleUploadedFile(
+        uploaded.name, buffer.getvalue(), content_type=uploaded.content_type
+    )
+
+
 class Ad(StatusTransitionMixin, models.Model):
     """Предложение продавца («Объявление» в ЛР16)."""
 
@@ -48,17 +92,20 @@ class Ad(StatusTransitionMixin, models.Model):
     )
 
     # --- Данные о товаре (Экран 2, раздел «Данные о товаре») ------------------
-    product_name = models.CharField("Наименование товара", max_length=255)
+    product_name = models.CharField(
+        "Наименование товара", max_length=MAX_PRODUCT_NAME_LENGTH,
+        validators=[MinLengthValidator(3)],
+    )
     volume = models.DecimalField(
         "Объём партии", max_digits=12, decimal_places=3,
-        validators=[MinValueValidator(0.001)],
+        validators=[MinValueValidator(0.001), MaxValueValidator(MAX_VOLUME)],
     )
     unit = models.CharField(
         "Единица измерения", max_length=8, choices=Unit.choices, default=Unit.KILOGRAM
     )
     price = models.DecimalField(
         "Цена за единицу", max_digits=12, decimal_places=2,
-        validators=[MinValueValidator(0)],
+        validators=[MinValueValidator(0), MaxValueValidator(MAX_PRICE)],
     )
     shipping_conditions = models.CharField(
         "Условия продажи-отгрузки", max_length=500, blank=True
@@ -77,7 +124,7 @@ class Ad(StatusTransitionMixin, models.Model):
 
     # --- Необязательное фото (уточнение пользователя: не обязательно) ---------
     image = models.ImageField(
-        "Фотография товара", upload_to="ads/%Y/%m/", blank=True, null=True,
+        "Фотография товара", upload_to=ad_image_upload_path, blank=True, null=True,
         validators=[
             FileExtensionValidator(allowed_extensions=["jpg", "jpeg", "png", "webp"]),
             validate_image_size,

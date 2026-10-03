@@ -1,8 +1,10 @@
+from django.db import IntegrityError
 from django.test import TestCase
 from django.urls import reverse
 
 from accounts.models import User
 from core.models import Complaint
+from .forms import BuyRequestForm
 from .models import BuyRequest, RequestStatus
 
 
@@ -161,3 +163,53 @@ class RequestComplaintTests(TestCase):
         self.assertFalse(
             Complaint.objects.filter(user=self.complainant, object_id=self.req.pk).exists()
         )
+
+
+def _valid_request_form_data(**overrides):
+    data = {
+        "product_name": "Яблоки",
+        "volume": "300",
+        "unit": "kg",
+        "price_min": "70",
+        "price_max": "90",
+        "payment_method": "card",
+        "contact": "+375000000001",
+        "note": "",
+    }
+    data.update(overrides)
+    return data
+
+
+class BuyRequestFieldValidatorTests(TestCase):
+    """Валидация названия, объёма и цены в форме запроса."""
+
+    def test_short_product_name_rejected(self):
+        form = BuyRequestForm(data=_valid_request_form_data(product_name="АБ"))
+        self.assertFalse(form.is_valid())
+        self.assertIn("product_name", form.errors)
+
+    def test_oversized_volume_rejected(self):
+        form = BuyRequestForm(data=_valid_request_form_data(volume="100001"))
+        self.assertFalse(form.is_valid())
+        self.assertIn("volume", form.errors)
+
+    def test_oversized_price_rejected(self):
+        form = BuyRequestForm(data=_valid_request_form_data(price_max="10000001"))
+        self.assertFalse(form.is_valid())
+        self.assertIn("price_max", form.errors)
+
+    def test_price_max_below_min_rejected_by_db(self):
+        buyer = User.objects.create_user(
+            username="buyer", email="buyer@test.local", password="BuyerPass123!"
+        )
+        with self.assertRaises(IntegrityError):
+            BuyRequest.objects.create(
+                buyer=buyer,
+                product_name="Яблоки",
+                volume=300,
+                unit="kg",
+                price_min=90,
+                price_max=70,
+                payment_method="card",
+                contact="+375000000001",
+            )

@@ -10,10 +10,11 @@ AdFilterForm реализует блок «Быстрый поиск» / «Фи�
 """
 
 from django import forms
+from django.db.models.fields.files import FieldFile
 
 from core.choices import PaymentMethod
 
-from .models import Ad
+from .models import Ad, process_image
 
 
 class AdForm(forms.ModelForm):
@@ -57,6 +58,15 @@ class AdForm(forms.ModelForm):
         help_texts = {
             "note": 'Например: «Посредников прошу не беспокоить»',
         }
+
+    def clean_image(self):
+        image = self.cleaned_data.get("image")
+        if not image:
+            return image
+        # Существующий файл (форма отредактирована без новой загрузки) не трогаем.
+        if isinstance(image, FieldFile):
+            return image
+        return process_image(image)
 
 
 class AdFilterForm(forms.Form):

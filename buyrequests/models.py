@@ -15,11 +15,14 @@ buyrequests/models.py
 """
 
 from django.conf import settings
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinLengthValidator, MinValueValidator
 from django.db import models, transaction
 
 from core.choices import PaymentMethod, Unit
 from core.models import StatusTransitionMixin
+
+MAX_VOLUME = 100000
+MAX_PRICE = 10000000
 
 
 class RequestStatus(models.TextChoices):
@@ -43,10 +46,13 @@ class BuyRequest(StatusTransitionMixin, models.Model):
         verbose_name="Покупатель",
     )
 
-    product_name = models.CharField("Наименование товара", max_length=255)
+    product_name = models.CharField(
+        "Наименование товара", max_length=255,
+        validators=[MinLengthValidator(3)],
+    )
     volume = models.DecimalField(
         "Требуемый объём", max_digits=12, decimal_places=3,
-        validators=[MinValueValidator(0.001)],
+        validators=[MinValueValidator(0.001), MaxValueValidator(MAX_VOLUME)],
     )
     unit = models.CharField(
         "Единица измерения", max_length=8, choices=Unit.choices, default=Unit.KILOGRAM
@@ -55,11 +61,11 @@ class BuyRequest(StatusTransitionMixin, models.Model):
     # Приемлемый ценовой диапазон (от / до) — см. пример из ЛР1: 70–90 руб/кг
     price_min = models.DecimalField(
         "Цена от", max_digits=12, decimal_places=2,
-        validators=[MinValueValidator(0)],
+        validators=[MinValueValidator(0), MaxValueValidator(MAX_PRICE)],
     )
     price_max = models.DecimalField(
         "Цена до", max_digits=12, decimal_places=2,
-        validators=[MinValueValidator(0)],
+        validators=[MinValueValidator(0), MaxValueValidator(MAX_PRICE)],
     )
 
     payment_method = models.CharField(

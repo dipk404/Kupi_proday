@@ -1,3 +1,4 @@
+from django.db import IntegrityError
 from django.test import TestCase
 from django.urls import reverse
 
@@ -212,3 +213,120 @@ class ReviewAdminPostOnlyTests(TestCase):
         resp = self.client.post(reverse("deals:review_delete", args=[self.review.pk]))
         self.assertRedirects(resp, reverse("core:home"))
         self.assertTrue(Review.objects.filter(pk=self.review.pk).exists())
+
+
+def _make_confirmed_deal(seller, buyer):
+    ad = Ad.objects.create(
+        seller=seller,
+        product_name="Яблоки сорт Фуджи",
+        volume=100,
+        unit="kg",
+        price=50,
+        payment_method="cash",
+        contact="+375000000000",
+        status=AdStatus.PUBLISHED,
+    )
+    req = BuyRequest.objects.create(
+        buyer=buyer,
+        product_name="Яблоки",
+        volume=60,
+        unit="kg",
+        price_min=40,
+        price_max=60,
+        payment_method="cash",
+        contact="+375000000001",
+        status=RequestStatus.ACTIVE,
+    )
+    match = Match.objects.create(ad=ad, request=req, status=MatchStatus.CONFIRMED)
+    return Deal.objects.create(match=match, amount=3000)
+
+
+class ProfileReviewParticipantTests(TestCase):
+    """Отзыв на профиль — только участникам подтверждённой сделки, только POST."""
+
+    def setUp(self):
+        self.seller = User.objects.create_user(
+            username="seller", email="seller@test.local", password="SellerPass123!"
+        )
+        self.buyer = User.objects.create_user(
+            username="buyer", email="buyer@test.local", password="BuyerPass123!"
+        )
+        self.other = User.objects.create_user(
+            username="other", email="other@test.local", password="OtherPass123!"
+        )
+        _make_confirmed_deal(self.seller, self.buyer)
+        self.url = reverse("deals:profile_review_create", args=[self.buyer.pk])
+
+    def tearDown(self):
+        from django.core.cache import cache
+        cache.clear()
+
+    def test_get_returns_405(self):
+        self.client.force_login(self.seller)
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.status_code, 405)
+
+    def test_participant_can_leave_profile_review(self):
+        self.client.force_login(self.seller)
+        resp = self.client.post(self.url, {"rating": 5, "comment": "Отличный покупатель"})
+        self.assertRedirects(
+            resp, reverse("accounts:public_profile", args=[self.buyer.pk])
+        )
+        review = Review.objects.get(author=self.seller, target=self.buyer)
+        self.assertIsNone(review.deal)
+
+    def test_non_participant_cannot_leave_profile_review(self):
+        self.client.force_login(self.other)
+        resp = self.client.post(self.url, {"rating": 5, "comment": "Кто это?"})
+        self.assertRedirects(
+            resp, reverse("accounts:public_profile", args=[self.buyer.pk])
+        )
+        self.assertFalse(Review.objects.filter(target=self.buyer).exists())
+
+    def test_self_review_forbidden(self):
+        self.client.force_login(self.seller)
+        url = reverse("deals:profile_review_create", args=[self.seller.pk])
+        resp = self.client.post(url, {"rating": 5, "comment": "Себе"})
+        self.assertRedirects(
+            resp, reverse("accounts:public_profile", args=[self.seller.pk])
+        )
+        self.assertFalse(Review.objects.filter(author=self.seller, target=self.seller).exists())
+
+    def test_invalid_rating_rejected(self):
+        self.client.force_login(self.seller)
+        resp = self.client.post(self.url, {"rating": 9, "comment": "девять"})
+        self.assertRedirects(
+            resp, reverse("accounts:public_profile", args=[self.buyer.pk])
+        )
+        self.assertFalse(Review.objects.filter(target=self.buyer).exists())
+
+
+class ReviewUniqueIndexTests(TestCase):
+    """Одна сделка — не более одного отзыва от автора; отзывы без сделки — сколько угодно."""
+
+    def test_duplicate_review_for_same_deal_rejected(self):
+        seller = User.objects.create_user(
+            username="seller", email="seller@test.local", password="SellerPass123!"
+        )
+        buyer = User.objects.create_user(
+            username="buyer", email="buyer@test.local", password="BuyerPass123!"
+        )
+        deal = _make_confirmed_deal(seller, buyer)
+        Review.objects.create(
+            deal=deal, author=seller, target=buyer, rating=5, comment="Хорошо"
+        )
+        with self.assertRaises(IntegrityError):
+            Review.objects.create(
+                deal=deal, author=seller, target=buyer, rating=1, comment="Повтор"
+            )
+
+    def test_multiple_profile_reviews_without_deal_allowed(self):
+        author = User.objects.create_user(
+            username="author", email="author@test.local", password="AuthorPass123!"
+        )
+        target = User.objects.create_user(
+            username="target", email="target@test.local", password="TargetPass123!"
+        )
+        Review.objects.create(author=author, target=target, rating=4, comment="Первый")
+        Review.objects.create(author=author, target=target, rating=3, comment="Второй")
+        self.assertEqual(Review.objects.filter(author=author, target=target).count(), 2)

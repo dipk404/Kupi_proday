@@ -25,10 +25,30 @@ from .models import Match, MatchStatus
 # бы ещё один критерий из трёх: цена, объём, форма оплаты).
 MATCH_THRESHOLD = 50
 
+_OYO_TRANSLATION = str.maketrans({"ё": "е", "Ё": "Е"})
+
+
+def _normalize_product(name: str) -> str:
+    return name.lower().strip().translate(_OYO_TRANSLATION)
+
+
+def _product_tokens(name: str) -> set:
+    """Токены названия товара длиной >= 3 символа."""
+    return {
+        token for token in _normalize_product(name).split() if len(token) >= 3
+    }
+
 
 def _product_names_match(name_a: str, name_b: str) -> bool:
-    a, b = name_a.strip().lower(), name_b.strip().lower()
-    return bool(a) and bool(b) and (a in b or b in a)
+    a, b = _normalize_product(name_a), _normalize_product(name_b)
+    if not a or not b:
+        return False
+    # Точное совпадение или вхождение подстроки.
+    if a in b or b in a:
+        return True
+    # Иначе — совпадение по общим токенам (хотя бы один со значимой длиной).
+    tokens_a, tokens_b = _product_tokens(name_a), _product_tokens(name_b)
+    return bool(tokens_a) and bool(tokens_b) and bool(tokens_a & tokens_b)
 
 
 def compare(ad: Ad, buy_request: BuyRequest):
@@ -105,6 +125,9 @@ def _notify_match(match: Match):
 
 
 def _save_match(ad: Ad, buy_request: BuyRequest):
+    # Не создаём пару «сам с собой» (свой же запрос/объявление).
+    if ad.seller_id == buy_request.buyer_id:
+        return None
     if not _product_names_match(ad.product_name, buy_request.product_name):
         return None
     percentage, mismatches = compare(ad, buy_request)

@@ -85,6 +85,36 @@
   </div>
 </div>
 
+<div class="card shadow-sm mb-4">
+  <div class="card-body">
+    <h2 class="h6 d-block">Подтверждение сделки</h2>
+    <p class="mb-2 d-block">
+      Ваше согласие:
+      {% if actor_side_confirmed %}
+        <span class="text-success fw-bold">[✓] зафиксировано</span>
+      {% else %}
+        <span class="text-muted">—</span>
+      {% endif %}
+      &nbsp;·&nbsp;
+      Согласие второй стороны:
+      {% if other_side_confirmed %}
+        <span class="text-success fw-bold">[✓] зафиксировано</span>
+      {% else %}
+        <span class="text-muted">—</span>
+      {% endif %}
+    </p>
+    {% if match.status == 'found' or match.status == 'notified' %}
+      {% if actor_side_confirmed %}
+        <p class="text-muted small mb-0">Сделка завершится после подтверждения второй стороны.</p>
+      {% elif other_side_confirmed %}
+        <p class="text-muted small mb-0">Вторая сторона подтвердила сделку. Подтвердите её, чтобы перенести в архив.</p>
+      {% else %}
+        <p class="text-muted small mb-0">Сделка создаётся только при согласии обеих сторон.</p>
+      {% endif %}
+    {% endif %}
+  </div>
+</div>
+
 <div class="d-flex gap-2 flex-wrap">
   <a href="{% url 'matching:list' %}" class="btn btn-outline-secondary">Назад к списку</a>
   {% if not show_contact %}
@@ -94,7 +124,11 @@
   {% if match.status == 'found' or match.status == 'notified' %}
     <form method="post" action="{% url 'matching:confirm' match.pk %}" class="d-inline">
       {% csrf_token %}
-      <button type="submit" class="btn btn-dark">Завершить сделку → Архив</button>
+      {% if actor_side_confirmed %}
+        <button type="submit" class="btn btn-success" disabled>Согласие зафиксировано</button>
+      {% else %}
+        <button type="submit" class="btn btn-dark">Подтвердить сделку</button>
+      {% endif %}
     </form>
     <form method="post" action="{% url 'matching:decline' match.pk %}" class="d-inline">
       {% csrf_token %}

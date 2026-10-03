@@ -24,7 +24,7 @@ class Deal(models.Model):
     match = models.OneToOneField(
         Match, on_delete=models.CASCADE, related_name="deal"
     )
-    amount = models.DecimalField("Сумма сделки", max_digits=14, decimal_places=2)
+    amount = models.DecimalField("Сумма сделки", max_digits=16, decimal_places=2)
     status = models.CharField(
         "Статус", max_length=16, choices=DealStatus.choices,
         default=DealStatus.REGISTERED,
@@ -72,6 +72,13 @@ class Review(models.Model):
         verbose_name = "Отзыв"
         verbose_name_plural = "Отзывы"
         ordering = ["-created_at"]
+        constraints = [
+            # Один автор — не более одного отзыва по сделке. Для отзывов без
+            # сделки (deal=NULL) ограничения нет: NULL-значения не конфликтуют.
+            models.UniqueConstraint(
+                fields=["author", "deal"], name="unique_review_author_deal"
+            )
+        ]
 
     def __str__(self):
         return f"{self.author.username} → {self.target.username}: {self.rating}"

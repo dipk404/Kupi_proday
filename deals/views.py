@@ -3,6 +3,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 from django.views.generic import ListView
@@ -11,6 +12,7 @@ from django_ratelimit.decorators import ratelimit
 from accounts.models import User
 from accounts.permissions import AdminRequiredMixin, NotBannedMixin, admin_required
 from core.models import Complaint
+from matching.models import MatchStatus
 from notifications.models import Notification, NotificationType
 from .models import Deal, Review
 
@@ -77,6 +79,8 @@ def _get_other_participant(deal, user):
     return None
 
 
+@ratelimit(key="user", rate="20/h", method="POST", block=True)
+@require_POST
 @login_required
 def profile_review_create_view(request, target_pk):
     target = get_object_or_404(User, pk=target_pk)
@@ -84,20 +88,30 @@ def profile_review_create_view(request, target_pk):
         messages.error(request, "Нельзя оставить отзыв самому себе.")
         return redirect("accounts:public_profile", pk=target_pk)
 
-    if request.method == "POST":
-        rating = request.POST.get("rating")
-        comment = request.POST.get("comment", "").strip()
-        try:
-            rating = int(rating)
-            assert 1 <= rating <= 5
-        except (TypeError, ValueError, AssertionError):
-            messages.error(request, "Выберите оценку от 1 до 5 звёзд.")
-            return redirect("accounts:public_profile", pk=target_pk)
-
-        Review.objects.create(
-            author=request.user, target=target, rating=rating, comment=comment
+    # Отзыв на профиль можно оставить только участнику подтверждённой сделки.
+    had_deal = Deal.objects.filter(match__status=MatchStatus.CONFIRMED).filter(
+        Q(match__ad__seller=request.user, match__request__buyer=target)
+        | Q(match__ad__seller=target, match__request__buyer=request.user)
+    ).exists()
+    if not had_deal:
+        messages.error(
+            request, "Оставить отзыв можно только участнику завершённой сделки."
         )
-        messages.success(request, "Отзыв опубликован.")
+        return redirect("accounts:public_profile", pk=target_pk)
+
+    rating = request.POST.get("rating")
+    comment = request.POST.get("comment", "").strip()
+    try:
+        rating = int(rating)
+        assert 1 <= rating <= 5
+    except (TypeError, ValueError, AssertionError):
+        messages.error(request, "Выберите оценку от 1 до 5 звёзд.")
+        return redirect("accounts:public_profile", pk=target_pk)
+
+    Review.objects.create(
+        author=request.user, target=target, rating=rating, comment=comment
+    )
+    messages.success(request, "Отзыв опубликован.")
     return redirect("accounts:public_profile", pk=target_pk)
 
 

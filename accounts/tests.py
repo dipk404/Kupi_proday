@@ -4,6 +4,7 @@ from datetime import timedelta
 from django.core import mail
 from django.core.cache import cache
 from django.core.signing import Signer, b62_encode
+from django.db import IntegrityError
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -512,3 +513,40 @@ class UserBanViewTests(TestCase):
         self.client.force_login(casual)
         resp = self.client.get(reverse("accounts:user_ban", args=[self.target.pk]))
         self.assertRedirects(resp, reverse("core:home"))
+
+
+class UserPhoneUniqueTests(TestCase):
+    """Телефон уникален только у заполненных аккаунтов; пустой хранится как NULL."""
+
+    def test_duplicate_phone_rejected_by_database(self):
+        User.objects.create_user(
+            username="first", email="first@test.local",
+            password="FirstPass123!", phone="+375290000101",
+        )
+        with self.assertRaises(IntegrityError):
+            User.objects.create_user(
+                username="second", email="second@test.local",
+                password="SecondPass123!", phone="+375290000101",
+            )
+
+    def test_empty_phone_stored_as_null_and_repeatable(self):
+        u1 = User.objects.create_user(
+            username="first", email="first@test.local",
+            password="FirstPass123!", phone="",
+        )
+        u2 = User.objects.create_user(
+            username="second", email="second@test.local",
+            password="SecondPass123!",
+        )
+        u1.refresh_from_db()
+        self.assertIsNone(u1.phone)
+        self.assertIsNone(u2.phone)
+
+    def test_save_normalizes_blank_phone_to_null(self):
+        user = User.objects.create_user(
+            username="user", email="user@test.local", password="UserPass123!"
+        )
+        user.phone = ""
+        user.save(update_fields=["phone"])
+        user.refresh_from_db()
+        self.assertIsNone(user.phone)

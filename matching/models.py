@@ -11,7 +11,7 @@ JSON — это соответствует требованию ТЗ (ЛР2-3) �
 обеих сторон.
 """
 
-from django.db import models
+from django.db import models, transaction
 
 from ads.models import Ad
 from buyrequests.models import BuyRequest
@@ -44,6 +44,10 @@ class Match(models.Model):
 
     matched_at = models.DateTimeField("Дата сопоставления", auto_now_add=True)
 
+    # Двустороннее подтверждение: сделка создаётся, когда согласны обе стороны.
+    seller_confirmed = models.BooleanField("Согласие продавца", default=False)
+    buyer_confirmed = models.BooleanField("Согласие покупателя", default=False)
+
     class Meta:
         verbose_name = "Сопоставление (пара)"
         verbose_name_plural = "Сопоставления (пары)"
@@ -58,10 +62,25 @@ class Match(models.Model):
         pct = f"{self.match_percentage:.0f}%"
         return f"{self.ad.product_name} ↔ {self.request.product_name} ({pct})"
 
-    def confirm(self):
-        self.status = MatchStatus.CONFIRMED
-        self.save(update_fields=["status"])
+    def confirm(self, *, actor_id=None):
+        """Фиксирует согласие стороны; статус CONFIRMED — при согласии обеих."""
+        with transaction.atomic():
+            if actor_id == self.ad.seller_id:
+                self.seller_confirmed = True
+            elif actor_id == self.request.buyer_id:
+                self.buyer_confirmed = True
+            if self.seller_confirmed and self.buyer_confirmed:
+                self.status = MatchStatus.CONFIRMED
+            self.save(
+                update_fields=["seller_confirmed", "buyer_confirmed", "status"]
+            )
 
     def decline(self):
-        self.status = MatchStatus.DECLINED
-        self.save(update_fields=["status"])
+        """Отказ сбрасывает подтверждения обеих сторон."""
+        with transaction.atomic():
+            self.status = MatchStatus.DECLINED
+            self.seller_confirmed = False
+            self.buyer_confirmed = False
+            self.save(
+                update_fields=["status", "seller_confirmed", "buyer_confirmed"]
+            )

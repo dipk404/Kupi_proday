@@ -1,8 +1,16 @@
+import io
+import re
+import shutil
+import tempfile
+
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
+from PIL import Image
 
 from accounts.models import User
 from core.models import Complaint
+from .forms import AdForm
 from .models import Ad, AdStatus
 
 
@@ -221,3 +229,108 @@ class AdModerationPostOnlyTests(TestCase):
         self.assertRedirects(resp, reverse("core:home"))
         self.ad.refresh_from_db()
         self.assertEqual(self.ad.status, AdStatus.MODERATION)
+
+
+def _valid_ad_form_data(**overrides):
+    data = {
+        "product_name": "Яблоки свежие",
+        "volume": "500",
+        "unit": "kg",
+        "price": "80",
+        "shipping_conditions": "",
+        "payment_method": "cash",
+        "contact": "+375000000000",
+        "note": "",
+    }
+    data.update(overrides)
+    return data
+
+
+class AdImageValidationTests(TestCase):
+    """Загрузка изображения: формат, размеры и пересохранение без EXIF."""
+
+    def setUp(self):
+        self.seller = User.objects.create_user(
+            username="seller", email="seller@test.local", password="SellerPass123!"
+        )
+        self.tmpdir = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def _png(self, size, name="photo.png", color=(255, 0, 0)):
+        buf = io.BytesIO()
+        Image.new("RGB", size, color).save(buf, format="PNG")
+        return SimpleUploadedFile(name, buf.getvalue(), content_type="image/png")
+
+    def test_non_image_file_rejected(self):
+        file = SimpleUploadedFile("photo.jpg", b"hello, this is not an image",
+                                  content_type="image/jpeg")
+        form = AdForm(data=_valid_ad_form_data(), files={"image": file})
+        self.assertFalse(form.is_valid())
+        self.assertIn("изображен", form.errors.get("image", [""])[0].lower())
+
+    def test_unsupported_extension_rejected(self):
+        file = SimpleUploadedFile("photo.txt", b"data", content_type="text/plain")
+        form = AdForm(data=_valid_ad_form_data(), files={"image": file})
+        self.assertFalse(form.is_valid())
+
+    def test_oversized_dimensions_rejected(self):
+        file = self._png((4001, 10))
+        with self.settings(MEDIA_ROOT=self.tmpdir):
+            form = AdForm(data=_valid_ad_form_data(), files={"image": file})
+        self.assertFalse(form.is_valid())
+        self.assertIn("4000", form.errors.get("image", [""])[0])
+
+    def test_valid_image_stored_with_uuid_name(self):
+        with self.settings(MEDIA_ROOT=self.tmpdir):
+            form = AdForm(
+                data=_valid_ad_form_data(),
+                files={"image": self._png((10, 10))},
+            )
+            self.assertTrue(form.is_valid(), form.errors)
+            ad = form.save(commit=False)
+            ad.seller = self.seller
+            ad.save()
+        self.assertRegex(ad.image.name, re.compile(r"ads/\d{4}/\d{2}/[0-9a-f]{32}\.png"))
+
+    def test_exif_is_stripped_when_saved(self):
+        buf = io.BytesIO()
+        img = Image.new("RGB", (10, 10), (255, 0, 0))
+        exif = Image.Exif()
+        exif[0x010F] = "TestCamera"
+        img.save(buf, format="JPEG", exif=exif)
+        file = SimpleUploadedFile("camera.jpg", buf.getvalue(),
+                                  content_type="image/jpeg")
+        with self.settings(MEDIA_ROOT=self.tmpdir):
+            form = AdForm(data=_valid_ad_form_data(), files={"image": file})
+            self.assertTrue(form.is_valid(), form.errors)
+            ad = form.save(commit=False)
+            ad.seller = self.seller
+            ad.save()
+            saved_path = ad.image.path
+        with Image.open(saved_path) as reopened:
+            self.assertNotIn(0x010F, reopened.getexif())
+
+
+class AdFieldValidatorTests(TestCase):
+    """Валидация названия, объёма и цены в форме объявления."""
+
+    def test_short_product_name_rejected(self):
+        form = AdForm(data=_valid_ad_form_data(product_name="АБ"))
+        self.assertFalse(form.is_valid())
+        self.assertIn("product_name", form.errors)
+
+    def test_oversized_volume_rejected(self):
+        form = AdForm(data=_valid_ad_form_data(volume="100001"))
+        self.assertFalse(form.is_valid())
+        self.assertIn("volume", form.errors)
+
+    def test_oversized_price_rejected(self):
+        form = AdForm(data=_valid_ad_form_data(price="10000001"))
+        self.assertFalse(form.is_valid())
+        self.assertIn("price", form.errors)
+
+    def test_zero_price_allowed(self):
+        form = AdForm(data=_valid_ad_form_data(price="0"))
+        self.assertTrue(form.is_valid(), form.errors)
