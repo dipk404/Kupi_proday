@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load form_tags %}
 {% block title %}{% if object %}Редактировать{% else %}Добавить{% endif %} предложение — Купи-Продай{% endblock %}
 
 {% block content %}
@@ -13,19 +14,16 @@
 
           {% include "partials/non_field_errors.html" %}
 
-          <p class="text-uppercase text-muted small mb-2">Данные о товаре</p>
-          {% for field in form %}
-            {% if field.name in "product_name,volume,unit,price,shipping_conditions" %}
-              {% include "partials/form_field.html" %}
-            {% endif %}
+          <p class="text-uppercase text-muted small mb-2">{{ form.fieldsets.product.0 }}</p>
+          {% for field in form|fieldset_fields:"product" %}
+            {% include "partials/form_field.html" %}
           {% endfor %}
 
           <hr class="my-4">
-          <p class="text-uppercase text-muted small mb-2">Коммерческие условия и контакт</p>
-          {% for field in form %}
-            {% if field.name in "payment_method,contact,note,image" %}
-              {% include "partials/form_field.html" %}
-            {% endif %}
+
+          <p class="text-uppercase text-muted small mb-2">{{ form.fieldsets.commercial.0 }}</p>
+          {% for field in form|fieldset_fields:"commercial" %}
+            {% include "partials/form_field.html" %}
           {% endfor %}
 
           <div class="d-flex gap-2 mt-4">

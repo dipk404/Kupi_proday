@@ -47,8 +47,6 @@ def notification_read_view(request, pk):
             return redirect("ads:detail", pk=notif.ad_id)
         if notif.buy_request_id:
             return redirect("buyrequests:detail", pk=notif.buy_request_id)
-        if notif.target_user_id:
-            return redirect("accounts:public_profile", pk=notif.target_user_id)
         if notif.match_id:
             return redirect("matching:detail", pk=notif.match_id)
     return redirect("notifications:list")

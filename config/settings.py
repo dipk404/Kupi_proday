@@ -61,7 +61,6 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
-    "django.contrib.humanize",
 
     # Приложения проекта «Купи-Продай»
     # (соответствие компонентам из ЛР17: Auth / Ads / Match / Notify)

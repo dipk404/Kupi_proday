@@ -12,13 +12,10 @@ AdDeleteView  — полное удаление (только автор). Ар�
                 отдельным простым представлением ad_archive_view.
 """
 
-import logging
-
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.contrib.contenttypes.models import ContentType
-from django.core.exceptions import PermissionDenied
 from django.db import models
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
@@ -33,7 +30,7 @@ from django_ratelimit.decorators import ratelimit
 from accounts.permissions import (
     AdminRequiredMixin,
     NotBannedMixin,
-    SellerRequiredMixin,
+TraderRequiredMixin,
     ObjectOwnerRequiredMixin,
     admin_required,
     object_owner_required,
@@ -47,8 +44,6 @@ from notifications.models import Notification, NotificationType
 from .forms import AdFilterForm, AdForm
 from .models import Ad, AdStatus, FavoriteAd
 
-logger = logging.getLogger("accounts")
-
 
 class AdListView(FilterListView):
     model = Ad
@@ -56,7 +51,6 @@ class AdListView(FilterListView):
     context_object_name = "ads"
     owner_field = "seller"
     public_status = AdStatus.PUBLISHED
-    deleted_status = AdStatus.DELETED
     filter_form_class = AdFilterForm
     status_choices = AdStatus
     default_status = "published"
@@ -115,7 +109,7 @@ class AdDetailView(DetailView):
         return ctx
 
 
-class AdCreateView(NotBannedMixin, SellerRequiredMixin, CreateView):
+class AdCreateView(NotBannedMixin, TraderRequiredMixin, CreateView):
     model = Ad
     form_class = AdForm
     template_name = "ads/ad_form.html"

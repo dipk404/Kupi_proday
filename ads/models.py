@@ -38,7 +38,6 @@ class AdStatus(models.TextChoices):
     REJECTED = "rejected", "Отклонено"
     PUBLISHED = "published", "Опубликовано"
     ARCHIVED = "archived", "В архиве"
-    DELETED = "deleted", "Удалено"
 
 
 def validate_image_size(file):

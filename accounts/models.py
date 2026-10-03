@@ -21,10 +21,6 @@ accounts/models.py
 
     Каждый обычный пользователь (role=USER) автоматически получает
     SellerProfile И BuyerProfile (создаётся сигналом post_save).
-
-    Администратор -> AdminProfile (OneToOne к User, role=ADMIN)
-        уровеньДоступа  -> access_level
-        подразделение   -> department
 """
 
 from django.conf import settings
@@ -93,11 +89,8 @@ class User(AbstractUser):
 
     # --- Удобные свойства для шаблонов и представлений ----------------------
     @property
-    def is_seller(self):
-        return self.role == self.Role.USER
-
-    @property
-    def is_buyer(self):
+    def can_trade(self):
+        """Участник торговли: может создавать объявления и запросы."""
         return self.role == self.Role.USER
 
     @property
@@ -149,23 +142,6 @@ class BuyerProfile(models.Model):
 
     def __str__(self):
         return f"Покупатель: {self.user.email}"
-
-
-class AdminProfile(models.Model):
-    """Администратор (наследник Пользователя, ЛР16)."""
-
-    user = models.OneToOneField(
-        User, on_delete=models.CASCADE, related_name="admin_profile"
-    )
-    access_level = models.PositiveSmallIntegerField("Уровень доступа", default=1)
-    department = models.CharField("Подразделение", max_length=255, blank=True)
-
-    class Meta:
-        verbose_name = "Профиль администратора"
-        verbose_name_plural = "Профили администраторов"
-
-    def __str__(self):
-        return f"Администратор: {self.user.email}"
 
 
 class BannedContact(models.Model):

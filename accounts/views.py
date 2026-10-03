@@ -39,7 +39,7 @@ from django_ratelimit.decorators import ratelimit
 logger = logging.getLogger("accounts")
 
 from .forms import RegistrationForm, SellerProfileForm, UserProfileForm
-from .models import AdminProfile, BannedContact, User
+from .models import BannedContact, User
 from .permissions import admin_required
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
@@ -267,7 +267,6 @@ def user_promote_admin_view(request, pk):
     else:
         target.role = User.Role.ADMIN
         target.save(update_fields=["role"])
-        AdminProfile.objects.get_or_create(user=target)
         messages.success(request, f"«{target.username}» назначен администратором.")
     return redirect("accounts:user_list")
 

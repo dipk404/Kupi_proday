@@ -3,13 +3,10 @@ buyrequests/views.py — по аналогии с ads/views.py, но для за
 покупателей.
 """
 
-import logging
-
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.contrib.contenttypes.models import ContentType
-from django.core.exceptions import PermissionDenied
 from django.db import models
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
@@ -23,7 +20,7 @@ from django_ratelimit.decorators import ratelimit
 
 from accounts.permissions import (
     AdminRequiredMixin,
-    BuyerRequiredMixin,
+TraderRequiredMixin,
     NotBannedMixin,
     ObjectOwnerRequiredMixin,
     admin_required,
@@ -38,8 +35,6 @@ from notifications.models import Notification, NotificationType
 from .forms import BuyRequestFilterForm, BuyRequestForm
 from .models import BuyRequest, FavoriteRequest, RequestStatus
 
-logger = logging.getLogger("accounts")
-
 
 class BuyRequestListView(FilterListView):
     model = BuyRequest
@@ -47,7 +42,6 @@ class BuyRequestListView(FilterListView):
     context_object_name = "requests"
     owner_field = "buyer"
     public_status = RequestStatus.ACTIVE
-    deleted_status = RequestStatus.DELETED
     filter_form_class = BuyRequestFilterForm
     status_choices = RequestStatus
     default_status = "active"
@@ -106,7 +100,7 @@ class BuyRequestDetailView(DetailView):
         return ctx
 
 
-class BuyRequestCreateView(NotBannedMixin, BuyerRequiredMixin, CreateView):
+class BuyRequestCreateView(NotBannedMixin, TraderRequiredMixin, CreateView):
     model = BuyRequest
     form_class = BuyRequestForm
     template_name = "buyrequests/request_form.html"

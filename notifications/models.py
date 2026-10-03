@@ -64,14 +64,6 @@ class Notification(models.Model):
         blank=True,
         related_name="notifications",
     )
-    target_user = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name="profile_notifications",
-        verbose_name="Связанный профиль",
-    )
 
     text = models.CharField("Текст уведомления", max_length=500)
     notif_type = models.CharField(

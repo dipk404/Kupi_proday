@@ -10,7 +10,7 @@ from django.views.generic import ListView
 from django_ratelimit.decorators import ratelimit
 
 from accounts.models import User
-from accounts.permissions import AdminRequiredMixin, NotBannedMixin, admin_required
+from accounts.permissions import AdminRequiredMixin, admin_required
 from core.models import Complaint
 from matching.models import MatchStatus
 from notifications.models import Notification, NotificationType

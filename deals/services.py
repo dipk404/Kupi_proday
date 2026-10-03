@@ -1,10 +1,11 @@
 """
 deals/services.py
 
-Пересчёт рейтинга пользователя по среднему его отзывов (LoanTask: Review).
-update_profile_rating пересчитывает seller_profile.rating и
-buyer_profile.rating; update_profile_rating_by_pk — удобная обёртка
-для вызова по идентификатору (например, после удаления отзыва).
+Пересчёт рейтинга пользователя по среднему его отзывов (Review — отзыв
+    о сделке; отзыв может быть оставлен только участником подтверждённой
+    сделки). update_profile_rating пересчитывает seller_profile.rating и
+    buyer_profile.rating; update_profile_rating_by_pk — удобная обёртка
+    для вызова по идентификатору (например, после удаления отзыва).
 """
 
 from django.db.models import Avg

@@ -4,8 +4,7 @@ accounts/permissions.py
 Декоратор и миксины проверки доступа:
     - admin_required          — декоратор для FBV (только администраторы)
     - object_owner_required   — декоратор для FBV (владелец объекта)
-    - SellerRequiredMixin     — миксин для CBV (продавцы)
-    - BuyerRequiredMixin      — миксин для CBV (покупатели)
+    - TraderRequiredMixin     — миксин для CBV (участники торговли)
     - AdminRequiredMixin      — миксин для CBV (администраторы)
     - ObjectOwnerRequiredMixin— миксин для CBV (владелец объекта)
 """
@@ -55,20 +54,13 @@ def object_owner_required(model, owner_field, redirect_url, select_related=()):
     return decorator
 
 
-class SellerRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
+class TraderRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
+    """Миксин для CBV: доступ участнику торговли (роль USER) или суперпользователю."""
     raise_exception = True
 
     def test_func(self):
         user = self.request.user
-        return user.is_superuser or user.is_seller
-
-
-class BuyerRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
-    raise_exception = True
-
-    def test_func(self):
-        user = self.request.user
-        return user.is_superuser or user.is_buyer
+        return user.is_superuser or user.can_trade
 
 
 class AdminRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):

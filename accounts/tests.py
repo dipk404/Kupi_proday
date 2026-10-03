@@ -11,7 +11,7 @@ from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
-from .models import AdminProfile, BannedContact, User
+from .models import BannedContact, User
 
 
 def _sanitized(html):
@@ -414,7 +414,6 @@ class PromoteAdminViewTests(TestCase):
         )
         self.admin.role = User.Role.ADMIN
         self.admin.save(update_fields=["role"])
-        AdminProfile.objects.get_or_create(user=self.admin)
 
         self.target = User.objects.create_user(
             username="target", email="target@test.local", password="TargetPass123!"

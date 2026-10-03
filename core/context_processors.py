@@ -2,7 +2,8 @@
 core/context_processors.py
 
 Добавляет unread_notifications_count и формы аутентификации в контекст
-всех шаблонов (для модального окна входа/регистрации в base.html).
+шаблонов. Формы нужны только для модального окна входа/регистрации,
+которое base.html показывает анонимным посетителям.
 """
 
 
@@ -15,6 +16,9 @@ def notifications(request):
 
 
 def auth_forms(request):
+    """Формы входа/регистрации — только для неавторизованных пользователей."""
+    if request.user.is_authenticated:
+        return {}
     from accounts.forms import LoginForm, RegistrationForm
     return {
         "login_form": LoginForm(),

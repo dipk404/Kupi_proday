@@ -30,7 +30,6 @@ class RequestStatus(models.TextChoices):
     REJECTED = "rejected", "Отклонено"
     ACTIVE = "active", "Активен"
     ARCHIVED = "archived", "В архиве"
-    DELETED = "deleted", "Удалено"
 
 
 class BuyRequest(StatusTransitionMixin, models.Model):

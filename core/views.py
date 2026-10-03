@@ -15,7 +15,7 @@ admin_dashboard_view — единая панель администратора:
 
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db.models import Count, Q
+from django.db.models import Q
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.http import urlencode
@@ -52,7 +52,6 @@ class FilterListView(LoginRequiredMixin, PageSizeMixin, ListView):
     mine_only = False
     owner_field = ""      # 'seller' или 'buyer' — задаётся в подклассе
     public_status = ""    # статус для публичного списка — задаётся в подклассе
-    deleted_status = ""   # статус «Удалено» для исключения из «моих»
     filter_form_class = None  # форма фильтрации — задаётся в подклассе
     status_choices = None     # класс choices для фильтрации по статусу (AdStatus / RequestStatus)
     default_status = None     # статус по умолчанию для "моих" (published / active)
@@ -61,9 +60,7 @@ class FilterListView(LoginRequiredMixin, PageSizeMixin, ListView):
         """Вернуть queryset «Мои объявления/запросы»."""
         if not self.request.user.is_authenticated or not self.owner_field:
             return self.model.objects.none()
-        return self.model.objects.filter(**{self.owner_field: self.request.user}).exclude(
-            status=self.deleted_status
-        )
+        return self.model.objects.filter(**{self.owner_field: self.request.user})
 
     def _get_public_qs(self):
         """Вернуть публичный queryset."""
