@@ -3,10 +3,11 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 from django.views.generic import ListView
 
 from accounts.models import User
-from accounts.permissions import AdminRequiredMixin, NotBannedMixin
+from accounts.permissions import AdminRequiredMixin, NotBannedMixin, admin_required
 from notifications.models import Notification, NotificationType
 from .models import Deal, Review
 
@@ -109,6 +110,7 @@ def review_update_view(request, pk):
     return redirect("accounts:public_profile", pk=review.target_id)
 
 
+@require_POST
 @login_required
 def review_delete_own_view(request, pk):
     review = get_object_or_404(Review, pk=pk)
@@ -121,11 +123,9 @@ def review_delete_own_view(request, pk):
     return redirect("accounts:public_profile", pk=target.pk)
 
 
-@login_required
+@require_POST
+@admin_required
 def review_delete_view(request, pk):
-    if not (request.user.is_superuser or request.user.is_admin_role):
-        messages.error(request, "У вас нет доступа к этому действию.")
-        return redirect("core:home")
     review = get_object_or_404(Review, pk=pk)
     target_pk = review.target_id
     review.delete()
@@ -167,10 +167,9 @@ class ReportedReviewsListView(AdminRequiredMixin, ListView):
     queryset = Review.objects.filter(reported=True).select_related("author", "target")
 
 
-@login_required
+@require_POST
+@admin_required
 def review_dismiss_report_view(request, pk):
-    if not (request.user.is_superuser or request.user.is_admin_role):
-        raise PermissionDenied
     review = get_object_or_404(Review, pk=pk)
     review.reported = False
     review.report_reason = ""

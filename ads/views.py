@@ -24,6 +24,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.decorators import method_decorator
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_POST
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
@@ -266,10 +267,8 @@ def ad_complain_view(request, pk):
 
 # --- Модерация объявлений (Администратор, ТЗ ЛР2-3 п.1.1.1) --------------------
 
-@login_required
+@admin_required
 def ad_admin_delete_view(request, pk):
-    if not (request.user.is_superuser or request.user.is_admin_role):
-        raise PermissionDenied
     ad = get_object_or_404(Ad, pk=pk)
     if request.method == "POST":
         reason = request.POST.get("reason", "").strip()
@@ -308,11 +307,9 @@ class AdModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
         return ctx
 
 
-@login_required
+@require_POST
+@admin_required
 def ad_moderate_approve_view(request, pk):
-    if not (request.user.is_superuser or request.user.is_admin_role):
-        messages.error(request, "У вас нет прав на это действие.")
-        return redirect("core:home")
     ad = get_object_or_404(Ad, pk=pk)
     was_complaint = ad.has_pending_complaint
     ad.publish()
@@ -329,11 +326,9 @@ def ad_moderate_approve_view(request, pk):
     return redirect("ads:moderation")
 
 
-@login_required
+@require_POST
+@admin_required
 def ad_moderate_reject_view(request, pk):
-    if not (request.user.is_superuser or request.user.is_admin_role):
-        messages.error(request, "У вас нет прав на это действие.")
-        return redirect("core:home")
     ad = get_object_or_404(Ad, pk=pk)
     reason = request.POST.get("reason", "").strip()
     if not reason:

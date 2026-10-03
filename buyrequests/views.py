@@ -16,6 +16,7 @@ from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
 from accounts.permissions import (
@@ -255,10 +256,8 @@ def request_complain_view(request, pk):
 
 # --- Модерация запросов (Администратор) -----------------------------------------
 
-@login_required
+@admin_required
 def request_admin_delete_view(request, pk):
-    if not (request.user.is_superuser or request.user.is_admin_role):
-        raise PermissionDenied
     obj = get_object_or_404(BuyRequest, pk=pk)
     if request.method == "POST":
         reason = request.POST.get("reason", "").strip()
@@ -297,11 +296,9 @@ class RequestModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
         return ctx
 
 
-@login_required
+@require_POST
+@admin_required
 def request_moderate_approve_view(request, pk):
-    if not (request.user.is_superuser or request.user.is_admin_role):
-        messages.error(request, "У вас нет прав на это действие.")
-        return redirect("core:home")
     obj = get_object_or_404(BuyRequest, pk=pk)
     was_complaint = obj.has_pending_complaint
     obj.activate()
@@ -318,11 +315,9 @@ def request_moderate_approve_view(request, pk):
     return redirect("buyrequests:moderation")
 
 
-@login_required
+@require_POST
+@admin_required
 def request_moderate_reject_view(request, pk):
-    if not (request.user.is_superuser or request.user.is_admin_role):
-        messages.error(request, "У вас нет прав на это действие.")
-        return redirect("core:home")
     obj = get_object_or_404(BuyRequest, pk=pk)
     reason = request.POST.get("reason", "").strip()
     if not reason:

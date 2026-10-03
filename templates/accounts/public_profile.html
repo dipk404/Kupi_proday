@@ -75,12 +75,14 @@
             <button type="submit" class="btn btn-sm btn-outline-success">Разбан</button>
           </form>
         {% endif %}
+        {% if request.user.is_superuser %}
         <form method="post" action="{% url 'accounts:user_promote' profile_user.pk %}">
           {% csrf_token %}
           <button type="submit" class="btn btn-sm btn-outline-primary">
             {% if profile_user.role == "admin" %}Убрать права админа{% else %}Сделать админом{% endif %}
           </button>
         </form>
+        {% endif %}
         <a href="{% url 'accounts:user_delete' profile_user.pk %}" class="btn btn-sm btn-outline-danger">Удалить</a>
         <a href="{% url 'accounts:user_ban_delete' profile_user.pk %}" class="btn btn-sm btn-outline-dark">Бан + удаление</a>
       </div>

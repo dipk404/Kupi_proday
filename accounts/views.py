@@ -31,6 +31,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
+from django.views.decorators.http import require_POST
 from django_ratelimit.decorators import ratelimit
 
 logger = logging.getLogger("accounts")
@@ -230,11 +231,12 @@ def user_delete_view(request, pk):
     return render(request, "accounts/user_confirm_delete.html", {"target": target})
 
 
-@login_required
+@require_POST
+@admin_required
 def user_promote_admin_view(request, pk):
-    if not (request.user.is_superuser or request.user.is_admin_role):
-        messages.error(request, "У вас нет доступа к этому разделу.")
-        return redirect("core:home")
+    if not request.user.is_superuser:
+        messages.error(request, "Назначать и снимать права администратора может только суперпользователь.")
+        return redirect("accounts:user_list")
     target = get_object_or_404(User, pk=pk)
     if target.pk == request.user.pk:
         messages.error(request, "Нельзя изменить статус администратора у самого себя.")
@@ -252,13 +254,8 @@ def user_promote_admin_view(request, pk):
     return redirect("accounts:user_list")
 
 
-@login_required
+@admin_required
 def user_ban_view(request, pk):
-    if not (request.user.is_superuser or request.user.is_admin_role):
-        messages.error(request, "У вас нет доступа к этому разделу.")
-        return redirect("core:home")
-        messages.error(request, "У вас нет доступа к этому разделу.")
-        return redirect("core:home")
     target = get_object_or_404(User, pk=pk)
     if target.pk == request.user.pk:
         messages.error(request, "Нельзя заблокировать самого себя.")
@@ -323,11 +320,9 @@ def profile_delete_view(request):
     return render(request, "accounts/profile_confirm_delete.html")
 
 
-@login_required
+@require_POST
+@admin_required
 def user_quick_unban_view(request, pk):
-    if not (request.user.is_superuser or request.user.is_admin_role):
-        messages.error(request, "У вас нет доступа к этому разделу.")
-        return redirect("core:home")
     target = get_object_or_404(User, pk=pk)
     if not target.is_currently_banned:
         messages.info(request, f"«{target.username}» не заблокирован.")
@@ -338,11 +333,8 @@ def user_quick_unban_view(request, pk):
     return redirect("accounts:user_list")
 
 
-@login_required
+@admin_required
 def user_ban_delete_view(request, pk):
-    if not (request.user.is_superuser or request.user.is_admin_role):
-        messages.error(request, "У вас нет доступа к этому разделу.")
-        return redirect("core:home")
     target = get_object_or_404(User, pk=pk)
     if target.pk == request.user.pk:
         messages.error(request, "Нельзя удалить самого себя.")
@@ -371,20 +363,14 @@ def user_ban_delete_view(request, pk):
     return render(request, "accounts/user_ban_delete_confirm.html", {"target": target})
 
 
-@login_required
+@admin_required
 def banned_contacts_list_view(request):
-    if not (request.user.is_superuser or request.user.is_admin_role):
-        messages.error(request, "У вас нет доступа к этому разделу.")
-        return redirect("core:home")
     contacts = BannedContact.objects.all().order_by("-created_at")
     return render(request, "accounts/banned_contacts_list.html", {"contacts": contacts})
 
 
-@login_required
+@admin_required
 def banned_contact_unban_view(request, pk):
-    if not (request.user.is_superuser or request.user.is_admin_role):
-        messages.error(request, "У вас нет доступа к этому разделу.")
-        return redirect("core:home")
     contact = get_object_or_404(BannedContact, pk=pk)
     if request.method == "POST":
         identifier = contact.email or contact.phone
