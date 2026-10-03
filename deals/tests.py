@@ -2,7 +2,136 @@ from django.test import TestCase
 from django.urls import reverse
 
 from accounts.models import User
-from .models import Review
+from ads.models import Ad, AdStatus
+from buyrequests.models import BuyRequest, RequestStatus
+from core.models import Complaint
+from matching.models import Match, MatchStatus
+from .models import Deal, Review
+
+
+class DealReviewsAccessTests(TestCase):
+    """Отзывы сделки видны только участникам и администраторам."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.seller = User.objects.create_user(
+            username="seller", email="seller@test.local", password="SellerPass123!"
+        )
+        cls.buyer = User.objects.create_user(
+            username="buyer", email="buyer@test.local", password="BuyerPass123!"
+        )
+        cls.outsider = User.objects.create_user(
+            username="outsider", email="outsider@test.local", password="OutsiderPass123!"
+        )
+        cls.admin = User.objects.create_superuser(
+            username="root", email="root@test.local", password="RootPass123!"
+        )
+        ad = Ad.objects.create(
+            seller=cls.seller,
+            product_name="Яблоки сорт Фуджи",
+            volume=100,
+            unit="kg",
+            price=50,
+            payment_method="cash",
+            contact="+375000000000",
+            status=AdStatus.PUBLISHED,
+        )
+        req = BuyRequest.objects.create(
+            buyer=cls.buyer,
+            product_name="Яблоки",
+            volume=60,
+            unit="kg",
+            price_min=40,
+            price_max=60,
+            payment_method="cash",
+            contact="+375000000001",
+            status=RequestStatus.ACTIVE,
+        )
+        match = Match.objects.create(ad=ad, request=req, status=MatchStatus.CONFIRMED)
+        cls.deal = Deal.objects.create(match=match, amount=3000)
+        cls.url = reverse("deals:deal_reviews", args=[cls.deal.pk])
+
+    def test_participant_can_view(self):
+        self.client.force_login(self.seller)
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.status_code, 200)
+
+    def test_other_participant_can_view(self):
+        self.client.force_login(self.buyer)
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.status_code, 200)
+
+    def test_admin_can_view(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.status_code, 200)
+
+    def test_outsider_gets_403(self):
+        self.client.force_login(self.outsider)
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.status_code, 403)
+
+    def test_outsider_cannot_create_review(self):
+        self.client.force_login(self.outsider)
+        resp = self.client.post(self.url, {"rating": 5, "comment": "ok"})
+        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(Review.objects.count(), 0)
+
+    def test_participant_can_create_review(self):
+        self.client.force_login(self.seller)
+        resp = self.client.post(self.url, {"rating": 5, "comment": "Всё отлично"})
+        self.assertRedirects(resp, self.url)
+        review = Review.objects.get(deal=self.deal)
+        self.assertEqual(review.author, self.seller)
+        self.assertEqual(review.target, self.buyer)
+
+
+class ReviewComplaintTests(TestCase):
+    """Жалоба на отзыв — только POST, одна на пользователя, не повторяется."""
+
+    def setUp(self):
+        self.author = User.objects.create_user(
+            username="author", email="author@test.local", password="AuthorPass123!"
+        )
+        self.target = User.objects.create_user(
+            username="target", email="target@test.local", password="TargetPass123!"
+        )
+        self.admin = User.objects.create_user(
+            username="admin", email="admin@test.local", password="AdminPass123!"
+        )
+        self.admin.role = User.Role.ADMIN
+        self.admin.save(update_fields=["role"])
+        self.review = Review.objects.create(
+            author=self.author, target=self.target, rating=1, comment="Плохо"
+        )
+        self.url = reverse("deals:review_report", args=[self.review.pk])
+
+    def test_get_returns_405(self):
+        self.client.force_login(self.target)
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.status_code, 405)
+
+    def test_non_target_cannot_report(self):
+        self.client.force_login(self.author)
+        resp = self.client.post(self.url, {"reason": "Неправда"})
+        self.assertEqual(resp.status_code, 403)
+
+    def test_report_once_then_blocked(self):
+        self.client.force_login(self.target)
+        resp = self.client.post(self.url, {"reason": "Спам"})
+        self.assertEqual(resp.status_code, 302)
+        self.review.refresh_from_db()
+        self.assertTrue(self.review.reported)
+        self.assertTrue(
+            Complaint.objects.filter(user=self.target, object_id=self.review.pk).exists()
+        )
+
+        resp = self.client.post(self.url, {"reason": "Снова спам"})
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(
+            Complaint.objects.filter(user=self.target, object_id=self.review.pk).count(),
+            1,
+        )
 
 
 class ReviewAdminPostOnlyTests(TestCase):

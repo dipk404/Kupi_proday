@@ -8,7 +8,7 @@
       <div class="card-body p-4">
         <h1 class="h4 mb-1">{{ profile_user.first_name|default:profile_user.username }}</h1>
         <p class="text-muted mb-4">
-          {{ profile_user.email }}
+          @{{ profile_user.username }}
           &nbsp;·&nbsp; На платформе с {{ profile_user.date_joined|date:"d.m.Y" }}
         </p>
 

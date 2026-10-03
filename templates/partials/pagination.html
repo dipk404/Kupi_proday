@@ -4,13 +4,13 @@
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
   <div class="d-flex align-items-center gap-2">
     {% if page_obj.has_previous %}
-      <a class="btn btn-outline-secondary btn-sm" href="?page={{ page_obj.previous_page_number }}{% for key, value in request.GET.items %}{% if key != "page" %}&{{ key }}={{ value }}{% endif %}{% endfor %}">&lt;</a>
+      <a class="btn btn-outline-secondary btn-sm" href="?page={{ page_obj.previous_page_number }}{% for key, value in request.GET.items %}{% if key != "page" %}&{{ key|urlencode }}={{ value|urlencode }}{% endif %}{% endfor %}">&lt;</a>
     {% else %}
       <span class="btn btn-outline-secondary btn-sm disabled">&lt;</span>
     {% endif %}
     <span class="small">Страница {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}</span>
     {% if page_obj.has_next %}
-      <a class="btn btn-outline-secondary btn-sm" href="?page={{ page_obj.next_page_number }}{% for key, value in request.GET.items %}{% if key != "page" %}&{{ key }}={{ value }}{% endif %}{% endfor %}">&gt;</a>
+      <a class="btn btn-outline-secondary btn-sm" href="?page={{ page_obj.next_page_number }}{% for key, value in request.GET.items %}{% if key != "page" %}&{{ key|urlencode }}={{ value|urlencode }}{% endif %}{% endfor %}">&gt;</a>
     {% else %}
       <span class="btn btn-outline-secondary btn-sm disabled">&gt;</span>
     {% endif %}
@@ -18,7 +18,7 @@
   <form method="get" class="d-flex align-items-center gap-2 small">
     {% for key, value in request.GET.items %}
       {% if key != "page_size" and key != "page" %}
-        <input type="hidden" name="{{ key }}" value="{{ value }}">
+        <input type="hidden" name="{{ key|urlencode }}" value="{{ value|urlencode }}">
       {% endif %}
     {% endfor %}
     <label class="mb-0">Записей на странице:</label>

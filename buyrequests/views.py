@@ -8,6 +8,7 @@ import logging
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
 from django.db import models
 from django.db.models import Q
@@ -18,6 +19,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
+from django_ratelimit.decorators import ratelimit
 
 from accounts.permissions import (
     AdminRequiredMixin,
@@ -28,6 +30,8 @@ from accounts.permissions import (
     object_owner_required,
 )
 from accounts.models import User
+from core.models import Complaint
+from core.safety import safe_referer
 from core.views import FilterListView, PageSizeMixin
 from notifications.models import Notification, NotificationType
 
@@ -182,8 +186,8 @@ class BuyRequestDeleteView(RequestDeletePermissionMixin, DeleteView):
     model = BuyRequest
     template_name = "buyrequests/request_confirm_delete.html"
 
-    def get_success_url(self):
-        next_url = self.request.POST.get("next") or self.request.GET.get("next")
+    def _safe_next(self):
+        next_url = self.request.GET.get("next") or self.request.POST.get("next")
         if next_url and url_has_allowed_host_and_scheme(
             next_url,
             allowed_hosts={self.request.get_host()},
@@ -191,6 +195,14 @@ class BuyRequestDeleteView(RequestDeletePermissionMixin, DeleteView):
         ):
             return next_url
         return reverse_lazy("buyrequests:my_requests")
+
+    def get_success_url(self):
+        return self._safe_next()
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["cancel_url"] = self._safe_next()
+        return ctx
 
     def form_valid(self, form):
         is_admin_action = self.request.user.is_admin_role or self.request.user.is_superuser
@@ -219,19 +231,31 @@ def request_archive_toggle_view(request, pk, obj):
     return redirect("buyrequests:my_requests")
 
 
-@login_required
+@ratelimit(key="user", rate="10/h", method="POST", block=True)
+@require_POST
 def request_complain_view(request, pk):
     obj = get_object_or_404(BuyRequest, pk=pk)
     if request.user == obj.buyer:
         messages.error(request, "Нельзя пожаловаться на свой же запрос.")
         return redirect("buyrequests:detail", pk=pk)
-    if request.method != "POST":
+    if obj.status != RequestStatus.ACTIVE:
+        messages.error(request, "На этот запрос нельзя пожаловаться.")
         return redirect("buyrequests:detail", pk=pk)
-
     reason = request.POST.get("reason", "").strip()
     if not reason:
         messages.error(request, "Опишите суть жалобы.")
         return redirect("buyrequests:detail", pk=pk)
+
+    content_type = ContentType.objects.get_for_model(BuyRequest)
+    if Complaint.objects.filter(
+        user=request.user, content_type=content_type, object_id=obj.pk
+    ).exists():
+        messages.error(request, "Вы уже отправили жалобу на этот запрос.")
+        return redirect("buyrequests:detail", pk=pk)
+
+    Complaint.objects.create(user=request.user, content_object=obj, reason=reason)
+    obj.has_pending_complaint = True
+    obj.save(update_fields=["has_pending_complaint"])
 
     admins = list(User.objects.filter(role=User.Role.ADMIN))
     if not admins:
@@ -248,8 +272,6 @@ def request_complain_view(request, pk):
                 f"«{obj.product_name}»: {reason}"
             ),
         )
-    obj.has_pending_complaint = True
-    obj.save(update_fields=["has_pending_complaint"])
     messages.success(request, "Жалоба отправлена администратору.")
     return redirect("buyrequests:detail", pk=pk)
 
@@ -263,7 +285,7 @@ def request_admin_delete_view(request, pk):
         reason = request.POST.get("reason", "").strip()
         if not reason:
             messages.error(request, "Укажите причину удаления.")
-            return redirect(request.META.get("HTTP_REFERER", "buyrequests:list"))
+            return redirect(safe_referer(request, "buyrequests:list"))
         buyer, product_name = obj.buyer, obj.product_name
         obj.delete()
         Notification.objects.create(
@@ -348,7 +370,7 @@ def request_toggle_favorite_view(request, pk):
         messages.info(request, "Убрано из избранного.")
     else:
         messages.success(request, "Добавлено в избранное.")
-    return redirect(request.META.get("HTTP_REFERER", "buyrequests:list"))
+    return redirect(safe_referer(request, "buyrequests:list"))
 
 
 @login_required

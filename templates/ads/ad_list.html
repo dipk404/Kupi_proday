@@ -78,7 +78,7 @@
           <td>{{ ad.volume }} {{ ad.get_unit_display }}</td>
           <td>{{ ad.price }} руб.</td>
           <td>{{ ad.get_payment_method_display }}</td>
-          <td>{{ ad.contact }}</td>
+          <td>{% if request.user.is_authenticated %}{{ ad.contact }}{% else %}<span class="text-muted">&mdash;</span>{% endif %}</td>
           {% if mine %}
             <td>
               {% include "partials/status_badge.html" with status=ad.status display=ad.get_status_display %}

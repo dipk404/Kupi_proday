@@ -2,7 +2,162 @@ from django.test import TestCase
 from django.urls import reverse
 
 from accounts.models import User
+from core.models import Complaint
 from .models import Ad, AdStatus
+
+
+def make_published_ad(seller, **kwargs):
+    defaults = dict(
+        product_name="Яблоки сорт Фуджи",
+        volume=500,
+        unit="kg",
+        price=80,
+        shipping_conditions="Самовывоз",
+        payment_method="cash",
+        contact="+375000000000",
+        status=AdStatus.PUBLISHED,
+    )
+    defaults.update(kwargs)
+    return Ad.objects.create(seller=seller, **defaults)
+
+
+class AdContactVisibilityTests(TestCase):
+    """Контакт объявления виден только аутентифицированным пользователям."""
+
+    def setUp(self):
+        self.seller = User.objects.create_user(
+            username="seller", email="seller@test.local", password="SellerPass123!"
+        )
+        self.buyer = User.objects.create_user(
+            username="buyer", email="buyer@test.local", password="BuyerPass123!"
+        )
+        self.ad = make_published_ad(self.seller)
+
+    def test_anonymous_detail_hides_contact(self):
+        resp = self.client.get(reverse("ads:detail", args=[self.ad.pk]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, self.ad.contact)
+
+    def test_authenticated_detail_shows_contact(self):
+        self.client.force_login(self.buyer)
+        resp = self.client.get(reverse("ads:detail", args=[self.ad.pk]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, self.ad.contact)
+
+    def test_anonymous_list_redirects_to_login(self):
+        resp = self.client.get(reverse("ads:list"))
+        self.assertRedirects(
+            resp, f"{reverse('accounts:login')}?next={reverse('ads:list')}"
+        )
+
+    def test_authenticated_list_shows_contact(self):
+        self.client.force_login(self.buyer)
+        resp = self.client.get(reverse("ads:list"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, self.ad.contact)
+
+
+class OpenRedirectTests(TestCase):
+    """next и HTTP_REFERER валидируются через url_has_allowed_host_and_scheme."""
+
+    def setUp(self):
+        self.seller = User.objects.create_user(
+            username="seller", email="seller@test.local", password="SellerPass123!"
+        )
+        self.superuser = User.objects.create_superuser(
+            username="root", email="root@test.local", password="RootPass123!"
+        )
+        self.ad = make_published_ad(self.seller)
+
+    def test_confirm_delete_does_not_echo_external_next(self):
+        self.client.force_login(self.seller)
+        url = reverse("ads:delete", args=[self.ad.pk]) + "?next=https://evil.example.com"
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, "https://evil.example.com")
+        self.assertContains(resp, "/ads/my/")
+
+    def test_delete_post_with_external_next_redirects_to_fallback(self):
+        self.client.force_login(self.seller)
+        resp = self.client.post(
+            reverse("ads:delete", args=[self.ad.pk]),
+            {"next": "https://evil.example.com"},
+        )
+        self.assertRedirects(resp, reverse("ads:my_ads"))
+
+    def test_admin_delete_bad_referer_redirects_to_list(self):
+        self.client.force_login(self.superuser)
+        resp = self.client.post(
+            reverse("ads:admin_delete", args=[self.ad.pk]),
+            {},
+            HTTP_REFERER="https://evil.example.com",
+        )
+        self.assertRedirects(resp, reverse("ads:list"))
+
+
+class AdComplaintTests(TestCase):
+    """Жалобы: только POST, по одной на пользователя, только по активному объекту."""
+
+    def setUp(self):
+        self.seller = User.objects.create_user(
+            username="seller", email="seller@test.local", password="SellerPass123!"
+        )
+        self.complainant = User.objects.create_user(
+            username="complainant", email="complainant@test.local",
+            password="ComplaintPass123!",
+        )
+        self.ad = make_published_ad(self.seller)
+        self.superuser = User.objects.create_superuser(
+            username="root", email="root@test.local", password="RootPass123!"
+        )
+
+    def test_get_returns_405(self):
+        self.client.force_login(self.complainant)
+        resp = self.client.get(reverse("ads:complain", args=[self.ad.pk]))
+        self.assertEqual(resp.status_code, 405)
+
+    def test_complain_on_own_ad_forbidden(self):
+        self.client.force_login(self.seller)
+        resp = self.client.post(
+            reverse("ads:complain", args=[self.ad.pk]), {"reason": "Спам"}
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.assertFalse(
+            Complaint.objects.filter(user=self.seller, object_id=self.ad.pk).exists()
+        )
+
+    def test_complain_on_non_published_ad_forbidden(self):
+        self.ad.status = AdStatus.ARCHIVED
+        self.ad.save(update_fields=["status"])
+        self.client.force_login(self.complainant)
+        resp = self.client.post(
+            reverse("ads:complain", args=[self.ad.pk]), {"reason": "Спам"}
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.assertFalse(
+            Complaint.objects.filter(user=self.complainant, object_id=self.ad.pk).exists()
+        )
+
+    def test_repeat_complaint_blocked(self):
+        self.client.force_login(self.complainant)
+        resp = self.client.post(
+            reverse("ads:complain", args=[self.ad.pk]), {"reason": "Спам"}
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.assertTrue(
+            Complaint.objects.filter(user=self.complainant, object_id=self.ad.pk).exists()
+        )
+        self.ad.refresh_from_db()
+        self.assertTrue(self.ad.has_pending_complaint)
+
+        resp = self.client.post(
+            reverse("ads:complain", args=[self.ad.pk]), {"reason": "Мошенничество"}
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(
+            Complaint.objects.filter(user=self.complainant, object_id=self.ad.pk).count(),
+            1,
+        )
 
 
 class AdModerationPostOnlyTests(TestCase):

@@ -1,13 +1,16 @@
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 from django.views.generic import ListView
+from django_ratelimit.decorators import ratelimit
 
 from accounts.models import User
 from accounts.permissions import AdminRequiredMixin, NotBannedMixin, admin_required
+from core.models import Complaint
 from notifications.models import Notification, NotificationType
 from .models import Deal, Review
 
@@ -26,7 +29,16 @@ class ReviewForm(forms.ModelForm):
 
 @login_required
 def deal_reviews_view(request, deal_pk):
-    deal = get_object_or_404(Deal, pk=deal_pk)
+    deal = get_object_or_404(
+        Deal.objects.select_related("match__ad__seller", "match__request__buyer"),
+        pk=deal_pk,
+    )
+    user = request.user
+    is_participant = user.pk in (
+        deal.match.ad.seller_id, deal.match.request.buyer_id
+    )
+    if not (user.is_superuser or user.is_admin_role) and not is_participant:
+        raise PermissionDenied
     reviews = deal.reviews.select_related("author", "target")
     existing_author_ids = reviews.values_list("author_id", flat=True)
 
@@ -134,29 +146,42 @@ def review_delete_view(request, pk):
     return redirect("accounts:public_profile", pk=target_pk)
 
 
+@ratelimit(key="user", rate="10/h", method="POST", block=True)
+@require_POST
 @login_required
 def review_report_view(request, pk):
     review = get_object_or_404(Review, pk=pk)
     if request.user != review.target:
         raise PermissionDenied
-    if request.method == "POST":
-        reason = request.POST.get("reason", "").strip()
-        if not reason:
-            messages.error(request, "Опишите суть жалобы.")
-            return redirect("accounts:public_profile", pk=review.target_id)
-        review.reported = True
-        review.report_reason = reason
-        review.save(update_fields=["reported", "report_reason"])
-        for admin in User.objects.filter(role=User.Role.ADMIN):
-            Notification.objects.create(
-                user=admin,
-                notif_type=NotificationType.REVIEW_COMPLAINT_RECEIVED,
-                text=(
-                    f"Жалоба от {request.user.username} на отзыв "
-                    f"пользователя {review.author.username}: {reason}"
-                ),
-            )
-        messages.success(request, "Жалоба на отзыв отправлена администратору.")
+    if review.reported:
+        messages.error(request, "Жалоба на этот отзыв уже рассматривается.")
+        return redirect("accounts:public_profile", pk=review.target_id)
+    content_type = ContentType.objects.get_for_model(Review)
+    if Complaint.objects.filter(
+        user=request.user, content_type=content_type, object_id=review.pk
+    ).exists():
+        messages.error(request, "Вы уже отправили жалобу на этот отзыв.")
+        return redirect("accounts:public_profile", pk=review.target_id)
+    reason = request.POST.get("reason", "").strip()
+    if not reason:
+        messages.error(request, "Опишите суть жалобы.")
+        return redirect("accounts:public_profile", pk=review.target_id)
+    review.reported = True
+    review.report_reason = reason
+    review.save(update_fields=["reported", "report_reason"])
+    Complaint.objects.create(
+        user=request.user, content_object=review, reason=reason
+    )
+    for admin in User.objects.filter(role=User.Role.ADMIN):
+        Notification.objects.create(
+            user=admin,
+            notif_type=NotificationType.REVIEW_COMPLAINT_RECEIVED,
+            text=(
+                f"Жалоба от {request.user.username} на отзыв "
+                f"пользователя {review.author.username}: {reason}"
+            ),
+        )
+    messages.success(request, "Жалоба на отзыв отправлена администратору.")
     return redirect("accounts:public_profile", pk=review.target_id)
 
 

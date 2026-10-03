@@ -7,6 +7,44 @@ from django.utils import timezone
 from .models import AdminProfile, User
 
 
+class PublicProfileAccessTests(TestCase):
+    """Профиль неактивного пользователя не виден, email не раскрывается."""
+
+    def setUp(self):
+        self.alice = User.objects.create_user(
+            username="alice", email="alice@test.local",
+            password="AlicePass123!", first_name="Алиса",
+        )
+        self.bob = User.objects.create_user(
+            username="bob", email="bob@test.local", password="BobPass123!"
+        )
+        self.bob.is_active = False
+        self.bob.save(update_fields=["is_active"])
+        self.superuser = User.objects.create_superuser(
+            username="root", email="root@test.local", password="RootPass123!"
+        )
+
+    def test_anonymous_cannot_view_inactive_profile(self):
+        resp = self.client.get(reverse("accounts:public_profile", args=[self.bob.pk]))
+        self.assertEqual(resp.status_code, 404)
+
+    def test_regular_user_cannot_view_inactive_profile(self):
+        self.client.force_login(self.alice)
+        resp = self.client.get(reverse("accounts:public_profile", args=[self.bob.pk]))
+        self.assertEqual(resp.status_code, 404)
+
+    def test_admin_can_view_inactive_profile(self):
+        self.client.force_login(self.superuser)
+        resp = self.client.get(reverse("accounts:public_profile", args=[self.bob.pk]))
+        self.assertEqual(resp.status_code, 200)
+
+    def test_email_is_not_displayed(self):
+        resp = self.client.get(reverse("accounts:public_profile", args=[self.alice.pk]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, "alice@test.local")
+        self.assertContains(resp, "@alice")
+
+
 class PromoteAdminViewTests(TestCase):
     """Смена прав администратора — только POST и только суперпользователь."""
 

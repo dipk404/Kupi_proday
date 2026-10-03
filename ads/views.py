@@ -17,6 +17,7 @@ import logging
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
 from django.db import models
 from django.db.models import Q
@@ -27,6 +28,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
+from django_ratelimit.decorators import ratelimit
 
 from accounts.permissions import (
     AdminRequiredMixin,
@@ -37,6 +39,8 @@ from accounts.permissions import (
     object_owner_required,
 )
 from accounts.models import User
+from core.models import Complaint
+from core.safety import safe_referer
 from core.views import FilterListView, PageSizeMixin
 from notifications.models import Notification, NotificationType
 
@@ -193,8 +197,8 @@ class AdDeleteView(AdDeletePermissionMixin, DeleteView):
     model = Ad
     template_name = "ads/ad_confirm_delete.html"
 
-    def get_success_url(self):
-        next_url = self.request.POST.get("next") or self.request.GET.get("next")
+    def _safe_next(self):
+        next_url = self.request.GET.get("next") or self.request.POST.get("next")
         if next_url and url_has_allowed_host_and_scheme(
             next_url,
             allowed_hosts={self.request.get_host()},
@@ -202,6 +206,14 @@ class AdDeleteView(AdDeletePermissionMixin, DeleteView):
         ):
             return next_url
         return reverse_lazy("ads:my_ads")
+
+    def get_success_url(self):
+        return self._safe_next()
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["cancel_url"] = self._safe_next()
+        return ctx
 
     def form_valid(self, form):
         is_admin_action = self.request.user.is_admin_role or self.request.user.is_superuser
@@ -230,19 +242,31 @@ def ad_archive_toggle_view(request, pk, obj):
     return redirect("ads:my_ads")
 
 
-@login_required
+@ratelimit(key="user", rate="10/h", method="POST", block=True)
+@require_POST
 def ad_complain_view(request, pk):
     ad = get_object_or_404(Ad, pk=pk)
     if request.user == ad.seller:
         messages.error(request, "Нельзя пожаловаться на своё же объявление.")
         return redirect("ads:detail", pk=pk)
-    if request.method != "POST":
+    if ad.status != AdStatus.PUBLISHED:
+        messages.error(request, "На это объявление нельзя пожаловаться.")
         return redirect("ads:detail", pk=pk)
-
     reason = request.POST.get("reason", "").strip()
     if not reason:
         messages.error(request, "Опишите суть жалобы.")
         return redirect("ads:detail", pk=pk)
+
+    content_type = ContentType.objects.get_for_model(Ad)
+    if Complaint.objects.filter(
+        user=request.user, content_type=content_type, object_id=ad.pk
+    ).exists():
+        messages.error(request, "Вы уже отправили жалобу на это объявление.")
+        return redirect("ads:detail", pk=pk)
+
+    Complaint.objects.create(user=request.user, content_object=ad, reason=reason)
+    ad.has_pending_complaint = True
+    ad.save(update_fields=["has_pending_complaint"])
 
     admins = list(User.objects.filter(role=User.Role.ADMIN))
     if not admins:
@@ -259,8 +283,6 @@ def ad_complain_view(request, pk):
                 f"«{ad.product_name}»: {reason}"
             ),
         )
-    ad.has_pending_complaint = True
-    ad.save(update_fields=["has_pending_complaint"])
     messages.success(request, "Жалоба отправлена администратору.")
     return redirect("ads:detail", pk=pk)
 
@@ -274,7 +296,7 @@ def ad_admin_delete_view(request, pk):
         reason = request.POST.get("reason", "").strip()
         if not reason:
             messages.error(request, "Укажите причину удаления.")
-            return redirect(request.META.get("HTTP_REFERER", "ads:list"))
+            return redirect(safe_referer(request, "ads:list"))
         seller, product_name = ad.seller, ad.product_name
         ad.delete()
         Notification.objects.create(
@@ -359,7 +381,7 @@ def ad_toggle_favorite_view(request, pk):
         messages.info(request, "Убрано из избранного.")
     else:
         messages.success(request, "Добавлено в избранное.")
-    return redirect(request.META.get("HTTP_REFERER", "ads:list"))
+    return redirect(safe_referer(request, "ads:list"))
 
 
 @login_required

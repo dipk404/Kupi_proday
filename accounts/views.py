@@ -25,6 +25,7 @@ from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import EmailMultiAlternatives, send_mail
 from django.conf import settings
 from django.db import transaction
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -147,6 +148,11 @@ def public_profile_view(request, pk):
     """Публичная страница профиля пользователя (доступна без входа)."""
 
     user = get_object_or_404(User, pk=pk)
+    viewer_is_admin = request.user.is_authenticated and (
+        request.user.is_superuser or request.user.is_admin_role
+    )
+    if not viewer_is_admin and not user.is_active:
+        raise Http404("Профиль недоступен.")
     ads_count = Ad.objects.filter(
         seller=user, status__in=[AdStatus.PUBLISHED, AdStatus.ARCHIVED]
     ).count()
@@ -163,7 +169,7 @@ def public_profile_view(request, pk):
             "ads_count": ads_count,
             "requests_count": requests_count,
             "reviews_count": reviews_count,
-            "viewer_is_admin": request.user.is_authenticated and (request.user.is_superuser or request.user.is_admin_role),
+            "viewer_is_admin": viewer_is_admin,
             "reviews": Review.objects.filter(target=user).select_related("author").order_by("-created_at"),
         },
     )
