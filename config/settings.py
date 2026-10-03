@@ -222,10 +222,10 @@ AXES_DISABLE_ACCESS_LOG = True
 AXES_RESET_ON_SUCCESS = True
 
 # --- Логирование -------------------------------------------------------------
-import os
-
-LOG_DIR = config("LOG_DIR", default=str(BASE_DIR / "logs"))
-os.makedirs(LOG_DIR, exist_ok=True)
+# Каталог логов находится ВНЕ репозитория (по умолчанию — рядом с папкой
+# проекта), поэтому логи не попадают в рабочее дерево и не коммитятся.
+LOG_DIR = Path(config("LOG_DIR", default=str(BASE_DIR.parent / "kupi_prodai_logs")))
+LOG_DIR.mkdir(parents=True, exist_ok=True)
 
 LOGGING = {
     "version": 1,
@@ -240,8 +240,8 @@ LOGGING = {
         "console": {"class": "logging.StreamHandler"},
         "file": {
             "class": "logging.handlers.RotatingFileHandler",
-            "filename": os.path.join(LOG_DIR, "app.log"),
-            "maxBytes": 1024 * 1024,
+            "filename": str(LOG_DIR / "security.log"),
+            "maxBytes": 5 * 1024 * 1024,
             "backupCount": 5,
             "encoding": "utf-8",
             "formatter": "verbose",

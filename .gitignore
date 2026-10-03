@@ -1,16 +1,32 @@
+# Секреты и локальное окружение
 .env
+.env.*
+!.env.example
+
+# Виртуальные окружения
 .venv/
 venv/
 env/
-__pycache__/
-*.pyc
-*.pyo
-*.sqlite3
-staticfiles/
-media/
-.vscode/
-.idea/
+
+# Логи (дополнительно вынесены за пределы репозитория через LOG_DIR)
 *.log
-security.log
 logs/
-backup_before_django52.sql
+
+# Резервные копии базы данных
+*.sql
+
+# Загруженные пользователями файлы и собранная статика
+media/
+staticfiles/
+
+# Python
+__pycache__/
+*.py[cod]
+*.sqlite3
+
+# IDE
+.idea/
+.vscode/
+
+# Служебное состояние инструментов
+opencode-state/
