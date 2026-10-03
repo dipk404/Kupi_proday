@@ -8,6 +8,13 @@ Django settings for проекта «Купи-Продай».
 from pathlib import Path
 from decouple import config, Csv
 
+USE_PROXY = config("USE_PROXY", default=False, cast=bool)
+if USE_PROXY:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    CSRF_TRUSTED_ORIGINS = [
+        origin for origin in config("CSRF_TRUSTED_ORIGINS", default="", cast=Csv())
+    ]
+
 # ---------------------------------------------------------------------------
 # PyMySQL используется как драйвер MySQL вместо mysqlclient: он не требует
 # системных библиотек libmysqlclient-dev и одинаково хорошо работает на
@@ -122,9 +129,25 @@ DATABASES = {
         "PORT": config("DB_PORT", default="3306"),
         "OPTIONS": {
             "charset": "utf8mb4",
+            "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
         },
     }
 }
+
+# --- Кэш (django-ratelimit, ограничение частоты) ------------------------------
+import sys
+CACHES = {
+    "default": {
+        "BACKEND": config(
+            "CACHE_BACKEND",
+            default="django.core.cache.backends.db.DatabaseCache",
+        ),
+        "LOCATION": config("CACHE_LOCATION", default="ratelimit_cache"),
+    }
+}
+if "test" in sys.argv:
+    # Тесты должны работать без таблицы кэша в тестовой БД — locmem подходит.
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 
 # --- Кастомная модель пользователя --------------------------------------------
 # Задаётся один раз в начале проекта (ЛР16: класс Пользователь — базовый
@@ -138,10 +161,21 @@ LOGOUT_REDIRECT_URL = "/"
 # --- Валидация паролей ---------------------------------------------------------
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+     "OPTIONS": {"min_length": 12}},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
+
+# --- Хеширование паролей: Argon2 в приоритете ---------------------------------
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.Argon2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher",
+]
+
+# --- Сброс пароля ---------------------------------------------------------------
+PASSWORD_RESET_TIMEOUT = 86400  # ссылка для сброса пароля действительна 1 сутки
 
 # --- Email ---------------------------------------------------------------------
 EMAIL_BACKEND = config(
@@ -182,18 +216,35 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 # --- django-axes (brute-force protection) ------------------------------------
 AXES_FAILURE_LIMIT = 5
 AXES_COOLOFF_TIME = 1  # 1 hour
-AXES_LOCKOUT_PARAMETERS = ["username"]
-SILENCED_SYSTEM_CHECKS = ["axes.W006"]
+AXES_LOCKOUT_PARAMETERS = [["ip_address", "username"]]
+AXES_IPWARE_PROXY_COUNT = config("AXES_IPWARE_PROXY_COUNT", default=0, cast=int)
+AXES_DISABLE_ACCESS_LOG = True
+AXES_RESET_ON_SUCCESS = True
 
 # --- Логирование -------------------------------------------------------------
+import os
+
+LOG_DIR = config("LOG_DIR", default=str(BASE_DIR / "logs"))
+os.makedirs(LOG_DIR, exist_ok=True)
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
+    "formatters": {
+        "verbose": {
+            "format": "{asctime} {levelname} {name} {message}",
+            "style": "{",
+        },
+    },
     "handlers": {
         "console": {"class": "logging.StreamHandler"},
         "file": {
-            "class": "logging.FileHandler",
-            "filename": BASE_DIR / "security.log",
+            "class": "logging.handlers.RotatingFileHandler",
+            "filename": os.path.join(LOG_DIR, "app.log"),
+            "maxBytes": 1024 * 1024,
+            "backupCount": 5,
+            "encoding": "utf-8",
+            "formatter": "verbose",
         },
     },
     "loggers": {
@@ -209,13 +260,14 @@ LOGGING = {
 CONTENT_SECURITY_POLICY = {
     "DIRECTIVES": {
         "default-src": ("'self'",),
-        "style-src": ("'self'", "cdn.jsdelivr.net", "'unsafe-inline'"),
+        "style-src": ("'self'", "cdn.jsdelivr.net"),
         "script-src": ("'self'", "cdn.jsdelivr.net"),
         "img-src": ("'self'", "data:"),
         "font-src": ("'self'", "cdn.jsdelivr.net"),
         "connect-src": ("'self'", "cdn.jsdelivr.net"),
+        "frame-ancestors": ("'none'",),
+        "form-action": ("'self'",),
+        "base-uri": ("'self'",),
+        "object-src": ("'none'",),
     }
 }
-
-# --- django-ratelimit --------------------------------------------------------
-RATELIMIT_VIEW = None  # default HttpResponseForbidden

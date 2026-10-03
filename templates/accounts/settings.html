@@ -21,9 +21,15 @@
       <div class="card-body p-4">
         <h1 class="h4 mb-1">Настройки профиля</h1>
 
-        {% if pending_applies_at %}
+        {% if pending_applies_at and user.pending_phone %}
           <div class="alert alert-info mt-3">
-            Новые контактные данные вступят в силу {{ pending_applies_at|date:"d.m.Y H:i" }}.
+            Новый телефон будет применён автоматически {{ pending_applies_at|date:"d.m.Y H:i" }}.
+          </div>
+        {% endif %}
+        {% if user.pending_email %}
+          <div class="alert alert-warning mt-3">
+            Мы отправили письмо с подтверждением на новый email.
+            Он изменится после перехода по ссылке из письма.
           </div>
         {% endif %}
 
@@ -66,6 +72,14 @@
               {% include "partials/form_field.html" %}
             {% endfor %}
           {% endif %}
+
+          <div class="mb-3">
+            <label for="id_password" class="form-label">Текущий пароль</label>
+            <input type="password" name="password" id="id_password" class="form-control"
+                   autocomplete="current-password"
+                   placeholder="Нужен для смены email или телефона">
+            <div class="form-text">Для смены email или телефона необходимо ввести текущий пароль.</div>
+          </div>
 
           <button type="submit" class="btn btn-dark w-100 mt-3">Сохранить изменения</button>
         </form>

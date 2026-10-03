@@ -1,10 +1,366 @@
+import re
 from datetime import timedelta
 
+from django.core import mail
+from django.core.cache import cache
+from django.core.signing import Signer, b62_encode
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 
-from .models import AdminProfile, User
+from .models import AdminProfile, BannedContact, User
+
+
+def _sanitized(html):
+    """Убрать CSRF-токены, чтобы сравнивать ответы «байт в байт»."""
+    return re.sub(
+        r'name="csrfmiddlewaretoken" value="[^"]+"', "", html.decode("utf-8")
+    )
+
+
+def _neutralized(html, *values):
+    """Ответ без CSRF-токенов; единственное допустимое отличие — сам
+    введённый email/логин, который страница эхо-показывает пользователю."""
+    result = _sanitized(html)
+    for value in values:
+        result = result.replace(value, "ECHO_PLACEHOLDER")
+    return result
+
+
+def _extract_confirm_url(message):
+    match = re.search(r"(http://\S+confirm-contact/\S+)", message.body)
+    assert match, "В письме не найдена ссылка подтверждения email"
+    return match.group(1).strip()
+
+
+class RegistrationSecurityTests(TestCase):
+    """Регистрация не раскрывает существующие email/телефоны."""
+
+    def setUp(self):
+        self.alice = User.objects.create_user(
+            username="alice", email="alice@test.local",
+            password="AlicePass123!", phone="+375290000001",
+            email_confirmed=True,
+        )
+        self.register_url = reverse("accounts:register")
+        self.base_payload = {
+            "password1": "S3cretPassw0rd!",
+            "password2": "S3cretPassw0rd!",
+        }
+
+    def _post(self, username, email, phone):
+        data = dict(self.base_payload)
+        data.update({"username": username, "email": email, "phone": phone})
+        return self.client.post(self.register_url, data)
+
+    def tearDown(self):
+        # Регистрация и Axes используют кэш — чистим между тестами,
+        # чтобы ratelimit/блокировки не «перетекали».
+        cache.clear()
+        super().tearDown()
+
+    def test_existing_email_response_equals_fresh_response(self):
+        existing_after = self._post(
+            "first", "alice@test.local", "+375290000002"
+        )
+        fresh_after = self._post(
+            "second", "brand-new@test.local", "+375290000003"
+        )
+        self.assertEqual(existing_after.status_code, 200)
+        self.assertEqual(fresh_after.status_code, 200)
+        self.assertEqual(
+            _neutralized(existing_after.content, "alice@test.local"),
+            _neutralized(fresh_after.content, "brand-new@test.local"),
+        )
+
+    def test_existing_email_notifies_owner(self):
+        self._post("first", "alice@test.local", "+375290000002")
+        self.assertEqual(len(mail.outbox), 1)
+        msg = mail.outbox[0]
+        self.assertEqual(msg.subject, "Попытка регистрации — Купи-Продай")
+        self.assertEqual(msg.to, ["alice@test.local"])
+        self.assertIn("Войти в аккаунт", msg.alternatives[0][0])
+
+    def test_existing_phone_response_equals_fresh_response(self):
+        duplicate_phone = self._post(
+            "first", "another@test.local", "+375290000001"
+        )
+        self.assertEqual(duplicate_phone.status_code, 200)
+        # Ответ идентичен свежей регистрации (кроме эхо email), писем
+        # посторонним нет, аккаунт не создаётся.
+        fresh = self._post("second", "brand-new@test.local", "+375290000003")
+        self.assertEqual(
+            _neutralized(duplicate_phone.content, "another@test.local"),
+            _neutralized(fresh.content, "brand-new@test.local"),
+        )
+        self.assertFalse(User.objects.filter(email="another@test.local").exists())
+
+    def test_existing_email_sends_no_extra_letters(self):
+        self._post("first", "alice@test.local", "+375290000002")
+        # Письмо только владельцу уже существующего аккаунта.
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["alice@test.local"])
+
+    def test_phone_banned_is_rejected(self):
+        BannedContact.objects.create(phone="+375290000009")
+        resp = self._post("first", "new@test.local", "+375290000009")
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Регистрация с этим номером телефона")
+
+    def test_new_email_creates_unconfirmed_inactive_user(self):
+        self._post("first", "new@test.local", "+375290000003")
+        user = User.objects.get(email="new@test.local")
+        self.assertFalse(user.is_active)
+        self.assertFalse(user.email_confirmed)
+
+
+class LoginSecurityTests(TestCase):
+    """Логин: единый ответ, запрет для заблокированных и неподтверждённых."""
+
+    def setUp(self):
+        self.alice = User.objects.create_user(
+            username="alice", email="alice@test.local",
+            password="AlicePass123!", email_confirmed=True,
+        )
+        self.login_url = reverse("accounts:login")
+
+    def tearDown(self):
+        cache.clear()
+        super().tearDown()
+
+    def test_unknown_email_and_bad_password_give_same_response(self):
+        resp_known = self.client.post(self.login_url, {
+            "username": "alice@test.local", "password": "wrongpass",
+        })
+        resp_unknown = self.client.post(self.login_url, {
+            "username": "nobody@test.local", "password": "wrongpass",
+        })
+        self.assertEqual(resp_known.status_code, 200)
+        self.assertEqual(resp_unknown.status_code, 200)
+        self.assertEqual(
+            _neutralized(resp_known.content, "alice@test.local"),
+            _neutralized(resp_unknown.content, "nobody@test.local"),
+        )
+
+    def test_blocked_user_cannot_login(self):
+        self.alice.is_blocked = True
+        self.alice.save(update_fields=["is_blocked"])
+        resp = self.client.post(self.login_url, {
+            "username": "alice@test.local", "password": "AlicePass123!",
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_unconfirmed_user_cannot_login(self):
+        self.alice.is_active = False
+        self.alice.email_confirmed = False
+        self.alice.save(update_fields=["is_active", "email_confirmed"])
+        resp = self.client.post(self.login_url, {
+            "username": "alice@test.local", "password": "AlicePass123!",
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+
+class ConfirmEmailTests(TestCase):
+    """Подтверждение регистрации размечает email_confirmed."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="alice", email="alice@test.local", password="AlicePass123!",
+        )
+        self.user.is_active = False
+        self.user.email_confirmed = False
+        self.user.save(update_fields=["is_active", "email_confirmed"])
+
+    def test_confirm_email_activates_and_marks_confirmed(self):
+        uidb64 = urlsafe_base64_encode(force_bytes(self.user.pk))
+        from django.contrib.auth.tokens import default_token_generator
+        token = default_token_generator.make_token(self.user)
+        resp = self.client.get(
+            reverse("accounts:confirm_email", kwargs={"uidb64": uidb64, "token": token})
+        )
+        self.assertRedirects(resp, reverse("core:home"))
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.is_active)
+        self.assertTrue(self.user.email_confirmed)
+
+
+class ContactChangeTests(TestCase):
+    """Смена контактов: пароль для email/телефона, email — по ссылке."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="alice", email="alice@old.local",
+            password="AlicePass123!", first_name="Алиса",
+            phone="+375290000001", email_confirmed=True,
+        )
+
+    def _post_settings(self, **overrides):
+        data = {
+            "first_name": "Алиса",
+            "email": "alice@old.local",
+            "phone": "+375290000001",
+            "password": "AlicePass123!",
+        }
+        data.update(overrides)
+        return self.client.post(reverse("accounts:settings"), data)
+
+    def test_email_change_requires_current_password(self):
+        self.client.force_login(self.user)
+        resp = self._post_settings(
+            email="alice@new.local", password="wrongpassword",
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Для смены email или телефона введите текущий пароль")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "alice@old.local")
+        self.assertIsNone(self.user.pending_email)
+
+    def test_email_change_confirms_via_link(self):
+        self.client.force_login(self.user)
+        resp = self._post_settings(email="alice@new.local")
+        self.assertRedirects(resp, reverse("accounts:settings"))
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "alice@old.local")
+        self.assertEqual(self.user.pending_email, "alice@new.local")
+
+        self.assertEqual(len(mail.outbox), 1)
+        msg = mail.outbox[0]
+        self.assertEqual(msg.to, ["alice@new.local"])
+        url = _extract_confirm_url(msg)
+
+        resp = self.client.get(url)
+        self.assertRedirects(resp, reverse("accounts:settings"))
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "alice@new.local")
+        self.assertEqual(self.user.pending_email, "")
+        # Уведомление на старый адрес.
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(mail.outbox[1].to, ["alice@old.local"])
+
+    def test_confirm_contact_change_invalid_payload(self):
+        payload = urlsafe_base64_encode(force_bytes("not-a-valid-token"))
+        resp = self.client.get(
+            reverse("accounts:confirm_contact_change", kwargs={"payload": payload})
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Ссылка недействительна или устарела")
+
+    def test_confirm_contact_change_expired(self):
+        self.user.pending_email = "alice@new.local"
+        self.user.save(update_fields=["pending_email"])
+        raw = f"{self.user.pk}|alice@new.local"
+        # Истёкший, но корректно подписанный токен: метка времени = 0.
+        old_signed = Signer().sign(f"{raw}:{b62_encode(0)}")
+        payload = urlsafe_base64_encode(force_bytes(old_signed))
+        resp = self.client.get(
+            reverse("accounts:confirm_contact_change", kwargs={"payload": payload})
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Ссылка недействительна или устарела")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "alice@old.local")
+
+    def test_phone_change_requires_password(self):
+        self.client.force_login(self.user)
+        resp = self._post_settings(phone="+375290000002", password="wrongpassword")
+        self.assertContains(resp, "Для смены email или телефона введите текущий пароль")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.phone, "+375290000001")
+        self.assertIsNone(self.user.pending_phone)
+
+    def test_phone_change_set_pending_and_applies_later(self):
+        self.client.force_login(self.user)
+        resp = self._post_settings(phone="+375290000002")
+        self.assertRedirects(resp, reverse("accounts:settings"))
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.phone, "+375290000001")
+        self.assertEqual(self.user.pending_phone, "+375290000002")
+        self.assertIsNotNone(self.user.pending_change_requested_at)
+
+        # Через 4 дня middleware применяет телефон.
+        self.user.pending_change_requested_at = timezone.now() - timedelta(days=4)
+        self.user.save(update_fields=["pending_change_requested_at"])
+        self.client.get(reverse("core:home"))
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.phone, "+375290000002")
+        self.assertEqual(self.user.pending_phone, "")
+
+    def test_resave_profile_does_not_reset_pending(self):
+        self.client.force_login(self.user)
+        self._post_settings(email="alice@new.local")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.pending_email, "alice@new.local")
+
+        # Повторное сохранение без изменений контактов.
+        self._post_settings()
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.pending_email, "alice@new.local")
+
+
+class PendingContactMiddlewareTests(TestCase):
+    """Email не применяется автоматически, телефон — применяется."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="alice", email="alice@old.local",
+            password="AlicePass123!", phone="+375290000001",
+            email_confirmed=True,
+        )
+
+    def test_pending_email_never_applies_automatically(self):
+        self.user.pending_email = "alice@new.local"
+        self.user.pending_change_requested_at = timezone.now() - timedelta(days=5)
+        self.user.save(update_fields=["pending_email", "pending_change_requested_at"])
+        self.client.force_login(self.user)
+        self.client.get(reverse("core:home"))
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "alice@old.local")
+        self.assertEqual(self.user.pending_email, "alice@new.local")
+
+    def test_pending_phone_applies_after_delay(self):
+        self.user.pending_phone = "+375290000002"
+        self.user.pending_change_requested_at = timezone.now() - timedelta(days=5)
+        self.user.save(update_fields=["pending_phone", "pending_change_requested_at"])
+        self.client.force_login(self.user)
+        self.client.get(reverse("core:home"))
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.phone, "+375290000002")
+        self.assertEqual(self.user.pending_phone, "")
+
+
+class UserBlockIsBlockedTests(TestCase):
+    """Блокировка переключает is_blocked, не трогая is_active."""
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            username="root", email="root@test.local", password="RootPass123!"
+        )
+        self.target = User.objects.create_user(
+            username="target", email="target@test.local",
+            password="TargetPass123!", email_confirmed=True,
+        )
+
+    def test_block_toggles_is_blocked_only(self):
+        self.client.force_login(self.admin)
+        self.client.post(reverse("accounts:user_block", args=[self.target.pk]))
+        self.target.refresh_from_db()
+        self.assertTrue(self.target.is_blocked)
+        self.assertTrue(self.target.is_active)
+
+        self.client.post(reverse("accounts:user_block", args=[self.target.pk]))
+        self.target.refresh_from_db()
+        self.assertFalse(self.target.is_blocked)
+
+    def test_blocked_user_redirected_by_middleware(self):
+        self.target.is_blocked = True
+        self.target.save(update_fields=["is_blocked"])
+        self.client.force_login(self.target)
+        resp = self.client.get(reverse("ads:list"))
+        self.assertRedirects(resp, reverse("core:home"))
 
 
 class PublicProfileAccessTests(TestCase):

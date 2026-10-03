@@ -65,7 +65,7 @@
         <form method="post" action="{% url 'accounts:user_block' profile_user.pk %}">
           {% csrf_token %}
           <button type="submit" class="btn btn-sm btn-outline-warning">
-            {% if profile_user.is_active %}Заблокировать вход{% else %}Разблокировать вход{% endif %}
+            {% if profile_user.is_blocked %}Разблокировать вход{% else %}Заблокировать вход{% endif %}
           </button>
         </form>
         <a href="{% url 'accounts:user_ban' profile_user.pk %}" class="btn btn-sm btn-outline-warning">Бан</a>

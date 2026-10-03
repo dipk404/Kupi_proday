@@ -4,7 +4,7 @@ from django.contrib import admin
 from django.urls import include, path
 from decouple import config
 
-admin_path = config("ADMIN_URL", default="admin/")
+admin_path = config("ADMIN_URL", default="admins/")
 
 urlpatterns = [
     path(admin_path, admin.site.urls),

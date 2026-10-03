@@ -29,6 +29,12 @@ PHONE_TAKEN_MSG = "Пользователь с таким номером тел�
 
 
 class LoginForm(AuthenticationForm):
+    error_messages = {
+        "invalid_login": "Введите корректный email и пароль. "
+                         "Оба поля чувствительны к регистру.",
+        "inactive": "Этот аккаунт неактивен.",
+    }
+
     username = forms.EmailField(
         label="Email",
         widget=forms.EmailInput(attrs={
@@ -42,6 +48,17 @@ class LoginForm(AuthenticationForm):
         widget=forms.PasswordInput(attrs={"class": "form-control"}),
     )
 
+    def confirm_login_allowed(self, user):
+        # Заблокированному администрацией или не подтвердившему email
+        # пользователю вход запрещён — сообщение не раскрывает причину.
+        if user.is_blocked or not user.email_confirmed:
+            raise forms.ValidationError(
+                self.error_messages["invalid_login"],
+                code="invalid_login",
+                params={"username": self.username_field.verbose_name},
+            )
+        super().confirm_login_allowed(user)
+
     def clean(self):
         email = self.cleaned_data.get("username")
         password = self.cleaned_data.get("password")
@@ -49,6 +66,9 @@ class LoginForm(AuthenticationForm):
         if email and password:
             user_obj = User.objects.filter(email__iexact=email).first()
             if user_obj is None:
+                # Выполняем фиктивное хеширование, чтобы время ответа
+                # не раскрывало существование аккаунта.
+                User().set_password(password)
                 raise self.get_invalid_login_error()
 
             self.user_cache = authenticate(
@@ -83,6 +103,14 @@ class RegistrationForm(UserCreationForm):
         for name, field in self.fields.items():
             field.widget.attrs["class"] = "form-control"
 
+    def validate_unique(self):
+        # Email/телефон проверяются отдельно во view, чтобы ответ для
+        # существующего и нового аккаунта был одинаковым (без раскрытия).
+        try:
+            self.instance.validate_unique(exclude=["email", "phone"])
+        except forms.ValidationError as e:
+            self._update_errors(e)
+
     def clean_email(self):
         email = self.cleaned_data["email"]
         if BannedContact.objects.filter(email__iexact=email).exists():
@@ -94,8 +122,6 @@ class RegistrationForm(UserCreationForm):
     def clean_phone(self):
         phone = self.cleaned_data.get("phone")
         if phone:
-            if User.objects.filter(phone=phone).exists():
-                raise forms.ValidationError(PHONE_TAKEN_MSG)
             if BannedContact.objects.filter(phone=phone).exists():
                 raise forms.ValidationError(
                     "Регистрация с этим номером телефона заблокирована администрацией."
@@ -108,6 +134,7 @@ class RegistrationForm(UserCreationForm):
         user.phone = self.cleaned_data["phone"]
         user.role = User.Role.USER
         user.is_active = False
+        user.email_confirmed = False
         if commit:
             user.save()
         return user
@@ -131,6 +158,10 @@ class UserProfileForm(forms.ModelForm):
     def clean_email(self):
         email = self.cleaned_data.get("email")
         if email:
+            if BannedContact.objects.filter(email__iexact=email).exists():
+                raise forms.ValidationError(
+                    "Регистрация с этим email заблокирована администрацией."
+                )
             qs = User.objects.filter(email__iexact=email).exclude(pk=self.instance.pk)
             if qs.exists():
                 raise forms.ValidationError("Пользователь с таким email уже зарегистрирован.")
@@ -139,6 +170,10 @@ class UserProfileForm(forms.ModelForm):
     def clean_phone(self):
         phone = self.cleaned_data.get("phone")
         if phone:
+            if BannedContact.objects.filter(phone=phone).exists():
+                raise forms.ValidationError(
+                    "Регистрация с этим номером телефона заблокирована администрацией."
+                )
             qs = User.objects.filter(phone=phone).exclude(pk=self.instance.pk)
             if qs.exists():
                 raise forms.ValidationError(PHONE_TAKEN_MSG)

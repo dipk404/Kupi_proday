@@ -62,6 +62,8 @@ class User(AbstractUser):
         "Роль", max_length=16, choices=Role.choices, default=Role.USER
     )
     banned_until = models.DateTimeField("Заблокирован до", null=True, blank=True)
+    email_confirmed = models.BooleanField("Email подтверждён", default=False)
+    is_blocked = models.BooleanField("Заблокирован администрацией", default=False)
     pending_email = models.EmailField("Ожидающий email", null=True, blank=True)
     pending_phone = models.CharField(
         "Ожидающий телефон", max_length=32, blank=True, null=True

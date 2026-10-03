@@ -1,0 +1,42 @@
+.card,
+.btn-row,
+form {
+  overflow-wrap: break-word;
+}
+
+.star-rating {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  font-size: 1.5rem;
+}
+.star-rating input {
+  display: none;
+}
+.star-rating label {
+  color: #ccc;
+  cursor: pointer;
+  padding: 0 2px;
+}
+.star-rating input:checked ~ label,
+.star-rating label:hover,
+.star-rating label:hover ~ label {
+  color: #f5b301;
+}
+
+.badge-nav {
+  font-size: 0.6rem;
+  padding: 2px 5px;
+}
+
+.ad-detail-image {
+  max-height: 400px;
+}
+
+.detail-th {
+  width: 240px;
+}
+
+.hero-icon {
+  font-size: 4rem;
+}

@@ -23,6 +23,7 @@ from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import EmailMultiAlternatives, send_mail
+from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 from django.conf import settings
 from django.db import transaction
 from django.http import Http404
@@ -30,7 +31,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.encoding import force_bytes
+from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.views.decorators.http import require_POST
 from django_ratelimit.decorators import ratelimit
@@ -55,17 +56,24 @@ def register_view(request):
         form = RegistrationForm(request.POST)
         if form.is_valid():
             email = form.cleaned_data["email"]
+            phone = form.cleaned_data["phone"]
             existing = User.objects.filter(email__iexact=email).first()
 
             if existing is not None:
-                # Не подтверждаем и не опровергаем существование аккаунта
+                # Не подтверждаем и не опровергаем существование аккаунта:
+                # шлём письмо владельцу и показываем тот же «пустой» экран,
+                # что и при успешной регистрации.
+                login_url = request.build_absolute_uri(reverse("accounts:login"))
+                context = {
+                    "username": existing.username,
+                    "email": existing.email,
+                    "login_url": login_url,
+                }
                 text_body = render_to_string(
-                    "accounts/email/already_registered.txt",
-                    {"username": existing.username},
+                    "accounts/email/already_registered.txt", context
                 )
                 html_body = render_to_string(
-                    "accounts/email/already_registered.html",
-                    {"username": existing.username},
+                    "accounts/email/already_registered.html", context
                 )
                 email_msg = EmailMultiAlternatives(
                     subject="Попытка регистрации — Купи-Продай",
@@ -77,9 +85,12 @@ def register_view(request):
                 try:
                     email_msg.send(fail_silently=False)
                 except Exception:
-                    logger.exception(
-                        "Не удалось отправить письмо о повторной регистрации на %s", email
-                    )
+                    logger.exception("Не удалось отправить письмо о повторной регистрации")
+                return render(request, "accounts/check_email.html", {"email": email})
+
+            if User.objects.filter(phone=phone).exists():
+                # Ответ не раскрывает факт регистрации телефона — тот же экран,
+                # письма посторонним не отправляются.
                 return render(request, "accounts/check_email.html", {"email": email})
 
             try:
@@ -96,12 +107,12 @@ def register_view(request):
                     send_mail(
                         subject="Подтверждение регистрации на Купи-Продай",
                         message=(
-                            f"Здравствуйте, {user.email}!\n\n"
+                            f"Здравствуйте, {user.username}!\n\n"
                             f"Для завершения регистрации перейдите по ссылке:\n"
                             f"{confirm_url}\n\n"
                             f"Ссылка действительна 1 день.\n\n"
                             f"Если вы не регистрировались на нашем сайте, просто "
-                            f"проигнорируйте это письмо."
+                            f"игнорируйте это письмо."
                         ),
                         from_email=settings.DEFAULT_FROM_EMAIL,
                         recipient_list=[user.email],
@@ -109,7 +120,7 @@ def register_view(request):
                     )
                 return render(request, "accounts/check_email.html", {"email": user.email})
             except Exception:
-                logger.exception("Ошибка при регистрации пользователя %s", email)
+                logger.exception("Ошибка при регистрации пользователя")
                 messages.error(
                     request,
                     "Не удалось отправить письмо с подтверждением "
@@ -136,7 +147,8 @@ def confirm_email_view(request, uidb64, token):
             messages.info(request, "Аккаунт уже активирован. Войдите в систему.")
             return redirect("accounts:login")
         user.is_active = True
-        user.save(update_fields=["is_active"])
+        user.email_confirmed = True
+        user.save(update_fields=["is_active", "email_confirmed"])
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
         messages.success(request, "Email успешно подтверждён. Добро пожаловать!")
         return redirect("core:home")
@@ -194,26 +206,26 @@ def user_block_view(request, pk):
     if target.is_superuser:
         messages.error(request, "Нельзя заблокировать суперпользователя.")
         return redirect("accounts:user_list")
-    target.is_active = not target.is_active
-    target.save(update_fields=["is_active"])
+    target.is_blocked = not target.is_blocked
+    target.save(update_fields=["is_blocked"])
     Notification.objects.create(
         user=target,
         notif_type=(
             NotificationType.ACCOUNT_BLOCKED
-            if not target.is_active else NotificationType.ACCOUNT_UNBLOCKED
+            if target.is_blocked else NotificationType.ACCOUNT_UNBLOCKED
         ),
         text=(
-            "Ваш аккаунт деактивирован администратором."
-            if not target.is_active
+            "Ваш аккаунт заблокирован администратором."
+            if target.is_blocked
             else "Ваш аккаунт снова активирован."
         ),
     )
-    action = "разблокирован" if target.is_active else "заблокирован"
+    action = "заблокирован" if target.is_blocked else "разблокирован"
     logger.info("Админ %s %s вход для %s", request.user.username, action, target.username)
     messages.success(
         request,
         f"Пользователь «{target.email}» "
-        f"{'разблокирован' if target.is_active else 'заблокирован'}.",
+        f"{'заблокирован' if target.is_blocked else 'разблокирован'}.",
     )
     return redirect("accounts:user_list")
 
@@ -388,66 +400,87 @@ def banned_contact_unban_view(request, pk):
 @login_required
 def settings_view(request):
     user = request.user
-    seller_form = None
     seller_profile = getattr(user, "seller_profile", None)
 
     # Снимок старых значений ДО создания формы — ModelForm с
     # instance=user мутирует user.email/user.phone уже во время
-    # is_valid(), поэтому сравнивать нужно именно с этим снимком,
-    # а не с user.email после валидации.
+    # is_valid(), поэтому сравнивать нужно именно с этим снимком.
     old_email = user.email
     old_phone = user.phone
 
-    if request.method == "POST":
-        user_form = UserProfileForm(request.POST, instance=user)
-        forms_valid = user_form.is_valid()
-        if seller_profile is not None:
-            seller_form = SellerProfileForm(request.POST, instance=seller_profile)
-            forms_valid = forms_valid and seller_form.is_valid()
+    user_form = UserProfileForm(
+        request.POST if request.method == "POST" else None, instance=user
+    )
+    seller_form = (
+        SellerProfileForm(
+            request.POST if request.method == "POST" else None,
+            instance=seller_profile,
+        )
+        if seller_profile is not None else None
+    )
 
-        if forms_valid:
-            new_email = user_form.cleaned_data.get("email")
-            new_phone = user_form.cleaned_data.get("phone")
-            contact_changed = False
+    if (
+        request.method == "POST"
+        and user_form.is_valid()
+        and (seller_form is None or seller_form.is_valid())
+    ):
+        new_email = user_form.cleaned_data.get("email")
+        new_phone = user_form.cleaned_data.get("phone")
+        email_changed = bool(new_email and new_email.lower() != old_email.lower())
+        phone_changed = bool(new_phone and new_phone != old_phone)
 
-            # На этом этапе user.email/user.phone УЖЕ изменены
-            # Django-формой — откатываем на старые значения и
-            # переносим новые в pending-поля.
-            if new_email and new_email != old_email:
+        if (email_changed or phone_changed) and not user.check_password(
+            request.POST.get("password", "")
+        ):
+            # Откатываем мутацию, произведённую формой, и рендерим ошибку.
+            user.email = old_email
+            user.phone = old_phone
+            messages.error(
+                request, "Для смены email или телефона введите текущий пароль."
+            )
+        else:
+            if email_changed:
+                # Email применяется только после клика по ссылке из письма,
+                # отправленного на новый адрес. Текущий email не трогаем.
                 user.email = old_email
                 user.pending_email = new_email
-                user.pending_change_requested_at = timezone.now()
-                contact_changed = True
-            else:
-                user.pending_email = ""
-
-            if new_phone and new_phone != old_phone:
+            if phone_changed:
+                # Телефон применяется автоматически через 3 дня.
                 user.phone = old_phone
                 user.pending_phone = new_phone
+            if email_changed or phone_changed:
                 user.pending_change_requested_at = timezone.now()
-                contact_changed = True
-            else:
-                user.pending_phone = ""
 
             user.save()
             if seller_form is not None:
                 seller_form.save()
 
-            if contact_changed:
+            if email_changed:
+                try:
+                    _send_email_change_confirmation(request, user, new_email)
+                    messages.info(
+                        request,
+                        "На новый email отправлено письмо с подтверждением. "
+                        "Email изменится после перехода по ссылке из письма.",
+                    )
+                except Exception:
+                    logger.exception("Не удалось отправить письмо для подтверждения email")
+                    user.pending_email = ""
+                    user.pending_change_requested_at = None
+                    user.save(update_fields=["pending_email", "pending_change_requested_at"])
+                    messages.error(
+                        request,
+                        "Не удалось отправить письмо для подтверждения нового email. "
+                        "Попробуйте ещё раз.",
+                    )
+            elif phone_changed:
                 messages.info(
                     request,
-                    "Изменения email/телефона вступят в силу через 3 дня. "
-                    "До этого момента действуют текущие данные.",
+                    "Новый телефон будет применён автоматически через 3 дня.",
                 )
             else:
                 messages.success(request, "Профиль успешно обновлён.")
             return redirect("accounts:settings")
-    else:
-        user_form = UserProfileForm(instance=user)
-        seller_form = (
-            SellerProfileForm(instance=seller_profile)
-            if seller_profile is not None else None
-        )
 
     return render(
         request,
@@ -475,6 +508,90 @@ def settings_view(request):
             ),
         },
     )
+
+
+CONTACT_CHANGE_MAX_AGE = timedelta(days=1)
+_contact_change_signer = TimestampSigner()
+
+
+def _send_email_change_confirmation(request, user, new_email):
+    """Отправить письмо с ссылкой подтверждения на новый email."""
+    signed = _contact_change_signer.sign(f"{user.pk}|{new_email}")
+    payload = urlsafe_base64_encode(force_bytes(signed))
+    confirm_url = request.build_absolute_uri(
+        reverse("accounts:confirm_contact_change", kwargs={"payload": payload})
+    )
+    send_mail(
+        subject="Подтвердите новый email — Купи-Продай",
+        message=(
+            f"Здравствуйте, {user.username}!\n\n"
+            f"Вы запросили смену email аккаунта на «Купи-Продай».\n\n"
+            f"Текущий email: {user.email}\n"
+            f"Новый email: {new_email}\n\n"
+            f"Чтобы подтвердить новый адрес, перейдите по ссылке:\n"
+            f"{confirm_url}\n\n"
+            f"Ссылка действительна на протяжении суток. "
+            f"Если это были не вы — просто игнорируйте письмо, "
+            f"email останется прежним."
+        ),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[new_email],
+        fail_silently=False,
+    )
+
+
+def _notify_old_email_changed(request, user, old_email):
+    """Уведомить старый адрес после успешной смены email."""
+    try:
+        send_mail(
+            subject="Email изменён — Купи-Продай",
+            message=(
+                f"Здравствуйте!\n\n"
+                f"Email для вашего аккаунта на «Купи-Продай» изменён:\n"
+                f"{old_email} -> {user.email}\n\n"
+                f"Если это сделали не вы — как можно скорее свяжитесь "
+                f"с поддержкой и восстановите доступ.\n"
+                f"Если это были вы — ничего делать не нужно."
+            ),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[old_email],
+            fail_silently=False,
+        )
+    except Exception:
+        logger.exception("Не удалось отправить уведомление о смене email")
+
+
+def confirm_contact_change_view(request, payload):
+    """Применяет новый email после перехода по ссылке из письма."""
+    user = None
+    new_email = None
+    try:
+        value = force_str(urlsafe_base64_decode(payload))
+        unsigned = _contact_change_signer.unsign(
+            value, max_age=CONTACT_CHANGE_MAX_AGE.total_seconds()
+        )
+        user_pk, new_email = unsigned.rsplit("|", 1)
+        user = User.objects.filter(pk=user_pk).first()
+    except (BadSignature, SignatureExpired, ValueError, TypeError, UnicodeDecodeError):
+        user = None
+
+    if (
+        user is None
+        or not user.pending_email
+        or user.pending_email.lower() != new_email.lower()
+    ):
+        return render(request, "accounts/confirm_contact_invalid.html")
+
+    old_email = user.email
+    user.email = user.pending_email
+    user.pending_email = ""
+    if not user.pending_phone:
+        user.pending_change_requested_at = None
+    user.save(update_fields=["email", "pending_email", "pending_change_requested_at"])
+    _notify_old_email_changed(request, user, old_email)
+    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    messages.success(request, "Новый email подтверждён и применён.")
+    return redirect("accounts:settings")
 
 
 @login_required

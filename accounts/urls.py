@@ -53,6 +53,11 @@ urlpatterns = [
         name="confirm_email",
     ),
     path(
+        "confirm-contact/<str:payload>/",
+        views.confirm_contact_change_view,
+        name="confirm_contact_change",
+    ),
+    path(
         "password-reset/",
         RateLimitedPasswordResetView.as_view(
             template_name="accounts/password_reset_form.html",

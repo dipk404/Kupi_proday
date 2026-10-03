@@ -12,4 +12,5 @@ media/
 .idea/
 *.log
 security.log
+logs/
 backup_before_django52.sql
