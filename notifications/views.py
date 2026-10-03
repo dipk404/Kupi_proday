@@ -15,7 +15,9 @@ from .models import Notification, NotificationType
 
 @login_required
 def notification_list_view(request):
-    notifications = request.user.notifications.all()
+    # match/ad/buy_request — по одному JOIN, чтобы переход по уведомлению
+    # не добирал связанный объект отдельным запросом на каждую строку.
+    notifications = request.user.notifications.select_related("match", "ad", "buy_request")
     has_unread = notifications.filter(is_read=False).exists()
     return render(request, "notifications/notification_list.html", {
         "notifications": notifications,

@@ -1,8 +1,10 @@
-import io
+﻿import io
 import re
+from unittest import mock
 import shutil
 import tempfile
 
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
@@ -10,6 +12,7 @@ from PIL import Image
 
 from accounts.models import User
 from core.models import Complaint
+from notifications.models import Notification, NotificationType
 from .forms import AdForm
 from .models import Ad, AdStatus
 
@@ -334,3 +337,83 @@ class AdFieldValidatorTests(TestCase):
     def test_zero_price_allowed(self):
         form = AdForm(data=_valid_ad_form_data(price="0"))
         self.assertTrue(form.is_valid(), form.errors)
+
+class AdAdminActionTests(TestCase):
+    """Действие админки «Опубликовать» — переход publish() и уведомление автору."""
+
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(
+            username="root", email="root@test.local", password="RootPass123!"
+        )
+        self.seller = User.objects.create_user(
+            username="seller", email="seller@test.local", password="SellerPass123!"
+        )
+        self.ad = make_published_ad(
+            self.seller, product_name="Яблоки сорт Фуджи", status=AdStatus.MODERATION
+        )
+        cache.clear()
+
+    def tearDown(self):
+        cache.clear()
+        super().tearDown()
+
+    def _run_action(self, action):
+        return self.client.post(
+            reverse("admin:ads_ad_changelist"),
+            {"action": action, "_selected_action": [str(self.ad.pk)], "index": "0"},
+        )
+
+    def test_make_published_uses_publish_and_notifies(self):
+        with mock.patch.object(
+            Ad, "publish", autospec=True,
+            side_effect=lambda ad: Ad.objects.filter(pk=ad.pk).update(
+                status=AdStatus.PUBLISHED
+            ),
+        ) as publish_mock:
+            self.client.force_login(self.superuser)
+            resp = self._run_action("make_published")
+        self.assertEqual(resp.status_code, 302)
+        publish_mock.assert_called_once()
+        self.ad.refresh_from_db()
+        self.assertEqual(self.ad.status, AdStatus.PUBLISHED)
+        note = Notification.objects.filter(
+            user=self.seller, notif_type=NotificationType.AD_APPROVED
+        ).first()
+        self.assertIsNotNone(note, "автор не получил AD_APPROVED")
+        self.assertEqual(note.ad_id, self.ad.pk)
+
+    def test_make_published_without_complaint_sends_notification(self):
+        self.client.force_login(self.superuser)
+        self._run_action("make_published")
+        self.ad.refresh_from_db()
+        self.assertEqual(self.ad.status, AdStatus.PUBLISHED)
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.seller, notif_type=NotificationType.AD_APPROVED, ad=self.ad
+            ).exists()
+        )
+
+    def test_make_published_clears_pending_complaint_without_extra_notification(self):
+        self.ad.has_pending_complaint = True
+        self.ad.save(update_fields=["has_pending_complaint"])
+        self.client.force_login(self.superuser)
+        self._run_action("make_published")
+        self.ad.refresh_from_db()
+        self.assertEqual(self.ad.status, AdStatus.PUBLISHED)
+        self.assertFalse(self.ad.has_pending_complaint)
+        self.assertFalse(
+            Notification.objects.filter(
+                user=self.seller, notif_type=NotificationType.AD_APPROVED
+            ).exists()
+        )
+
+    def test_already_published_ad_is_not_touched(self):
+        self.ad.status = AdStatus.PUBLISHED
+        self.ad.save(update_fields=["status"])
+        self.client.force_login(self.superuser)
+        self._run_action("make_published")
+        self.assertFalse(
+            Notification.objects.filter(
+                user=self.seller, notif_type=NotificationType.AD_APPROVED
+            ).exists()
+        )

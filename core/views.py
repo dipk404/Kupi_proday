@@ -15,7 +15,7 @@ admin_dashboard_view — единая панель администратора:
 
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.http import urlencode
@@ -73,6 +73,18 @@ class FilterListView(LoginRequiredMixin, PageSizeMixin, ListView):
     def get_queryset(self):
         self.show_mine = self.mine_only or self.request.GET.get("mine") == "1"
         qs = self._get_mine_qs() if self.show_mine else self._get_public_qs()
+        if self.show_mine:
+            # В режиме «мои» показывается кнопка «Совпадений: N», а в шапке —
+            # автор, поэтому тянем владельца и счётчик совпадений одним запросом.
+            if self.owner_field:
+                qs = qs.select_related(self.owner_field)
+            qs = qs.annotate(matches_count=Count("matches"))
+            # Аннотация с агрегатом переводит запрос в GROUP BY, и Django
+            # отбрасывает Meta.ordering — возвращаем его явно, иначе
+            # пагинация может «плыть» между страницами.
+            ordering = self.model._meta.ordering
+            if ordering:
+                qs = qs.order_by(*ordering)
         if self.show_mine and self.status_choices:
             status_filter = self.request.GET.get("status", self.default_status)
             if status_filter in dict(self.status_choices.choices):

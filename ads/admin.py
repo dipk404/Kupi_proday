@@ -1,6 +1,8 @@
 from django.contrib import admin
 from django.db import transaction
 
+from notifications.models import Notification, NotificationType
+
 from .models import Ad, AdStatus
 
 
@@ -16,15 +18,25 @@ class AdAdmin(admin.ModelAdmin):
 
     @admin.action(description="Опубликовать выбранные объявления")
     def make_published(self, request, queryset):
-        from matching.services import find_matches_for_ad
+        """Публикация — те же переход и уведомление, что и на странице модерации."""
         ads = list(queryset.filter(status__in=[AdStatus.MODERATION, AdStatus.REJECTED]))
-        with transaction.atomic():
-            for ad in ads:
-                ad.status = AdStatus.PUBLISHED
-                ad.save(update_fields=["status", "updated_at"])
-            for ad in ads:
-                find_matches_for_ad(ad)
-        self.message_user(request, f"Опубликовано {len(ads)} объявлений.")
+        published = 0
+        for ad in ads:
+            was_complaint = ad.has_pending_complaint
+            with transaction.atomic():
+                ad.publish()
+                if was_complaint:
+                    ad.has_pending_complaint = False
+                    ad.save(update_fields=["has_pending_complaint"])
+            if not was_complaint:
+                Notification.objects.create(
+                    user=ad.seller,
+                    notif_type=NotificationType.AD_APPROVED,
+                    ad=ad,
+                    text=f"Ваше объявление «{ad.product_name}» опубликовано модератором.",
+                )
+            published += 1
+        self.message_user(request, f"Опубликовано {published} объявлений.")
 
     @admin.action(description="Отклонить выбранные объявления")
     def make_rejected(self, request, queryset):

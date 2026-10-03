@@ -1,6 +1,8 @@
 from django.contrib import admin
 from django.db import transaction
 
+from notifications.models import Notification, NotificationType
+
 from .models import BuyRequest, RequestStatus
 
 
@@ -16,15 +18,25 @@ class BuyRequestAdmin(admin.ModelAdmin):
 
     @admin.action(description="Активировать выбранные запросы")
     def make_active(self, request, queryset):
-        from matching.services import find_matches_for_request
+        """Активация — те же переход и уведомление, что и на странице модерации."""
         objs = list(queryset.filter(status__in=[RequestStatus.MODERATION, RequestStatus.REJECTED]))
-        with transaction.atomic():
-            for obj in objs:
-                obj.status = RequestStatus.ACTIVE
-                obj.save(update_fields=["status", "updated_at"])
-            for obj in objs:
-                find_matches_for_request(obj)
-        self.message_user(request, f"Активировано {len(objs)} запросов.")
+        activated = 0
+        for obj in objs:
+            was_complaint = obj.has_pending_complaint
+            with transaction.atomic():
+                obj.activate()
+                if was_complaint:
+                    obj.has_pending_complaint = False
+                    obj.save(update_fields=["has_pending_complaint"])
+            if not was_complaint:
+                Notification.objects.create(
+                    user=obj.buyer,
+                    notif_type=NotificationType.REQUEST_APPROVED,
+                    buy_request=obj,
+                    text=f"Ваш запрос «{obj.product_name}» активирован модератором.",
+                )
+            activated += 1
+        self.message_user(request, f"Активировано {activated} запросов.")
 
     @admin.action(description="Отклонить выбранные запросы")
     def make_rejected(self, request, queryset):

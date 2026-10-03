@@ -1,6 +1,11 @@
 import re
 from datetime import timedelta
 
+from django.contrib.auth.tokens import (
+    PasswordResetTokenGenerator,
+    default_token_generator,
+)
+from django.conf import settings
 from django.core import mail
 from django.core.cache import cache
 from django.core.signing import Signer, b62_encode
@@ -549,3 +554,70 @@ class UserPhoneUniqueTests(TestCase):
         user.save(update_fields=["phone"])
         user.refresh_from_db()
         self.assertIsNone(user.phone)
+
+class TokenLifetimeTests(TestCase):
+    """Срок действия токена подтверждения email и ссылки сброса пароля — 1 сутки.
+
+    Обе ссылки используют django.contrib.auth.tokens.PasswordResetTokenGenerator,
+    поэтому срок задаётся одной настройкой PASSWORD_RESET_TIMEOUT.
+    """
+
+    ONE_DAY_SECONDS = 86400
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="alice", email="alice@test.local", password="AlicePass123!"
+        )
+        cache.clear()
+
+    def tearDown(self):
+        cache.clear()
+        super().tearDown()
+
+    def _token_issued_ago(self, seconds):
+        """Токен, будто выпущенный `seconds` секунд назад."""
+        generator = default_token_generator
+        issued = generator._num_seconds(generator._now()) - seconds
+        return generator._make_token_with_timestamp(self.user, issued, generator.secret)
+
+    def test_setting_is_one_day(self):
+        self.assertEqual(settings.PASSWORD_RESET_TIMEOUT, self.ONE_DAY_SECONDS)
+
+    def test_confirm_email_and_password_reset_share_generator(self):
+        # Подтверждение email использует тот же генератор токенов, что и сброс пароля.
+        self.assertIsInstance(default_token_generator, PasswordResetTokenGenerator)
+
+    def test_token_valid_within_one_day(self):
+        token = self._token_issued_ago(self.ONE_DAY_SECONDS - 60)
+        self.assertTrue(default_token_generator.check_token(self.user, token))
+
+    def test_token_expires_after_one_day(self):
+        token = self._token_issued_ago(self.ONE_DAY_SECONDS + 60)
+        self.assertFalse(default_token_generator.check_token(self.user, token))
+
+    def test_registration_letter_promises_one_day(self):
+        expected = "1 сутки (24 часа)"
+        self.client.post(reverse("accounts:register"), {
+            "username": "newbie", "email": "newbie@test.local",
+            "phone": "+375290000123",
+            "password1": "S3cretPassw0rd!", "password2": "S3cretPassw0rd!",
+        })
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn(expected, mail.outbox[0].body)
+
+    def test_check_email_page_promises_one_day(self):
+        # Страница «проверьте почту» рендерится и при регистрации нового email,
+        # и при попытке занять уже существующий (ответ одинаковый).
+        resp = self.client.post(reverse("accounts:register"), {
+            "username": "second", "email": "alice@test.local",
+            "phone": "+375290000124",
+            "password1": "S3cretPassw0rd!", "password2": "S3cretPassw0rd!",
+        })
+        self.assertContains(resp, "1 сутки (24 часа)")
+
+    def test_password_reset_letter_promises_one_day(self):
+        self.client.post(reverse("accounts:password_reset"), {"email": self.user.email})
+        self.assertEqual(len(mail.outbox), 1)
+        message = mail.outbox[0]
+        self.assertIn("1 сутки (24 часа)", message.body)
+        self.assertIn("1 сутки (24 часа)", message.alternatives[0][0])

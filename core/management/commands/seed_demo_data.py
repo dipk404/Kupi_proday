@@ -12,7 +12,8 @@ core/management/commands/seed_demo_data.py
 Использование:
     python manage.py seed_demo_data
 Команда идемпотентна: повторный запуск не создаёт дублей
-(использует get_or_create по логину/названию).
+(использует get_or_create по логину/названию). Учётные записи создаются
+с уже подтверждённым email, чтобы вход работал сразу после запуска.
 """
 
 from django.core.management.base import BaseCommand
@@ -80,9 +81,14 @@ class Command(BaseCommand):
     def _get_or_create_user(username, email, role, phone, password, **extra):
         user, created = User.objects.get_or_create(
             username=username,
-            defaults=dict(email=email, role=role, phone=phone, **extra),
+            defaults=dict(
+                email=email, role=role, phone=phone, email_confirmed=True, **extra
+            ),
         )
         if created:
             user.set_password(password)
             user.save(update_fields=["password"])
+        elif not user.email_confirmed:
+            user.email_confirmed = True
+            user.save(update_fields=["email_confirmed"])
         return user

@@ -1,9 +1,13 @@
+﻿from unittest import mock
+
+from django.core.cache import cache
 from django.db import IntegrityError
 from django.test import TestCase
 from django.urls import reverse
 
 from accounts.models import User
 from core.models import Complaint
+from notifications.models import Notification, NotificationType
 from .forms import BuyRequestForm
 from .models import BuyRequest, RequestStatus
 
@@ -213,3 +217,89 @@ class BuyRequestFieldValidatorTests(TestCase):
                 payment_method="card",
                 contact="+375000000001",
             )
+
+class RequestAdminActionTests(TestCase):
+    """Действие админки «Активировать» — переход activate() и уведомление автору."""
+
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(
+            username="root", email="root@test.local", password="RootPass123!"
+        )
+        self.buyer = User.objects.create_user(
+            username="buyer", email="buyer@test.local", password="BuyerPass123!"
+        )
+        self.buy_request = make_active_request(
+            self.buyer, product_name="Яблоки сорт Фуджи", status=RequestStatus.MODERATION
+        )
+        cache.clear()
+
+    def tearDown(self):
+        cache.clear()
+        super().tearDown()
+
+    def _run_action(self, action):
+        return self.client.post(
+            reverse("admin:buyrequests_buyrequest_changelist"),
+            {
+                "action": action,
+                "_selected_action": [str(self.buy_request.pk)],
+                "index": "0",
+            },
+        )
+
+    def test_make_active_uses_activate_and_notifies(self):
+        with mock.patch.object(
+            BuyRequest, "activate", autospec=True,
+            side_effect=lambda obj: BuyRequest.objects.filter(pk=obj.pk).update(
+                status=RequestStatus.ACTIVE
+            ),
+        ) as activate_mock:
+            self.client.force_login(self.superuser)
+            resp = self._run_action("make_active")
+        self.assertEqual(resp.status_code, 302)
+        activate_mock.assert_called_once()
+        self.buy_request.refresh_from_db()
+        self.assertEqual(self.buy_request.status, RequestStatus.ACTIVE)
+        note = Notification.objects.filter(
+            user=self.buyer, notif_type=NotificationType.REQUEST_APPROVED
+        ).first()
+        self.assertIsNotNone(note, "автор не получил REQUEST_APPROVED")
+        self.assertEqual(note.buy_request_id, self.buy_request.pk)
+
+    def test_make_active_without_complaint_sends_notification(self):
+        self.client.force_login(self.superuser)
+        self._run_action("make_active")
+        self.buy_request.refresh_from_db()
+        self.assertEqual(self.buy_request.status, RequestStatus.ACTIVE)
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.buyer,
+                notif_type=NotificationType.REQUEST_APPROVED,
+                buy_request=self.buy_request,
+            ).exists()
+        )
+
+    def test_make_active_clears_pending_complaint_without_extra_notification(self):
+        self.buy_request.has_pending_complaint = True
+        self.buy_request.save(update_fields=["has_pending_complaint"])
+        self.client.force_login(self.superuser)
+        self._run_action("make_active")
+        self.buy_request.refresh_from_db()
+        self.assertEqual(self.buy_request.status, RequestStatus.ACTIVE)
+        self.assertFalse(self.buy_request.has_pending_complaint)
+        self.assertFalse(
+            Notification.objects.filter(
+                user=self.buyer, notif_type=NotificationType.REQUEST_APPROVED
+            ).exists()
+        )
+
+    def test_already_active_request_is_not_touched(self):
+        self.buy_request.status = RequestStatus.ACTIVE
+        self.buy_request.save(update_fields=["status"])
+        self.client.force_login(self.superuser)
+        self._run_action("make_active")
+        self.assertFalse(
+            Notification.objects.filter(
+                user=self.buyer, notif_type=NotificationType.REQUEST_APPROVED
+            ).exists()
+        )
