@@ -9,7 +9,7 @@ from django.urls import reverse
 from accounts.models import User
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
-from core.models import Complaint
+from core.models import AuditLog, Complaint
 from matching.models import Match, MatchStatus
 from .models import Deal, Review
 
@@ -304,6 +304,33 @@ class ReviewAdminPostOnlyTests(TestCase):
         resp = self.client.post(reverse("deals:review_delete", args=[self.review.pk]))
         self.assertRedirects(resp, reverse("core:home"))
         self.assertTrue(Review.objects.filter(pk=self.review.pk).exists())
+
+    def test_admin_delete_is_audited(self):
+        self.client.force_login(self.superuser)
+        review_pk, target_pk = self.review.pk, self.target.pk
+        self.client.post(reverse("deals:review_delete", args=[review_pk]))
+        entry = AuditLog.objects.filter(
+            action="review.delete_by_admin", target_type="deals.review",
+            target_id=review_pk,
+        ).first()
+        self.assertIsNotNone(entry)
+        self.assertEqual(entry.actor, self.superuser)
+        self.assertEqual(entry.details["author"], self.author.username)
+        self.assertEqual(entry.details["target_user_id"], target_pk)
+
+    def test_dismiss_report_is_audited(self):
+        self.review.reported = True
+        self.review.report_reason = "Спам"
+        self.review.save(update_fields=["reported", "report_reason"])
+        self.client.force_login(self.superuser)
+        self.client.post(
+            reverse("deals:review_dismiss_report", args=[self.review.pk])
+        )
+        entry = AuditLog.objects.filter(
+            action="review.complaint_dismissed", target_id=self.review.pk
+        ).first()
+        self.assertIsNotNone(entry)
+        self.assertEqual(entry.details["report_reason"], "Спам")
 
 
 def _make_confirmed_deal(seller, buyer):

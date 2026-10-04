@@ -27,6 +27,7 @@ TraderRequiredMixin,
     object_owner_required,
 )
 from accounts.models import User
+from core.audit import log_action
 from core.models import Complaint
 from core.safety import safe_referer
 from core.views import FilterListView, PageSizeMixin
@@ -283,11 +284,18 @@ def request_admin_delete_view(request, pk):
             messages.error(request, "Укажите причину удаления.")
             return redirect(safe_referer(request, "buyrequests:list"))
         buyer, product_name = obj.buyer, obj.product_name
+        status_before = obj.status
+        obj_pk = obj.pk
         obj.delete()
         Notification.objects.create(
             user=buyer,
             notif_type=NotificationType.REQUEST_DELETED_BY_ADMIN,
             text=f"Ваш запрос «{product_name}» удалён администратором. Причина: {reason}",
+        )
+        log_action(
+            request, "request.delete_by_admin", None,
+            target_type="buyrequests.buyrequest", target_id=obj_pk,
+            product_name=product_name, previous_status=status_before, reason=reason,
         )
         messages.success(request, "Запрос удалён, покупатель уведомлён.")
     return redirect("buyrequests:list")
@@ -317,19 +325,43 @@ class RequestModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
 @require_POST
 @admin_required
 def request_moderate_approve_view(request, pk):
+    """
+    «Одобрить» для строки на модерации и «Оставить» для жалобы.
+
+    Запрос в статусе MODERATION активируется, его автор получает
+    уведомление. Для строки, попавшей в список из-за жалобы, статус не
+    меняется — архивный или отклонённый запрос не возвращается в работу.
+    """
     obj = get_object_or_404(BuyRequest, pk=pk)
     was_complaint = obj.has_pending_complaint
-    obj.activate()
-    obj.has_pending_complaint = False
-    obj.save(update_fields=["has_pending_complaint"])
-    if not was_complaint:
+    previous_status = obj.status
+
+    if obj.status == RequestStatus.MODERATION:
+        obj.activate()
+        obj.has_pending_complaint = False
+        obj.save(update_fields=["has_pending_complaint"])
         Notification.objects.create(
             user=obj.buyer,
             notif_type=NotificationType.REQUEST_APPROVED,
             buy_request=obj,
             text=f"Ваш запрос «{obj.product_name}» одобрен администратором.",
         )
-    messages.success(request, f"Запрос «{obj.product_name}» активирован.")
+        log_action(
+            request, "request.publish", obj,
+            previous_status=previous_status, was_complaint=was_complaint,
+        )
+        messages.success(request, f"Запрос «{obj.product_name}» активирован.")
+    else:
+        if was_complaint:
+            obj.has_pending_complaint = False
+            obj.save(update_fields=["has_pending_complaint"])
+        log_action(
+            request, "request.complaint_dismissed", obj, status=previous_status,
+        )
+        messages.success(
+            request,
+            f"Жалоба на запрос «{obj.product_name}» снята, статус не изменён.",
+        )
     return redirect("buyrequests:moderation")
 
 
@@ -341,6 +373,8 @@ def request_moderate_reject_view(request, pk):
     if not reason:
         messages.error(request, "Укажите причину отклонения.")
         return redirect("buyrequests:moderation")
+    previous_status = obj.status
+    was_complaint = obj.has_pending_complaint
     obj.reject()
     obj.has_pending_complaint = False
     obj.save(update_fields=["has_pending_complaint"])
@@ -349,6 +383,11 @@ def request_moderate_reject_view(request, pk):
         notif_type=NotificationType.REQUEST_REJECTED,
         buy_request=obj,
         text=f"Ваш запрос «{obj.product_name}» отклонён. Причина: {reason}",
+    )
+    log_action(
+        request, "request.reject", obj,
+        previous_status=previous_status, reason=reason,
+        was_complaint=was_complaint,
     )
     messages.info(request, f"Запрос «{obj.product_name}» отклонён.")
     return redirect("buyrequests:moderation")

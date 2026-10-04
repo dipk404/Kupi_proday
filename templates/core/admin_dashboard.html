@@ -18,6 +18,11 @@
   {% endfor %}
 </div>
 
+<p class="mt-4 mb-0">
+  <a href="{% url 'core:audit_log' %}" class="btn btn-outline-dark btn-sm">Журнал действий</a>
+  <span class="text-muted small ms-2">кто, что и с каким объектом сделал — только для чтения.</span>
+</p>
+
 <p class="text-muted small mt-4">
   Полная административная панель Django (управление всеми моделями напрямую) доступна по адресу
   <a href="{% url 'admin:index' %}">/admin/</a>.

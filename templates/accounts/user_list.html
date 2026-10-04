@@ -1,69 +1,108 @@
 {% extends "base.html" %}
-{% load static %}
-{% block title %}Учётные записи — Купи-Продай{% endblock %}
+{% block title %}Пользователи — Купи-Продай{% endblock %}
 
 {% block content %}
-<h1 class="h4 mb-4">Учётные записи пользователей</h1>
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h4 mb-0">Пользователи</h1>
+  <span class="text-muted small">найдено: {{ page_obj.paginator.count }}</span>
+</div>
+
+<form method="get" class="card shadow-sm mb-3">
+  <div class="card-body row g-2 align-items-end">
+    <div class="col-md-4">
+      <label class="form-label mb-1" for="id_q">Поиск</label>
+      <input type="text" name="q" id="id_q" value="{{ query }}"
+             class="form-control form-control-sm"
+             placeholder="email, логин или телефон" maxlength="100">
+    </div>
+    <div class="col-md-2">
+      <label class="form-label mb-1" for="id_status">Статус</label>
+      <select name="status" id="id_status" class="form-select form-select-sm">
+        <option value="">любой</option>
+        {% for value, label in status_choices %}
+          <option value="{{ value }}" {% if value == status_filter %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label mb-1" for="id_role">Роль</label>
+      <select name="role" id="id_role" class="form-select form-select-sm">
+        <option value="">любая</option>
+        {% for value, label in role_choices %}
+          <option value="{{ value }}" {% if value == role_filter %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-4 d-flex gap-2">
+      <button type="submit" class="btn btn-dark btn-sm">Найти</button>
+      <a href="{% url 'accounts:user_list' %}" class="btn btn-outline-secondary btn-sm">Сброс</a>
+    </div>
+  </div>
+</form>
 
 <div class="card shadow-sm">
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
       <thead class="table-light">
         <tr>
-          <th>Email</th><th>Роль</th><th>Телефон</th>
-          <th>Дата регистрации</th><th>Статус</th><th>Действия</th>
+          <th>Пользователь</th><th>Телефон</th><th>Роль</th>
+          <th>Статус</th><th>Регистрация</th><th class="text-end">Действия</th>
         </tr>
       </thead>
       <tbody>
         {% for u in users %}
         <tr>
-          <td>{{ u.email }}</td>
-          <td>{{ u.get_role_display }}</td>
-          <td>{{ u.phone|default:"—" }}</td>
-          <td>{{ u.date_joined|date:"d.m.Y" }}</td>
           <td>
-            {% if u.is_active and not u.is_blocked %}
-              <span class="badge bg-success">Активна</span>
-            {% elif u.is_blocked %}
-              <span class="badge bg-secondary">Заблокирована</span>
-            {% else %}
-              <span class="badge bg-secondary">Email не подтверждён</span>
-            {% endif %}
-            {% if u.is_currently_banned %}
-              <span class="badge bg-warning text-dark">Бан до {{ u.banned_until|date:"d.m.Y" }}</span>
-            {% endif %}
+            <div>{{ u.email }}</div>
+            <div class="text-muted small">@{{ u.username }}</div>
+          </td>
+          <td class="text-nowrap">{{ u.phone|default:"—" }}</td>
+          <td class="text-nowrap">
+            {{ u.get_role_display }}
+            {% if u.is_superuser %}<span class="badge text-bg-dark ms-1">суперпользователь</span>{% endif %}
           </td>
           <td class="text-nowrap">
-            <form method="post" action="{% url 'accounts:user_promote' u.pk %}" class="d-inline">
-              {% csrf_token %}
-              <button type="submit" class="btn btn-sm btn-outline-primary"
-                      data-confirm="{% if u.role == 'admin' %}Убрать права администратора у «{{ u.username }}»?{% else %}Сделать «{{ u.username }}» администратором?{% endif %}">
-                {% if u.role == "admin" %}Убрать права админа{% else %}Сделать админом{% endif %}
-              </button>
-            </form>
-            <form method="post" action="{% url 'accounts:user_block' u.pk %}" class="d-inline">
-              {% csrf_token %}
-              <button type="submit" class="btn btn-sm btn-outline-warning">
-                {% if u.is_blocked %}Разблокировать{% else %}Заблокировать{% endif %}
-              </button>
-            </form>
-            <a href="{% url 'accounts:user_ban' u.pk %}" class="btn btn-sm btn-outline-warning">Бан</a>
-            {% if u.is_currently_banned %}
-              <form method="post" action="{% url 'accounts:user_quick_unban' u.pk %}" class="d-inline">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-sm btn-outline-success">Разбан</button>
-              </form>
+            {% if u.is_blocked %}
+              <span class="badge text-bg-danger">заблокирован</span>
+            {% elif u.is_currently_banned %}
+              <span class="badge text-bg-warning">в бане</span>
+            {% elif u.is_active %}
+              <span class="badge text-bg-success">активен</span>
+            {% else %}
+              <span class="badge text-bg-secondary">неактивен</span>
             {% endif %}
-            <a href="{% url 'accounts:user_ban_delete' u.pk %}" class="btn btn-sm btn-outline-dark">Бан + удаление</a>
-            <a href="{% url 'accounts:user_delete' u.pk %}" class="btn btn-sm btn-outline-danger">Удалить</a>
+          </td>
+          <td class="text-nowrap small">{{ u.date_joined|date:"d.m.Y" }}</td>
+          <td class="text-end text-nowrap">
+            {% if u.is_superuser and not user.is_superuser %}
+              <span class="text-muted small">управление недоступно</span>
+            {% else %}
+              <a href="{% url 'accounts:user_ban' u.pk %}" class="btn btn-sm btn-outline-secondary">Бан</a>
+              <a href="{% url 'accounts:user_ban_delete' u.pk %}" class="btn btn-sm btn-outline-danger">Удалить с баном</a>
+              <form method="post" action="{% url 'accounts:user_block' u.pk %}" class="d-inline">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm {% if u.is_blocked %}btn-outline-success{% else %}btn-outline-dark{% endif %}">
+                  {% if u.is_blocked %}Разблокировать{% else %}Блокировать{% endif %}
+                </button>
+              </form>
+              {% if user.is_superuser %}
+                <form method="post" action="{% url 'accounts:user_promote' u.pk %}" class="d-inline">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-outline-primary">
+                    {% if u.role == "admin" %}Снять админа{% else %}Сделать админом{% endif %}
+                  </button>
+                </form>
+              {% endif %}
+              <a href="{% url 'accounts:user_delete' u.pk %}" class="btn btn-sm btn-outline-danger">Удалить</a>
+            {% endif %}
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="6" class="text-center text-muted py-4">Пользователей нет.</td></tr>
+        <tr><td colspan="6" class="text-center text-muted py-4">Пользователи не найдены.</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
 </div>
-<script src="{% static 'js/user_actions.js' %}"></script>
+{% include "partials/pagination.html" %}
 {% endblock %}

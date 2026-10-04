@@ -10,9 +10,10 @@ django.contrib.auth.views.LoginView / LogoutView — см. accounts/urls.py.
 Переопределять их вручную нет смысла: они уже полностью соответствуют
 требованиям ТЗ (сессии, защита от подбора, CSRF).
 
-user_list_view / user_block_view / user_delete_view — «для администратора:
-просмотр, блокировка и удаление учётных записей пользователей» (ТЗ ЛР2-3,
-п.1.1.1).
+UserListView / user_block_view / user_delete_view / user_ban_view —
+«для администратора: просмотр, блокировка и удаление учётных записей
+пользователей» (ТЗ ЛР2-3, п.1.1.1). Список — с пагинацией, поиском и
+фильтрами; суперпользователь остаётся недоступен обычному администратору.
 """
 
 from datetime import timedelta
@@ -26,6 +27,7 @@ from django.core.mail import EmailMultiAlternatives, send_mail
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
@@ -34,15 +36,18 @@ from django.utils import timezone
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.views.decorators.http import require_POST
+from django.views.generic import ListView
 from django_ratelimit.decorators import ratelimit
 
 logger = logging.getLogger("accounts")
 
 from .forms import RegistrationForm, SellerProfileForm, UserProfileForm
 from .models import BannedContact, User
-from .permissions import admin_required
+from .permissions import AdminRequiredMixin, admin_required
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
+from core.audit import log_action
+from core.views import PageSizeMixin
 from deals.models import Review
 from notifications.models import Notification, NotificationType
 
@@ -189,10 +194,62 @@ def public_profile_view(request, pk):
 
 # --- Управление учётными записями (Администратор) -------------------------------
 
-@admin_required
-def user_list_view(request):
-    users = User.objects.exclude(pk=request.user.pk).order_by("-date_joined")
-    return render(request, "accounts/user_list.html", {"users": users})
+class UserListView(AdminRequiredMixin, PageSizeMixin, ListView):
+    """
+    Список учётных записей: поиск (email / логин / телефон), фильтры по
+    статусу и роли, пагинация 10/20/50.
+
+    Обычный администратор не видит суперпользователей и не может ими
+    управлять — это дополнительно проверяется в действиях над записью.
+    """
+
+    model = User
+    template_name = "accounts/user_list.html"
+    context_object_name = "users"
+
+    def get_queryset(self):
+        qs = User.objects.exclude(pk=self.request.user.pk)
+        if not self.request.user.is_superuser:
+            # Суперпользователями управляет только суперпользователь.
+            qs = qs.exclude(is_superuser=True)
+
+        self.query = self.request.GET.get("q", "").strip()
+        if self.query:
+            qs = qs.filter(
+                Q(email__icontains=self.query)
+                | Q(username__icontains=self.query)
+                | Q(phone__icontains=self.query)
+            )
+
+        self.status = self.request.GET.get("status", "")
+        if self.status == "active":
+            qs = qs.filter(
+                is_active=True, is_blocked=False, banned_until__isnull=True
+            )
+        elif self.status == "blocked":
+            qs = qs.filter(is_blocked=True)
+        elif self.status == "banned":
+            qs = qs.filter(banned_until__gt=timezone.now())
+
+        self.role = self.request.GET.get("role", "")
+        if self.role in dict(User.Role.choices):
+            qs = qs.filter(role=self.role)
+
+        return qs.order_by("-date_joined", "pk")
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["page_size"] = self.get_page_size()
+        ctx["query"] = getattr(self, "query", "")
+        ctx["status_filter"] = getattr(self, "status", "")
+        ctx["role_filter"] = getattr(self, "role", "")
+        ctx["status_choices"] = (
+            ("active", "Активен"),
+            ("blocked", "Заблокирован"),
+            ("banned", "В бане"),
+        )
+        ctx["role_choices"] = User.Role.choices
+        return ctx
 
 
 @admin_required
@@ -222,6 +279,12 @@ def user_block_view(request, pk):
     )
     action = "заблокирован" if target.is_blocked else "разблокирован"
     logger.info("Админ %s %s вход для %s", request.user.username, action, target.username)
+    log_action(
+        request,
+        "user.block" if target.is_blocked else "user.unblock",
+        target,
+        email=target.email,
+    )
     messages.success(
         request,
         f"Пользователь «{target.email}» "
@@ -242,6 +305,7 @@ def user_delete_view(request, pk):
     if request.method == "POST":
         user_email = target.email
         username = target.username
+        log_action(request, "user.delete", target, email=user_email)
         target.delete()
         logger.info("Админ %s удалил аккаунт %s", request.user.username, username)
         messages.success(request, f"Учётная запись «{user_email}» полностью удалена.")
@@ -263,10 +327,12 @@ def user_promote_admin_view(request, pk):
     if target.role == User.Role.ADMIN:
         target.role = User.Role.USER
         target.save(update_fields=["role"])
+        log_action(request, "user.role_revoke", target, role=User.Role.USER)
         messages.success(request, f"«{target.username}» больше не администратор.")
     else:
         target.role = User.Role.ADMIN
         target.save(update_fields=["role"])
+        log_action(request, "user.role_grant", target, role=User.Role.ADMIN)
         messages.success(request, f"«{target.username}» назначен администратором.")
     return redirect("accounts:user_list")
 
@@ -276,6 +342,9 @@ def user_ban_view(request, pk):
     target = get_object_or_404(User, pk=pk)
     if target.pk == request.user.pk:
         messages.error(request, "Нельзя заблокировать самого себя.")
+        return redirect("accounts:user_list")
+    if target.is_superuser:
+        messages.error(request, "Нельзя заблокировать суперпользователя.")
         return redirect("accounts:user_list")
 
     if request.method == "POST":
@@ -288,6 +357,7 @@ def user_ban_view(request, pk):
                 text="Блокировка вашего аккаунта снята администратором.",
             )
             logger.info("Админ %s снял бан с %s", request.user.username, target.username)
+            log_action(request, "user.unban", target, email=target.email)
             messages.success(request, f"Блокировка «{target.username}» снята.")
         else:
             try:
@@ -307,6 +377,11 @@ def user_ban_view(request, pk):
             logger.info(
                 "Админ %s забанил %s на %s дней",
                 request.user.username, target.username, days,
+            )
+            log_action(
+                request, "user.ban", target,
+                email=target.email, days=days,
+                banned_until=target.banned_until.isoformat(),
             )
             messages.success(
                 request,
@@ -346,6 +421,7 @@ def user_quick_unban_view(request, pk):
         return redirect("accounts:user_list")
     target.banned_until = None
     target.save(update_fields=["banned_until"])
+    log_action(request, "user.quick_unban", target, email=target.email)
     messages.success(request, f"Блокировка «{target.username}» снята.")
     return redirect("accounts:user_list")
 
@@ -356,6 +432,9 @@ def user_ban_delete_view(request, pk):
     if target.pk == request.user.pk:
         messages.error(request, "Нельзя удалить самого себя.")
         return redirect("accounts:user_list")
+    if target.is_superuser:
+        messages.error(request, "Нельзя удалить суперпользователя.")
+        return redirect("accounts:user_list")
 
     if request.method == "POST":
         reason = request.POST.get("reason", "")
@@ -364,6 +443,10 @@ def user_ban_delete_view(request, pk):
             reason=reason, banned_by=request.user,
         )
         username = target.username
+        log_action(
+            request, "user.ban_delete", target,
+            email=target.email, phone=target.phone, reason=reason,
+        )
         target.delete()
         logger.info(
             "Админ %s забанил и удалил %s (причина: %s)",
@@ -391,6 +474,10 @@ def banned_contact_unban_view(request, pk):
     contact = get_object_or_404(BannedContact, pk=pk)
     if request.method == "POST":
         identifier = contact.email or contact.phone
+        log_action(
+            request, "banned_contact.delete", contact,
+            email=contact.email, phone=contact.phone,
+        )
         contact.delete()
         messages.success(request, f"«{identifier}» удалён из чёрного списка.")
     return redirect("accounts:banned_contacts")

@@ -11,6 +11,7 @@ from django_ratelimit.decorators import ratelimit
 
 from accounts.models import User
 from accounts.permissions import AdminRequiredMixin, admin_required
+from core.audit import log_action
 from core.models import Complaint
 from matching.models import MatchStatus
 from notifications.models import Notification, NotificationType
@@ -152,8 +153,13 @@ def review_delete_own_view(request, pk):
 @require_POST
 @admin_required
 def review_delete_view(request, pk):
-    review = get_object_or_404(Review, pk=pk)
+    review = get_object_or_404(Review.objects.select_related("author"), pk=pk)
     target_pk = review.target_id
+    author, rating = review.author, review.rating
+    log_action(
+        request, "review.delete_by_admin", review,
+        author=author.username, target_user_id=target_pk, rating=rating,
+    )
     review.delete()
     update_profile_rating_by_pk(target_pk)
     messages.success(request, "Отзыв удалён.")
@@ -209,9 +215,14 @@ class ReportedReviewsListView(AdminRequiredMixin, ListView):
 @require_POST
 @admin_required
 def review_dismiss_report_view(request, pk):
-    review = get_object_or_404(Review, pk=pk)
+    review = get_object_or_404(Review.objects.select_related("author"), pk=pk)
+    reason = review.report_reason
     review.reported = False
     review.report_reason = ""
     review.save(update_fields=["reported", "report_reason"])
+    log_action(
+        request, "review.complaint_dismissed", review,
+        author=review.author.username, report_reason=reason,
+    )
     messages.success(request, "Жалоба на отзыв отклонена.")
     return redirect("deals:reported_reviews")

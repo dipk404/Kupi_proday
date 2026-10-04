@@ -6,19 +6,21 @@ SQL-запросов на страницах со списками.
 """
 
 from decimal import Decimal
+from unittest import mock
 
 from django.core.cache import cache
 from django.core.management import call_command
 from django.db import IntegrityError, connection
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from accounts.models import User
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
+from core.audit import log_action
 from core.forms import CategoryLeafChoiceField
-from core.models import Category
+from core.models import AuditLog, Category
 from core.units import (
     are_compatible, convert_price, convert_volume, format_price, format_volume,
     to_base,
@@ -209,7 +211,7 @@ class ListQueryCountTests(TestCase):
         self.assertEqual(self._selects(reverse("core:archive"), self.trader), 6)
 
     def test_user_list_query_count(self):
-        self.assertEqual(self._selects(reverse("accounts:user_list"), self.admin), 4)
+        self.assertEqual(self._selects(reverse("accounts:user_list"), self.admin), 5)
 
 
 class UnitConversionTests(TestCase):
@@ -298,3 +300,144 @@ class SeedCategoriesCommandTests(TestCase):
         call_command("seed_categories", verbosity=0)
         second = list(Category.objects.order_by("pk").values_list("pk", flat=True))
         self.assertEqual(first, second)
+
+
+class AuditLogTests(TestCase):
+    """Журнал действий: запись создаётся, страница доступна администратору."""
+
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(
+            username="root", email="root@test.local", password="RootPass123!"
+        )
+        self.admin = User.objects.create_user(
+            username="helper", email="helper@test.local", password="HelperPass123!"
+        )
+        self.admin.role = User.Role.ADMIN
+        self.admin.save(update_fields=["role"])
+        self.user = User.objects.create_user(
+            username="target", email="target@test.local", password="TargetPass123!"
+        )
+        self.url = reverse("core:audit_log")
+
+    def test_log_action_stores_actor_target_details_and_ip(self):
+        request = RequestFactory().post("/", REMOTE_ADDR="203.0.113.7")
+        request.user = self.admin
+        entry = log_action(
+            request, "user.block", self.user, reason="спам", retries=2
+        )
+        self.assertIsNotNone(entry)
+        entry.refresh_from_db()
+        self.assertEqual(entry.actor, self.admin)
+        self.assertEqual(entry.action, "user.block")
+        self.assertEqual(entry.target_type, "accounts.user")
+        self.assertEqual(entry.target_id, self.user.pk)
+        self.assertEqual(entry.details, {"reason": "спам", "retries": 2})
+        self.assertEqual(entry.ip, "203.0.113.7")
+
+    def test_log_action_without_target_uses_explicit_type_and_id(self):
+        request = RequestFactory().post("/")
+        request.user = self.admin
+        entry = log_action(
+            request, "ads.ad.delete_by_admin", None,
+            target_type="ads.ad", target_id=42, product_name="Яблоки",
+        )
+        entry.refresh_from_db()
+        self.assertEqual(entry.target_type, "ads.ad")
+        self.assertEqual(entry.target_id, 42)
+        self.assertEqual(entry.details["product_name"], "Яблоки")
+
+    def test_log_action_converts_details_to_json(self):
+        request = RequestFactory().post("/")
+        request.user = self.admin
+        entry = log_action(
+            request, "user.ban", self.user,
+            banned_until=self.user.date_joined, tags={"a", "b"},
+            price=Decimal("10.50"), roles=[self.admin, None],
+        )
+        entry.refresh_from_db()
+        self.assertIsInstance(entry.details["banned_until"], str)
+        self.assertIsInstance(entry.details["price"], str)
+        self.assertEqual(len(entry.details["tags"]), 2)
+        self.assertEqual(entry.details["roles"][0], str(self.admin))
+
+    def test_log_action_without_actor_and_invalid_ip(self):
+        request = RequestFactory().post("/", REMOTE_ADDR="не-ip")
+        entry = log_action(request, "system.cleanup")
+        self.assertIsNone(entry.actor)
+        self.assertIsNone(entry.ip)
+        self.assertEqual(entry.details, {})
+
+    def test_log_action_does_not_break_action_on_error(self):
+        request = RequestFactory().post("/")
+        request.user = self.admin
+        with mock.patch.object(AuditLog, "save", side_effect=RuntimeError("db down")):
+            with self.assertLogs("audit", level="ERROR"):
+                self.assertIsNone(log_action(request, "user.block", self.user))
+        self.assertEqual(AuditLog.objects.count(), 0)
+
+    def test_moderation_creates_entry_shown_on_page(self):
+        ad = make_ad(self.user, status=AdStatus.MODERATION)
+        self.client.force_login(self.admin)
+        self.client.post(reverse("ads:moderate_approve", args=[ad.pk]))
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "ad.publish")
+        self.assertContains(resp, self.admin.email)
+
+    def test_page_filters_by_action_and_actor(self):
+        log_action(
+            RequestFactory().post("/"), "user.block", self.user, email=self.user.email
+        )
+        other_request = RequestFactory().post("/")
+        other_request.user = self.admin
+        log_action(other_request, "user.ban", self.user, days=5)
+
+        self.client.force_login(self.admin)
+        resp = self.client.get(self.url, {"action": "user.ban"})
+        self.assertEqual(
+            [entry.action for entry in resp.context["entries"]], ["user.ban"]
+        )
+        resp = self.client.get(self.url, {"actor": "helper"})
+        self.assertEqual(len(resp.context["entries"]), 1)
+        resp = self.client.get(self.url, {"actor": "root"})
+        self.assertEqual(len(resp.context["entries"]), 0)
+        resp = self.client.get(self.url, {"target": "accounts.user"})
+        self.assertEqual(len(resp.context["entries"]), 2)
+        resp = self.client.get(self.url, {"target": str(self.user.pk)})
+        self.assertEqual(len(resp.context["entries"]), 2)
+
+    def test_page_requires_admin(self):
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_dashboard_links_to_audit_log(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("core:admin_dashboard"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, f'href="{self.url}"')
+
+    def test_page_paginates(self):
+        request = RequestFactory().post("/")
+        request.user = self.admin
+        for index in range(12):
+            log_action(request, "user.block", self.user, index=index)
+        self.client.force_login(self.admin)
+        resp = self.client.get(self.url, {"page_size": 10})
+        self.assertTrue(resp.context["is_paginated"])
+        self.assertEqual(len(resp.context["entries"]), 10)
+        self.assertContains(resp, "Страница 1 из 2")
+
+    def test_admin_panel_is_read_only(self):
+        self.client.force_login(self.superuser)
+        changelist = self.client.get(reverse("admin:core_auditlog_changelist"))
+        self.assertEqual(changelist.status_code, 200)
+        self.assertNotContains(changelist, "core_auditlog_add")
+        self.assertEqual(
+            self.client.get(reverse("admin:core_auditlog_add")).status_code, 403
+        )
+        entry = log_action(RequestFactory().post("/"), "user.block", self.user)
+        change = self.client.get(
+            reverse("admin:core_auditlog_change", args=[entry.pk])
+        )
+        self.assertEqual(change.status_code, 200)
+        self.assertNotContains(change, 'name="action"')

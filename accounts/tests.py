@@ -16,6 +16,8 @@ from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
+from core.models import AuditLog
+
 from .models import BannedContact, User
 
 
@@ -621,3 +623,146 @@ class TokenLifetimeTests(TestCase):
         message = mail.outbox[0]
         self.assertIn("1 сутки (24 часа)", message.body)
         self.assertIn("1 сутки (24 часа)", message.alternatives[0][0])
+
+
+class UserListViewTests(TestCase):
+    """
+    Список пользователей: пагинация, поиск, фильтры и неприкосновенность
+    суперпользователя для обычного администратора.
+    """
+
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(
+            username="root", email="root@test.local", password="RootPass123!"
+        )
+        self.other_superuser = User.objects.create_superuser(
+            username="root2", email="root2@test.local", password="RootPass123!"
+        )
+        self.admin = User.objects.create_user(
+            username="helper", email="helper@test.local", password="HelperPass123!"
+        )
+        self.admin.role = User.Role.ADMIN
+        self.admin.save(update_fields=["role"])
+
+        self.blocked = User.objects.create_user(
+            username="blocked", email="blocked@test.local",
+            password="BlockedPass123!", is_blocked=True,
+        )
+        self.banned = User.objects.create_user(
+            username="banned", email="banned@test.local",
+            password="BannedPass123!", phone="+375291112233",
+            banned_until=timezone.now() + timedelta(days=3),
+        )
+        self.plain = User.objects.create_user(
+            username="plain", email="plain@test.local",
+            password="PlainPass123!", phone="+375294445566",
+        )
+        # Хватает, чтобы список разбивался на страницы при page_size=10.
+        for index in range(10):
+            User.objects.create_user(
+                username=f"extra{index}", email=f"extra{index}@test.local",
+                password="ExtraPass123!",
+            )
+        self.url = reverse("accounts:user_list")
+
+    def test_list_requires_admin(self):
+        self.client.force_login(self.plain)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_list_denied_for_anonymous(self):
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_pagination_splits_users(self):
+        self.client.force_login(self.superuser)
+        resp = self.client.get(self.url, {"page_size": 10})
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.context["is_paginated"])
+        self.assertEqual(resp.context["page_obj"].paginator.per_page, 10)
+        self.assertContains(resp, "Страница 1 из")
+        second = self.client.get(self.url, {"page_size": 10, "page": 2})
+        self.assertEqual(second.context["page_obj"].number, 2)
+
+    def test_page_size_variants(self):
+        self.client.force_login(self.superuser)
+        for size in (10, 20, 50):
+            resp = self.client.get(self.url, {"page_size": size})
+            self.assertEqual(resp.context["page_obj"].paginator.per_page, size)
+
+    def test_search_by_email_username_phone(self):
+        self.client.force_login(self.superuser)
+        for query, expected in (
+            ("banned@test.local", self.banned),
+            ("plain", self.plain),
+            ("+375294445566", self.plain),
+        ):
+            resp = self.client.get(self.url, {"q": query})
+            self.assertEqual(resp.context["query"], query)
+            self.assertIn(expected, resp.context["users"])
+
+    def test_filter_by_status(self):
+        self.client.force_login(self.superuser)
+        resp = self.client.get(self.url, {"status": "blocked", "page_size": 50})
+        self.assertEqual(list(resp.context["users"]), [self.blocked])
+
+        resp = self.client.get(self.url, {"status": "banned", "page_size": 50})
+        self.assertEqual(list(resp.context["users"]), [self.banned])
+
+        resp = self.client.get(self.url, {"status": "active", "page_size": 50})
+        self.assertIn(self.plain, resp.context["users"])
+        self.assertNotIn(self.blocked, resp.context["users"])
+
+    def test_filter_by_role(self):
+        self.client.force_login(self.superuser)
+        resp = self.client.get(self.url, {"role": User.Role.ADMIN, "page_size": 50})
+        self.assertEqual(
+            set(resp.context["users"]), {self.admin, self.other_superuser}
+        )
+
+    def test_superuser_sees_other_superusers(self):
+        self.client.force_login(self.superuser)
+        resp = self.client.get(self.url, {"page_size": 50})
+        self.assertContains(resp, self.other_superuser.email)
+        self.assertIn(self.other_superuser, resp.context["users"])
+
+    def test_ordinary_admin_does_not_see_superusers(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(self.url, {"page_size": 50})
+        self.assertNotContains(resp, self.other_superuser.email)
+        self.assertNotIn(self.other_superuser, resp.context["users"])
+
+    def test_ordinary_admin_cannot_block_superuser(self):
+        self.client.force_login(self.admin)
+        resp = self.client.post(
+            reverse("accounts:user_block", args=[self.superuser.pk])
+        )
+        self.assertRedirects(resp, self.url)
+        self.superuser.refresh_from_db()
+        self.assertFalse(self.superuser.is_blocked)
+
+    def test_ordinary_admin_cannot_delete_superuser(self):
+        self.client.force_login(self.admin)
+        resp = self.client.post(
+            reverse("accounts:user_delete", args=[self.superuser.pk])
+        )
+        self.assertRedirects(resp, self.url)
+        self.assertTrue(User.objects.filter(pk=self.superuser.pk).exists())
+
+    def test_ordinary_admin_cannot_ban_superuser(self):
+        self.client.force_login(self.admin)
+        resp = self.client.post(
+            reverse("accounts:user_ban", args=[self.superuser.pk]),
+            {"days": 5},
+        )
+        self.assertRedirects(resp, self.url)
+        self.superuser.refresh_from_db()
+        self.assertIsNone(self.superuser.banned_until)
+
+    def test_user_block_is_audited(self):
+        self.client.force_login(self.admin)
+        self.client.post(reverse("accounts:user_block", args=[self.plain.pk]))
+        entry = AuditLog.objects.filter(
+            action="user.block", target_type="accounts.user", target_id=self.plain.pk
+        ).first()
+        self.assertIsNotNone(entry)
+        self.assertEqual(entry.actor, self.admin)
+        self.assertEqual(entry.details["email"], self.plain.email)

@@ -32,7 +32,7 @@
           <td class="text-nowrap">
             {% url 'buyrequests:moderate_approve' req.pk as approve %}
             {% url 'buyrequests:moderate_reject' req.pk as reject %}
-            {% include "partials/moderation_actions.html" with approve_url=approve reject_url=reject pk=req.pk modal_title="Отклонить запрос?" %}
+            {% include "partials/moderation_actions.html" with approve_url=approve reject_url=reject pk=req.pk modal_title="Отклонить запрос?" has_complaint=req.has_pending_complaint %}
           </td>
         </tr>
         {% empty %}

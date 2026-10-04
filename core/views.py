@@ -9,8 +9,10 @@ archive_view   — «Архив» (пункт навигации Экрана 1)
                  запросы и сделки текущего пользователя (диаграмма
                  состояний ЛР15: Опубликовано -> Сделка -> В архиве).
 admin_dashboard_view — единая панель администратора: модерация
-                 объявлений/запросов и управление учётными записями
-                 (ТЗ ЛР2-3, п.1.1.1 «для администратора»).
+                  объявлений/запросов и управление учётными записями
+                  (ТЗ ЛР2-3, п.1.1.1 «для администратора»).
+AuditLogListView — «Журнал действий»: кто, что и с каким объектом сделал
+                  (только для чтения, записи создаёт core.audit.log_action).
 """
 
 from django.contrib.auth.decorators import login_required
@@ -18,15 +20,18 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Count, Q
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils import timezone
+from django.utils.decorators import method_decorator
 from django.utils.http import urlencode
 from django.views.decorators.cache import never_cache
 from django.views.generic import ListView
 
-from accounts.permissions import admin_required
+from accounts.permissions import AdminRequiredMixin, admin_required
 from accounts.models import BannedContact, User
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
 from core.choices import PaymentMethod
+from core.models import AuditLog
 from deals.models import Deal, Review
 
 
@@ -179,6 +184,61 @@ def admin_dashboard_view(request):
                 "label": "заблокированных контактов",
                 "url": "accounts:banned_contacts",
             },
+            {
+                "value": AuditLog.objects.filter(
+                    created_at__date=timezone.now().date()
+                ).count(),
+                "label": "действий в журнале за сегодня",
+                "url": "core:audit_log",
+            },
         ],
     }
     return render(request, "core/admin_dashboard.html", context)
+
+
+@method_decorator(never_cache, name="dispatch")
+class AuditLogListView(AdminRequiredMixin, PageSizeMixin, ListView):
+    """
+    «Журнал действий» — история административных решений.
+
+    Фильтры: по действию (GET action) и по актору (GET actor — email или
+    логин). Записи только читаются, поэтому ни удаления, ни правки в
+    интерфейсе нет.
+    """
+
+    model = AuditLog
+    template_name = "core/audit_log_list.html"
+    context_object_name = "entries"
+
+    def get_queryset(self):
+        qs = (
+            AuditLog.objects.select_related("actor")
+            .order_by("-created_at", "-pk")
+        )
+        self.action = self.request.GET.get("action", "").strip()
+        if self.action:
+            qs = qs.filter(action=self.action)
+        self.actor_q = self.request.GET.get("actor", "").strip()
+        if self.actor_q:
+            qs = qs.filter(
+                Q(actor__email__icontains=self.actor_q)
+                | Q(actor__username__icontains=self.actor_q)
+            )
+        self.target_q = self.request.GET.get("target", "").strip()
+        if self.target_q:
+            qs = qs.filter(
+                Q(target_type__icontains=self.target_q)
+                | Q(target_id__in=[
+                    value for value in [self.target_q] if value.isdigit()
+                ])
+            )
+        return qs
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["page_size"] = self.get_page_size()
+        ctx["action_filter"] = getattr(self, "action", "")
+        ctx["actor_q"] = getattr(self, "actor_q", "")
+        ctx["target_q"] = getattr(self, "target_q", "")
+        ctx["action_choices"] = AuditLog.objects.values_list("action", flat=True).distinct()
+        return ctx

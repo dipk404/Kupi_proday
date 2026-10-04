@@ -259,6 +259,11 @@ LOGGING = {
                 "level": "INFO",
                 "propagate": True,
             },
+            "audit": {
+                "handlers": ["console", "file"],
+                "level": "INFO",
+                "propagate": True,
+            },
         },
 }
 

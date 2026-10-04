@@ -6,7 +6,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from accounts.models import User
-from core.models import Category, Complaint
+from core.models import AuditLog, Category, Complaint
 from notifications.models import Notification, NotificationType
 from .forms import BuyRequestForm
 from .models import BuyRequest, RequestStatus
@@ -363,13 +363,97 @@ class RequestAdminActionTests(TestCase):
             ).exists()
         )
 
-    def test_already_active_request_is_not_touched(self):
+def test_already_active_request_is_not_touched(self):
         self.buy_request.status = RequestStatus.ACTIVE
         self.buy_request.save(update_fields=["status"])
         self.client.force_login(self.superuser)
         self._run_action("make_active")
         self.assertFalse(
             Notification.objects.filter(
+                user=self.buyer,
+                notif_type=NotificationType.REQUEST_APPROVED,
+            ).exists()
+        )
+
+
+class RequestComplaintModerationTests(TestCase):
+    """
+    «Оставить» снимает жалобу на запрос, но не возвращает архивный или
+    отклонённый запрос в работу.
+    """
+
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(
+            username="root", email="root@test.local", password="RootPass123!"
+        )
+        self.buyer = User.objects.create_user(
+            username="buyer", email="buyer@test.local", password="BuyerPass123!"
+        )
+
+    def test_complaint_on_archived_request_only_clears_complaint(self):
+        req = make_active_request(
+            self.buyer, status=RequestStatus.ARCHIVED, has_pending_complaint=True
+        )
+        self.client.force_login(self.superuser)
+        resp = self.client.post(
+            reverse("buyrequests:moderate_approve", args=[req.pk])
+        )
+        self.assertRedirects(resp, reverse("buyrequests:moderation"))
+        req.refresh_from_db()
+        self.assertEqual(req.status, RequestStatus.ARCHIVED)
+        self.assertFalse(req.has_pending_complaint)
+        self.assertFalse(
+            Notification.objects.filter(
                 user=self.buyer, notif_type=NotificationType.REQUEST_APPROVED
             ).exists()
         )
+
+    def test_complaint_on_rejected_request_keeps_rejected(self):
+        req = make_active_request(
+            self.buyer, status=RequestStatus.REJECTED, has_pending_complaint=True
+        )
+        self.client.force_login(self.superuser)
+        self.client.post(reverse("buyrequests:moderate_approve", args=[req.pk]))
+        req.refresh_from_db()
+        self.assertEqual(req.status, RequestStatus.REJECTED)
+        self.assertFalse(req.has_pending_complaint)
+
+    def test_moderation_request_is_activated_and_notified(self):
+        req = make_active_request(
+            self.buyer, status=RequestStatus.MODERATION, has_pending_complaint=True
+        )
+        self.client.force_login(self.superuser)
+        self.client.post(reverse("buyrequests:moderate_approve", args=[req.pk]))
+        req.refresh_from_db()
+        self.assertEqual(req.status, RequestStatus.ACTIVE)
+        self.assertFalse(req.has_pending_complaint)
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.buyer,
+                notif_type=NotificationType.REQUEST_APPROVED,
+                buy_request=req,
+            ).exists()
+        )
+
+    def test_moderation_list_shows_complaint_labels(self):
+        make_active_request(
+            self.buyer, product_name="Архивный запрос",
+            status=RequestStatus.ARCHIVED, has_pending_complaint=True,
+        )
+        self.client.force_login(self.superuser)
+        resp = self.client.get(reverse("buyrequests:moderation"))
+        self.assertContains(resp, "Оставить")
+        self.assertContains(resp, "Снять с публикации")
+
+    def test_moderation_action_logged(self):
+        req = make_active_request(
+            self.buyer, status=RequestStatus.ARCHIVED, has_pending_complaint=True
+        )
+        self.client.force_login(self.superuser)
+        self.client.post(reverse("buyrequests:moderate_approve", args=[req.pk]))
+        entry = AuditLog.objects.filter(
+            action="request.complaint_dismissed", target_id=req.pk
+        ).first()
+        self.assertIsNotNone(entry)
+        self.assertEqual(entry.actor, self.superuser)
+        self.assertEqual(entry.target_type, "buyrequests.buyrequest")

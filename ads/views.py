@@ -36,6 +36,7 @@ TraderRequiredMixin,
     object_owner_required,
 )
 from accounts.models import User
+from core.audit import log_action
 from core.models import Complaint
 from core.safety import safe_referer
 from core.views import FilterListView, PageSizeMixin
@@ -294,11 +295,18 @@ def ad_admin_delete_view(request, pk):
             messages.error(request, "Укажите причину удаления.")
             return redirect(safe_referer(request, "ads:list"))
         seller, product_name = ad.seller, ad.product_name
+        status_before = ad.status
+        ad_pk = ad.pk
         ad.delete()
         Notification.objects.create(
             user=seller,
             notif_type=NotificationType.AD_DELETED_BY_ADMIN,
             text=f"Ваше объявление «{product_name}» удалено администратором. Причина: {reason}",
+        )
+        log_action(
+            request, "ad.delete_by_admin", None,
+            target_type="ads.ad", target_id=ad_pk,
+            product_name=product_name, previous_status=status_before, reason=reason,
         )
         messages.success(request, "Объявление удалено, продавец уведомлён.")
     return redirect("ads:list")
@@ -328,19 +336,45 @@ class AdModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
 @require_POST
 @admin_required
 def ad_moderate_approve_view(request, pk):
+    """
+    «Одобрить» для строки на модерации и «Оставить» для жалобы.
+
+    Объявление, ожидающее модерации (status = MODERATION), публикуется, его
+    автор получает уведомление. Если же строка попала в список из-за жалобы,
+    статус не меняется — жалоба просто снимается: архивное или уже
+    отклонённое объявление не должно возвращаться на публикацию.
+    """
     ad = get_object_or_404(Ad, pk=pk)
     was_complaint = ad.has_pending_complaint
-    ad.publish()
-    ad.has_pending_complaint = False
-    ad.save(update_fields=["has_pending_complaint"])
-    if not was_complaint:
+    previous_status = ad.status
+
+    if ad.status == AdStatus.MODERATION:
+        ad.publish()
+        ad.has_pending_complaint = False
+        ad.save(update_fields=["has_pending_complaint"])
         Notification.objects.create(
             user=ad.seller,
             notif_type=NotificationType.AD_APPROVED,
             ad=ad,
             text=f"Ваше объявление «{ad.product_name}» одобрено администратором.",
         )
-    messages.success(request, f"Объявление «{ad.product_name}» опубликовано.")
+        log_action(
+            request, "ad.publish", ad,
+            previous_status=previous_status, was_complaint=was_complaint,
+        )
+        messages.success(request, f"Объявление «{ad.product_name}» опубликовано.")
+    else:
+        if was_complaint:
+            ad.has_pending_complaint = False
+            ad.save(update_fields=["has_pending_complaint"])
+        log_action(
+            request, "ad.complaint_dismissed", ad, status=previous_status,
+        )
+        messages.success(
+            request,
+            f"Жалоба на объявление «{ad.product_name}» снята, "
+            f"статус не изменён.",
+        )
     return redirect("ads:moderation")
 
 
@@ -352,6 +386,8 @@ def ad_moderate_reject_view(request, pk):
     if not reason:
         messages.error(request, "Укажите причину отклонения.")
         return redirect("ads:moderation")
+    previous_status = ad.status
+    was_complaint = ad.has_pending_complaint
     ad.reject()
     ad.has_pending_complaint = False
     ad.save(update_fields=["has_pending_complaint"])
@@ -360,6 +396,10 @@ def ad_moderate_reject_view(request, pk):
         notif_type=NotificationType.AD_REJECTED,
         ad=ad,
         text=f"Ваше объявление «{ad.product_name}» отклонено. Причина: {reason}",
+    )
+    log_action(
+        request, "ad.reject", ad,
+        previous_status=previous_status, reason=reason, was_complaint=was_complaint,
     )
     messages.info(request, f"Объявление «{ad.product_name}» отклонено.")
     return redirect("ads:moderation")

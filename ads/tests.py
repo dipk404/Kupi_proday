@@ -11,7 +11,7 @@ from django.urls import reverse
 from PIL import Image
 
 from accounts.models import User
-from core.models import Category, Complaint
+from core.models import AuditLog, Category, Complaint
 from notifications.models import Notification, NotificationType
 from .forms import AdForm
 from .models import Ad, AdStatus
@@ -480,7 +480,7 @@ class AdAdminActionTests(TestCase):
             ).exists()
         )
 
-    def test_already_published_ad_is_not_touched(self):
+def test_already_published_ad_is_not_touched(self):
         self.ad.status = AdStatus.PUBLISHED
         self.ad.save(update_fields=["status"])
         self.client.force_login(self.superuser)
@@ -490,3 +490,119 @@ class AdAdminActionTests(TestCase):
                 user=self.seller, notif_type=NotificationType.AD_APPROVED
             ).exists()
         )
+
+
+class AdComplaintModerationTests(TestCase):
+    """
+    Разделение модерации и жалоб: «Оставить» снимает жалобу, но не публикует
+    заново архивное или отклонённое объявление.
+    """
+
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(
+            username="root", email="root@test.local", password="RootPass123!"
+        )
+        self.seller = User.objects.create_user(
+            username="seller", email="seller@test.local", password="SellerPass123!"
+        )
+
+    def _approve(self, ad):
+        return self.client.post(reverse("ads:moderate_approve", args=[ad.pk]))
+
+    def test_complaint_on_archived_ad_only_clears_complaint(self):
+        ad = make_published_ad(
+            self.seller, status=AdStatus.ARCHIVED, has_pending_complaint=True
+        )
+        self.client.force_login(self.superuser)
+        resp = self._approve(ad)
+        self.assertRedirects(resp, reverse("ads:moderation"))
+        ad.refresh_from_db()
+        self.assertEqual(ad.status, AdStatus.ARCHIVED)
+        self.assertFalse(ad.has_pending_complaint)
+        self.assertFalse(
+            Notification.objects.filter(
+                user=self.seller, notif_type=NotificationType.AD_APPROVED
+            ).exists()
+        )
+
+    def test_complaint_on_rejected_ad_keeps_rejected(self):
+        ad = make_published_ad(
+            self.seller, status=AdStatus.REJECTED, has_pending_complaint=True
+        )
+        self.client.force_login(self.superuser)
+        self._approve(ad)
+        ad.refresh_from_db()
+        self.assertEqual(ad.status, AdStatus.REJECTED)
+        self.assertFalse(ad.has_pending_complaint)
+
+    def test_moderation_ad_is_published_and_notified(self):
+        ad = make_published_ad(
+            self.seller, status=AdStatus.MODERATION, has_pending_complaint=True
+        )
+        self.client.force_login(self.superuser)
+        self._approve(ad)
+        ad.refresh_from_db()
+        self.assertEqual(ad.status, AdStatus.PUBLISHED)
+        self.assertFalse(ad.has_pending_complaint)
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.seller, notif_type=NotificationType.AD_APPROVED, ad=ad
+            ).exists()
+        )
+
+    def test_reject_with_complaint_unpublishes(self):
+        ad = make_published_ad(
+            self.seller, status=AdStatus.PUBLISHED, has_pending_complaint=True
+        )
+        self.client.force_login(self.superuser)
+        resp = self.client.post(
+            reverse("ads:moderate_reject", args=[ad.pk]),
+            {"reason": "недостоверное описание"},
+        )
+        self.assertRedirects(resp, reverse("ads:moderation"))
+        ad.refresh_from_db()
+        self.assertEqual(ad.status, AdStatus.REJECTED)
+        self.assertFalse(ad.has_pending_complaint)
+
+    def test_moderation_list_shows_complaint_labels(self):
+        make_published_ad(
+            self.seller, product_name="Архивное", status=AdStatus.ARCHIVED,
+            has_pending_complaint=True,
+        )
+        self.client.force_login(self.superuser)
+        resp = self.client.get(reverse("ads:moderation"))
+        self.assertContains(resp, "Оставить")
+        self.assertContains(resp, "Снять с публикации")
+
+    def test_moderation_action_logged(self):
+        ad = make_published_ad(
+            self.seller, status=AdStatus.ARCHIVED, has_pending_complaint=True
+        )
+        self.client.force_login(self.superuser)
+        self._approve(ad)
+        entry = AuditLog.objects.filter(
+            action="ad.complaint_dismissed", target_id=ad.pk
+        ).first()
+        self.assertIsNotNone(entry)
+        self.assertEqual(entry.actor, self.superuser)
+        self.assertEqual(entry.target_type, "ads.ad")
+        self.assertEqual(entry.details["status"], AdStatus.ARCHIVED)
+
+    def test_admin_delete_is_audited(self):
+        ad = make_published_ad(self.seller, status=AdStatus.PUBLISHED)
+        ad_pk = ad.pk
+        self.client.force_login(self.superuser)
+        resp = self.client.post(
+            reverse("ads:admin_delete", args=[ad_pk]),
+            {"reason": "спам"},
+            HTTP_REFERER=reverse("ads:list"),
+        )
+        self.assertRedirects(resp, reverse("ads:list"))
+        entry = AuditLog.objects.filter(
+            action="ad.delete_by_admin", target_type="ads.ad", target_id=ad_pk
+        ).first()
+        self.assertIsNotNone(entry)
+        self.assertEqual(entry.actor, self.superuser)
+        self.assertEqual(entry.details["reason"], "спам")
+        self.assertEqual(entry.details["previous_status"], AdStatus.PUBLISHED)
+        self.assertFalse(Ad.objects.filter(pk=ad_pk).exists())

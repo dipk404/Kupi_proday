@@ -1,10 +1,22 @@
+{% comment %}
+Кнопки модерации для одной строки списка.
+
+has_complaint — на строки висит жалоба: «Одобрить» означает «Оставить»
+(снять жалобу, не меняя статус), а «Отклонить» — «Снять с публикации»
+(отклонить с обязательной причиной). Для строки на модерации, ожидающей
+первичного решения, подписи прежние.
+
+Оба действия — только POST.
+{% endcomment %}
 <form method="post" action="{{ approve_url }}" class="d-inline">
   {% csrf_token %}
-  <button type="submit" class="btn btn-sm btn-success">Одобрить</button>
+  <button type="submit" class="btn btn-sm {% if has_complaint %}btn-outline-success{% else %}btn-success{% endif %}">
+    {% if has_complaint %}Оставить{% else %}Одобрить{% endif %}
+  </button>
 </form>
 <button type="button" class="btn btn-sm btn-outline-danger"
         data-bs-toggle="modal" data-bs-target="#rejectModal{{ pk }}">
-  Отклонить
+  {% if has_complaint %}Снять с публикации{% else %}Отклонить{% endif %}
 </button>
 <div class="modal fade" id="rejectModal{{ pk }}" tabindex="-1">
   <div class="modal-dialog">
@@ -16,12 +28,16 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
         <div class="modal-body">
-          <label class="form-label">Причина отклонения</label>
+          <label class="form-label">
+            {% if has_complaint %}Причина снятия с публикации{% else %}Причина отклонения{% endif %}
+          </label>
           <textarea name="reason" class="form-control" rows="3" required></textarea>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
-          <button type="submit" class="btn btn-danger">Отклонить</button>
+          <button type="submit" class="btn btn-danger">
+            {% if has_complaint %}Снять с публикации{% else %}Отклонить{% endif %}
+          </button>
         </div>
       </form>
     </div>

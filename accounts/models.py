@@ -75,6 +75,11 @@ class User(AbstractUser):
     class Meta:
         verbose_name = "Пользователь"
         verbose_name_plural = "Пользователи"
+        indexes = [
+            # Список пользователей в админке: фильтр по роли + сортировка
+            # по дате регистрации (новые сверху).
+            models.Index(fields=["role", "-date_joined"], name="user_role_joined_idx"),
+        ]
 
     def __str__(self):
         return f"{self.email} ({self.get_role_display()})"
