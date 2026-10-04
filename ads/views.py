@@ -19,23 +19,23 @@ from django.contrib.contenttypes.models import ContentType
 from django.db import models
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
-from django.urls import reverse_lazy
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 from django_ratelimit.decorators import ratelimit
 
+from accounts.models import User
 from accounts.permissions import (
     AdminRequiredMixin,
     NotBannedMixin,
-TraderRequiredMixin,
     ObjectOwnerRequiredMixin,
+    TraderRequiredMixin,
     admin_required,
     object_owner_required,
 )
-from accounts.models import User
 from core.audit import log_action
 from core.models import Complaint
 from core.safety import safe_referer
@@ -76,6 +76,7 @@ class AdListView(FilterListView):
         ctx = super().get_context_data(**kwargs)
         if self.request.user.is_authenticated:
             from .models import FavoriteAd
+
             ctx["favorite_ad_ids"] = set(
                 FavoriteAd.objects.filter(user=self.request.user).values_list("ad_id", flat=True)
             )
@@ -99,6 +100,7 @@ class AdDetailView(DetailView):
 
     def get_context_data(self, **kwargs):
         from deals.models import Review
+
         ctx = super().get_context_data(**kwargs)
         seller = self.object.seller
         ctx["seller_reviews_count"] = Review.objects.filter(target=seller).count()
@@ -127,8 +129,7 @@ class AdCreateView(NotBannedMixin, TraderRequiredMixin, CreateView):
         ):
             messages.warning(
                 request,
-                "Чтобы разместить объявление, сначала укажите ваше имя "
-                "в настройках профиля.",
+                "Чтобы разместить объявление, сначала укажите ваше имя в настройках профиля.",
             )
             return redirect("accounts:settings")
         return response
@@ -189,6 +190,7 @@ class AdDeletePermissionMixin(LoginRequiredMixin, UserPassesTestMixin):
 
 class AdDeleteView(AdDeletePermissionMixin, DeleteView):
     """Полное удаление (используется при отказе от услуг, п. ТЗ)."""
+
     object = None
 
     model = Ad
@@ -276,16 +278,14 @@ def ad_complain_view(request, pk):
             user=admin,
             notif_type=NotificationType.COMPLAINT_RECEIVED,
             ad=ad,
-            text=(
-                f"Жалоба от {request.user.username} на объявление "
-                f"«{ad.product_name}»: {reason}"
-            ),
+            text=(f"Жалоба от {request.user.username} на объявление «{ad.product_name}»: {reason}"),
         )
     messages.success(request, "Жалоба отправлена администратору.")
     return redirect("ads:detail", pk=pk)
 
 
 # --- Модерация объявлений (Администратор, ТЗ ЛР2-3 п.1.1.1) --------------------
+
 
 @admin_required
 def ad_admin_delete_view(request, pk):
@@ -305,9 +305,14 @@ def ad_admin_delete_view(request, pk):
             text=f"Ваше объявление «{product_name}» удалено администратором. Причина: {reason}",
         )
         log_action(
-            request, "ad.delete_by_admin", None,
-            target_type="ads.ad", target_id=ad_pk,
-            product_name=product_name, previous_status=status_before, reason=reason,
+            request,
+            "ad.delete_by_admin",
+            None,
+            target_type="ads.ad",
+            target_id=ad_pk,
+            product_name=product_name,
+            previous_status=status_before,
+            reason=reason,
         )
         messages.success(request, "Объявление удалено, продавец уведомлён.")
     return redirect("ads:list")
@@ -321,9 +326,7 @@ class AdModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
 
     def get_queryset(self):
         return (
-            Ad.objects.filter(
-                Q(status=AdStatus.MODERATION) | Q(has_pending_complaint=True)
-            )
+            Ad.objects.filter(Q(status=AdStatus.MODERATION) | Q(has_pending_complaint=True))
             .select_related("seller")
             .distinct()
         )
@@ -360,8 +363,11 @@ def ad_moderate_approve_view(request, pk):
             text=f"Ваше объявление «{ad.product_name}» одобрено администратором.",
         )
         log_action(
-            request, "ad.publish", ad,
-            previous_status=previous_status, was_complaint=was_complaint,
+            request,
+            "ad.publish",
+            ad,
+            previous_status=previous_status,
+            was_complaint=was_complaint,
         )
         messages.success(request, f"Объявление «{ad.product_name}» опубликовано.")
     else:
@@ -369,12 +375,14 @@ def ad_moderate_approve_view(request, pk):
             ad.has_pending_complaint = False
             ad.save(update_fields=["has_pending_complaint"])
         log_action(
-            request, "ad.complaint_dismissed", ad, status=previous_status,
+            request,
+            "ad.complaint_dismissed",
+            ad,
+            status=previous_status,
         )
         messages.success(
             request,
-            f"Жалоба на объявление «{ad.product_name}» снята, "
-            f"статус не изменён.",
+            f"Жалоба на объявление «{ad.product_name}» снята, статус не изменён.",
         )
     return redirect("ads:moderation")
 
@@ -399,8 +407,12 @@ def ad_moderate_reject_view(request, pk):
         text=f"Ваше объявление «{ad.product_name}» отклонено. Причина: {reason}",
     )
     log_action(
-        request, "ad.reject", ad,
-        previous_status=previous_status, reason=reason, was_complaint=was_complaint,
+        request,
+        "ad.reject",
+        ad,
+        previous_status=previous_status,
+        reason=reason,
+        was_complaint=was_complaint,
     )
     messages.info(request, f"Объявление «{ad.product_name}» отклонено.")
     return redirect("ads:moderation")
@@ -412,6 +424,7 @@ def ad_toggle_favorite_view(request, pk):
         return redirect("ads:list")
     ad = get_object_or_404(Ad, pk=pk, status=AdStatus.PUBLISHED)
     from .models import FavoriteAd
+
     fav, created = FavoriteAd.objects.get_or_create(user=request.user, ad=ad)
     if not created:
         fav.delete()
@@ -424,6 +437,7 @@ def ad_toggle_favorite_view(request, pk):
 @login_required
 def favorites_view(request):
     from .models import FavoriteAd
+
     favorites = FavoriteAd.objects.filter(user=request.user).select_related("ad")
     ads = [f.ad for f in favorites]
     return render(request, "ads/favorites.html", {"ads": ads})

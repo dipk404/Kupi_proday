@@ -30,18 +30,19 @@ PHONE_TAKEN_MSG = "Пользователь с таким номером тел�
 
 class LoginForm(AuthenticationForm):
     error_messages = {
-        "invalid_login": "Введите корректный email и пароль. "
-                         "Оба поля чувствительны к регистру.",
+        "invalid_login": "Введите корректный email и пароль. Оба поля чувствительны к регистру.",
         "inactive": "Этот аккаунт неактивен.",
     }
 
     username = forms.EmailField(
         label="Email",
-        widget=forms.EmailInput(attrs={
-            "class": "form-control",
-            "placeholder": "you@example.com",
-            "autofocus": True,
-        }),
+        widget=forms.EmailInput(
+            attrs={
+                "class": "form-control",
+                "placeholder": "you@example.com",
+                "autofocus": True,
+            }
+        ),
     )
     password = forms.CharField(
         label="Пароль",
@@ -88,10 +89,12 @@ class RegistrationForm(UserCreationForm):
         required=True,
         label="Контактный телефон",
         max_length=32,
-        widget=forms.TextInput(attrs={
-            "class": "form-control",
-            "placeholder": "+375ХХХХХХХХХ",
-        }),
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control",
+                "placeholder": "+375ХХХХХХХХХ",
+            }
+        ),
     )
 
     class Meta(UserCreationForm.Meta):
@@ -100,7 +103,7 @@ class RegistrationForm(UserCreationForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        for name, field in self.fields.items():
+        for field in self.fields.values():
             field.widget.attrs["class"] = "form-control"
 
     def validate_unique(self):
@@ -114,9 +117,7 @@ class RegistrationForm(UserCreationForm):
     def clean_email(self):
         email = self.cleaned_data["email"]
         if BannedContact.objects.filter(email__iexact=email).exists():
-            raise forms.ValidationError(
-                "Регистрация с этим email заблокирована администрацией."
-            )
+            raise forms.ValidationError("Регистрация с этим email заблокирована администрацией.")
         return email
 
     def clean_phone(self):
@@ -149,10 +150,12 @@ class UserProfileForm(forms.ModelForm):
         widgets = {
             "first_name": forms.TextInput(attrs={"class": "form-control"}),
             "email": forms.EmailInput(attrs={"class": "form-control"}),
-            "phone": forms.TextInput(attrs={
-                "class": "form-control",
-                "placeholder": "+375ХХХХХХХХХ",
-            }),
+            "phone": forms.TextInput(
+                attrs={
+                    "class": "form-control",
+                    "placeholder": "+375ХХХХХХХХХ",
+                }
+            ),
         }
 
     def clean_email(self):
@@ -191,16 +194,18 @@ class SellerProfileForm(forms.ModelForm):
 class StyledPasswordResetForm(PasswordResetForm):
     email = forms.EmailField(
         label="Email",
-        widget=forms.EmailInput(attrs={
-            "class": "form-control",
-            "placeholder": "you@example.com",
-            "autofocus": True,
-        }),
+        widget=forms.EmailInput(
+            attrs={
+                "class": "form-control",
+                "placeholder": "you@example.com",
+                "autofocus": True,
+            }
+        ),
     )
 
 
 class StyledSetPasswordForm(SetPasswordForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        for name, field in self.fields.items():
+        for field in self.fields.values():
             field.widget.attrs["class"] = "form-control"

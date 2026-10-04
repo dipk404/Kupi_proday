@@ -38,8 +38,7 @@ def convert_volume(value, from_unit, to_unit) -> Decimal:
     """Перевести объём между единицами массы; бросает ValueError иначе."""
     if not are_compatible(from_unit, to_unit):
         raise ValueError(
-            f"Невозможно перевести объём из «{from_unit}» в «{to_unit}»: "
-            "единицы не сопоставимы."
+            f"Невозможно перевести объём из «{from_unit}» в «{to_unit}»: единицы не сопоставимы."
         )
     value = Decimal(value)
     if from_unit == to_unit:
@@ -56,8 +55,7 @@ def convert_price(price, from_unit, to_unit) -> Decimal:
     """
     if not are_compatible(from_unit, to_unit):
         raise ValueError(
-            f"Невозможно перевести цену из «{from_unit}» в «{to_unit}»: "
-            "единицы не сопоставимы."
+            f"Невозможно перевести цену из «{from_unit}» в «{to_unit}»: единицы не сопоставимы."
         )
     price = Decimal(price)
     if from_unit == to_unit:

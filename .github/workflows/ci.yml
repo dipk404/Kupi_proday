@@ -1,0 +1,133 @@
+name: CI
+
+# Quality-gates проекта «Купи-Продай»: установка зависимостей, линт и формат,
+# bandit, аудит уязвимостей зависимостей, Django check --deploy и тесты.
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Lint, security и Django check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Установить Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Установить зависимости
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Ruff (lint)
+        run: python -m ruff check .
+
+      - name: Ruff (format)
+        run: python -m ruff format --check .
+
+      - name: Bandit (medium и high)
+        run: python -m bandit -ll -r . --skip "*/migrations/*,*/tests.py"
+
+      - name: Аудит зависимостей (pip-audit)
+        run: python -m pip_audit -r requirements.txt
+
+      - name: Django check --deploy
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings
+          DEBUG: "False"
+          SECRET_KEY: ci-deploy-check-only-4f1d8b6a2c7e9f35
+          ALLOWED_HOSTS: ci.example.com
+          CSRF_TRUSTED_ORIGINS: https://ci.example.com
+          DB_ENGINE: django.db.backends.sqlite3
+          DB_NAME: ":memory:"
+        run: python manage.py check --deploy
+
+      - name: Проверка отсутствия миграций в коммите
+        run: python manage.py makemigrations --check --dry-run
+
+  tests:
+    name: Тесты и покрытие
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-password
+          MYSQL_DATABASE: kupi_prodai_test
+          MYSQL_USER: kupi
+          MYSQL_PASSWORD: ci-user-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DEBUG: "False"
+      SECRET_KEY: ci-tests-only-2b7e4f9a1d3c8e56
+      ALLOWED_HOSTS: ci.example.com
+      DB_ENGINE: django.db.backends.mysql
+      DB_NAME: kupi_prodai_test
+      DB_USER: kupi
+      DB_PASSWORD: ci-user-password
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      EMAIL_BACKEND: django.core.mail.backends.console.EmailBackend
+      CACHE_BACKEND: django.core.cache.backends.locmem.LocMemCache
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Установить Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Установить зависимости
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt coverage==7.16.2
+
+      - name: Тесты с покрытием
+        run: |
+          python -m coverage run --rcfile=.coveragerc manage.py test --noinput
+          python -m coverage report --rcfile=.coveragerc
+          python -m coverage xml --rcfile=.coveragerc -o coverage.xml
+
+      - name: Загрузить отчёт о покрытии
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage.xml
+          if-no-files-found: warn
+
+  docker:
+    name: Сборка Docker-образа
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Собрать образ
+        run: docker build -t kupi-prodai:ci .
+      - name: Проверить, что compose-файл валиден
+        run: docker compose config -q

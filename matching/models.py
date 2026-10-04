@@ -28,13 +28,14 @@ class Match(models.Model):
     """Пара «объявление – запрос» («Пара» в ЛР16)."""
 
     ad = models.ForeignKey(Ad, on_delete=models.CASCADE, related_name="matches")
-    request = models.ForeignKey(
-        BuyRequest, on_delete=models.CASCADE, related_name="matches"
-    )
+    request = models.ForeignKey(BuyRequest, on_delete=models.CASCADE, related_name="matches")
 
     status = models.CharField(
-        "Статус", max_length=16, choices=MatchStatus.choices,
-        default=MatchStatus.FOUND, db_index=True,
+        "Статус",
+        max_length=16,
+        choices=MatchStatus.choices,
+        default=MatchStatus.FOUND,
+        db_index=True,
     )
     match_percentage = models.FloatField("Процент совпадения", default=0.0)
 
@@ -53,9 +54,7 @@ class Match(models.Model):
         verbose_name_plural = "Сопоставления (пары)"
         ordering = ["-matched_at"]
         constraints = [
-            models.UniqueConstraint(
-                fields=["ad", "request"], name="unique_ad_request_match"
-            )
+            models.UniqueConstraint(fields=["ad", "request"], name="unique_ad_request_match")
         ]
 
     def __str__(self):
@@ -71,9 +70,7 @@ class Match(models.Model):
                 self.buyer_confirmed = True
             if self.seller_confirmed and self.buyer_confirmed:
                 self.status = MatchStatus.CONFIRMED
-            self.save(
-                update_fields=["seller_confirmed", "buyer_confirmed", "status"]
-            )
+            self.save(update_fields=["seller_confirmed", "buyer_confirmed", "status"])
 
     def decline(self):
         """Отказ сбрасывает подтверждения обеих сторон."""
@@ -81,6 +78,4 @@ class Match(models.Model):
             self.status = MatchStatus.DECLINED
             self.seller_confirmed = False
             self.buyer_confirmed = False
-            self.save(
-                update_fields=["status", "seller_confirmed", "buyer_confirmed"]
-            )
+            self.save(update_fields=["status", "seller_confirmed", "buyer_confirmed"])

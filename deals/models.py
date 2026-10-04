@@ -28,16 +28,19 @@ class DealStatus(models.TextChoices):
 class Deal(models.Model):
     """Завершённая сделка («Сделка» в ЛР16)."""
 
-    match = models.OneToOneField(
-        Match, on_delete=models.CASCADE, related_name="deal"
-    )
+    match = models.OneToOneField(Match, on_delete=models.CASCADE, related_name="deal")
     amount = models.DecimalField("Сумма сделки", max_digits=16, decimal_places=2)
     volume = models.DecimalField("Объём сделки", max_digits=12, decimal_places=3)
     unit = models.CharField(
-        "Единица измерения", max_length=8, choices=Unit.choices, default=Unit.KILOGRAM,
+        "Единица измерения",
+        max_length=8,
+        choices=Unit.choices,
+        default=Unit.KILOGRAM,
     )
     status = models.CharField(
-        "Статус", max_length=16, choices=DealStatus.choices,
+        "Статус",
+        max_length=16,
+        choices=DealStatus.choices,
         default=DealStatus.REGISTERED,
     )
     created_at = models.DateTimeField("Дата сделки", auto_now_add=True)
@@ -56,8 +59,11 @@ class Review(models.Model):
     """Отзыв о пользователе по сделке или открытый отзыв на профиль."""
 
     deal = models.ForeignKey(
-        Deal, on_delete=models.CASCADE, related_name="reviews",
-        null=True, blank=True,
+        Deal,
+        on_delete=models.CASCADE,
+        related_name="reviews",
+        null=True,
+        blank=True,
     )
     author = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="reviews_given"
@@ -78,9 +84,7 @@ class Review(models.Model):
         constraints = [
             # Один автор — не более одного отзыва по сделке. Для отзывов без
             # сделки (deal=NULL) ограничения нет: NULL-значения не конфликтуют.
-            models.UniqueConstraint(
-                fields=["author", "deal"], name="unique_review_author_deal"
-            )
+            models.UniqueConstraint(fields=["author", "deal"], name="unique_review_author_deal")
         ]
 
     def __str__(self):
@@ -93,4 +97,5 @@ class Review(models.Model):
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)
         from .services import update_profile_rating
+
         update_profile_rating(self.target)

@@ -76,8 +76,12 @@ class Category(models.Model):
     name = models.CharField("Название", max_length=100, unique=True)
     slug = models.SlugField("Адресный идентификатор", max_length=120, unique=True)
     parent = models.ForeignKey(
-        "self", verbose_name="Родительская категория",
-        null=True, blank=True, on_delete=models.SET_NULL, related_name="children",
+        "self",
+        verbose_name="Родительская категория",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="children",
     )
 
     class Meta:
@@ -126,7 +130,8 @@ class AuditLog(models.Model):
     actor = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         verbose_name="Кто выполнил",
-        null=True, blank=True,
+        null=True,
+        blank=True,
         on_delete=models.SET_NULL,
         related_name="audit_logs",
     )

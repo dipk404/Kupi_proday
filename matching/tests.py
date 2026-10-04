@@ -12,7 +12,10 @@ from notifications.models import Notification
 
 from .models import Match, MatchStatus
 from .services import (
-    _prefilter_queryset, _product_names_match, compare, find_matches_for_ad,
+    _prefilter_queryset,
+    _product_names_match,
+    compare,
+    find_matches_for_ad,
 )
 
 
@@ -118,6 +121,7 @@ class MatchConfirmTwoSideTests(TestCase):
 
     def tearDown(self):
         from django.core.cache import cache
+
         cache.clear()
 
     def test_confirm_requires_post(self):
@@ -167,9 +171,7 @@ class MatchConfirmTwoSideTests(TestCase):
         self.client.post(self.confirm_url)
         before = Notification.objects.filter(user=self.buyer).count()
         self.client.post(self.confirm_url)
-        self.assertEqual(
-            Notification.objects.filter(user=self.buyer).count(), before
-        )
+        self.assertEqual(Notification.objects.filter(user=self.buyer).count(), before)
 
     def test_decline_resets_both_confirmations(self):
         self.client.force_login(self.seller)
@@ -210,28 +212,51 @@ class MatchConfirmTwoSideTests(TestCase):
         self.assertFalse(self.match.seller_confirmed)
 
 
-def make_pair(name="Яблоки Фудзи", ad_volume=100, ad_unit="kg", ad_price=50,
-              req_volume=60, req_unit="kg", price_min=40, price_max=60,
-              ad_category=None, req_category=None, seller="s", buyer="b"):
+def make_pair(
+    name="Яблоки Фудзи",
+    ad_volume=100,
+    ad_unit="kg",
+    ad_price=50,
+    req_volume=60,
+    req_unit="kg",
+    price_min=40,
+    price_max=60,
+    ad_category=None,
+    req_category=None,
+    seller="s",
+    buyer="b",
+):
     """Создаёт объявление и запрос; возвращает (объявление, запрос)."""
     ad = Ad.objects.create(
         seller=User.objects.create_user(
-            username=f"seller_{seller}", email=f"seller_{seller}@test.local",
+            username=f"seller_{seller}",
+            email=f"seller_{seller}@test.local",
             password="SellerPass123!",
         ),
-        product_name=name, volume=ad_volume, unit=ad_unit, price=ad_price,
-        payment_method="cash", contact="+375000000000",
-        category=ad_category, status=AdStatus.PUBLISHED,
+        product_name=name,
+        volume=ad_volume,
+        unit=ad_unit,
+        price=ad_price,
+        payment_method="cash",
+        contact="+375000000000",
+        category=ad_category,
+        status=AdStatus.PUBLISHED,
     )
     buy_request = BuyRequest.objects.create(
         buyer=User.objects.create_user(
-            username=f"buyer_{buyer}", email=f"buyer_{buyer}@test.local",
+            username=f"buyer_{buyer}",
+            email=f"buyer_{buyer}@test.local",
             password="BuyerPass123!",
         ),
-        product_name=name, volume=req_volume, unit=req_unit,
-        price_min=price_min, price_max=price_max,
-        payment_method="cash", contact="+375000000001",
-        category=req_category, status=RequestStatus.ACTIVE,
+        product_name=name,
+        volume=req_volume,
+        unit=req_unit,
+        price_min=price_min,
+        price_max=price_max,
+        payment_method="cash",
+        contact="+375000000001",
+        category=req_category,
+        status=RequestStatus.ACTIVE,
     )
     return ad, buy_request
 
@@ -242,22 +267,38 @@ class PrefilterTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         seller = User.objects.create_user(
-            username="prefilter_seller", email="prefilter@test.local",
+            username="prefilter_seller",
+            email="prefilter@test.local",
             password="SellerPass123!",
         )
         cls.apple = Ad.objects.create(
-            seller=seller, product_name="Яблоки Гала", volume=100, unit="kg",
-            price=50, payment_method="cash", contact="+375000000010",
+            seller=seller,
+            product_name="Яблоки Гала",
+            volume=100,
+            unit="kg",
+            price=50,
+            payment_method="cash",
+            contact="+375000000010",
             status=AdStatus.PUBLISHED,
         )
         cls.fuji = Ad.objects.create(
-            seller=seller, product_name="Фудзи Азия", volume=100, unit="kg",
-            price=50, payment_method="cash", contact="+375000000011",
+            seller=seller,
+            product_name="Фудзи Азия",
+            volume=100,
+            unit="kg",
+            price=50,
+            payment_method="cash",
+            contact="+375000000011",
             status=AdStatus.PUBLISHED,
         )
         cls.potato = Ad.objects.create(
-            seller=seller, product_name="Картофель ранний", volume=100, unit="kg",
-            price=50, payment_method="cash", contact="+375000000012",
+            seller=seller,
+            product_name="Картофель ранний",
+            volume=100,
+            unit="kg",
+            price=50,
+            payment_method="cash",
+            contact="+375000000012",
             status=AdStatus.PUBLISHED,
         )
 
@@ -286,22 +327,29 @@ class CategoryMatchingTests(TestCase):
 
     def test_different_categories_do_not_match(self):
         ad, req = make_pair(
-            ad_category=self.fruit, req_category=self.vegetables,
-            seller="cat1", buyer="cat1",
+            ad_category=self.fruit,
+            req_category=self.vegetables,
+            seller="cat1",
+            buyer="cat1",
         )
         self.assertEqual(find_matches_for_ad(ad), [])
         self.assertFalse(Match.objects.exists())
 
     def test_same_category_matches(self):
         ad, req = make_pair(
-            ad_category=self.fruit, req_category=self.fruit,
-            seller="cat2", buyer="cat2",
+            ad_category=self.fruit,
+            req_category=self.fruit,
+            seller="cat2",
+            buyer="cat2",
         )
         self.assertEqual(len(find_matches_for_ad(ad)), 1)
 
     def test_category_skipped_when_not_set_on_one_side(self):
         ad, req = make_pair(
-            ad_category=None, req_category=self.fruit, seller="cat3", buyer="cat3",
+            ad_category=None,
+            req_category=self.fruit,
+            seller="cat3",
+            buyer="cat3",
         )
         self.assertEqual(len(find_matches_for_ad(ad)), 1)
 
@@ -316,10 +364,16 @@ class UnitAwareMatchingTests(TestCase):
     def test_tons_and_kilograms_are_comparable(self):
         # 0.5 т = 500 кг >= 300 кг, 80000 руб/т = 80 руб/кг в коридоре 70–90.
         ad, req = make_pair(
-            name="Пшеница", ad_volume=Decimal("0.5"), ad_unit="t",
-            ad_price=Decimal("80000"), req_volume=Decimal("300"), req_unit="kg",
-            price_min=Decimal("70"), price_max=Decimal("90"),
-            seller="unit1", buyer="unit1",
+            name="Пшеница",
+            ad_volume=Decimal("0.5"),
+            ad_unit="t",
+            ad_price=Decimal("80000"),
+            req_volume=Decimal("300"),
+            req_unit="kg",
+            price_min=Decimal("70"),
+            price_max=Decimal("90"),
+            seller="unit1",
+            buyer="unit1",
         )
         percentage, mismatches = compare(ad, req)
         self.assertEqual(percentage, 100)
@@ -328,10 +382,16 @@ class UnitAwareMatchingTests(TestCase):
 
     def test_volume_mismatch_detected_across_units(self):
         ad, req = make_pair(
-            name="Пшеница", ad_volume=Decimal("0.2"), ad_unit="t",
-            ad_price=Decimal("80000"), req_volume=Decimal("500"), req_unit="kg",
-            price_min=Decimal("70"), price_max=Decimal("90"),
-            seller="unit2", buyer="unit2",
+            name="Пшеница",
+            ad_volume=Decimal("0.2"),
+            ad_unit="t",
+            ad_price=Decimal("80000"),
+            req_volume=Decimal("500"),
+            req_unit="kg",
+            price_min=Decimal("70"),
+            price_max=Decimal("90"),
+            seller="unit2",
+            buyer="unit2",
         )
         percentage, mismatches = compare(ad, req)
         self.assertIn("volume", mismatches)
@@ -340,10 +400,16 @@ class UnitAwareMatchingTests(TestCase):
 
     def test_price_out_of_range_after_conversion(self):
         ad, req = make_pair(
-            name="Пшеница", ad_volume=Decimal("1"), ad_unit="t",
-            ad_price=Decimal("50000"), req_volume=Decimal("300"), req_unit="kg",
-            price_min=Decimal("70"), price_max=Decimal("90"),
-            seller="unit3", buyer="unit3",
+            name="Пшеница",
+            ad_volume=Decimal("1"),
+            ad_unit="t",
+            ad_price=Decimal("50000"),
+            req_volume=Decimal("300"),
+            req_unit="kg",
+            price_min=Decimal("70"),
+            price_max=Decimal("90"),
+            seller="unit3",
+            buyer="unit3",
         )
         percentage, mismatches = compare(ad, req)
         self.assertIn("price", mismatches)
@@ -354,28 +420,36 @@ class UnitAwareMatchingTests(TestCase):
 
     def test_incompatible_units_mark_volume_and_price(self):
         ad, req = make_pair(
-            name="Масло подсолнечное", ad_volume=Decimal("10"), ad_unit="l",
-            ad_price=Decimal("120"), req_volume=Decimal("200"), req_unit="kg",
-            price_min=Decimal("100"), price_max=Decimal("150"),
-            seller="unit4", buyer="unit4",
+            name="Масло подсолнечное",
+            ad_volume=Decimal("10"),
+            ad_unit="l",
+            ad_price=Decimal("120"),
+            req_volume=Decimal("200"),
+            req_unit="kg",
+            price_min=Decimal("100"),
+            price_max=Decimal("150"),
+            seller="unit4",
+            buyer="unit4",
         )
         percentage, mismatches = compare(ad, req)
-        self.assertEqual(
-            mismatches["volume"]["note"], "разные единицы измерения"
-        )
-        self.assertEqual(
-            mismatches["price"]["note"], "разные единицы измерения"
-        )
+        self.assertEqual(mismatches["volume"]["note"], "разные единицы измерения")
+        self.assertEqual(mismatches["price"]["note"], "разные единицы измерения")
         # учитываются только товар и форма оплаты
         self.assertEqual(percentage, 50)
         self.assertEqual(len(find_matches_for_ad(ad)), 1)
 
     def test_pieces_are_compared_only_with_pieces(self):
         ad, req = make_pair(
-            name="Яйца С1", ad_volume=Decimal("1000"), ad_unit="pcs",
-            ad_price=Decimal("3"), req_volume=Decimal("900"), req_unit="pcs",
-            price_min=Decimal("2"), price_max=Decimal("4"),
-            seller="unit5", buyer="unit5",
+            name="Яйца С1",
+            ad_volume=Decimal("1000"),
+            ad_unit="pcs",
+            ad_price=Decimal("3"),
+            req_volume=Decimal("900"),
+            req_unit="pcs",
+            price_min=Decimal("2"),
+            price_max=Decimal("4"),
+            seller="unit5",
+            buyer="unit5",
         )
         percentage, mismatches = compare(ad, req)
         self.assertEqual(percentage, 100)
@@ -388,7 +462,9 @@ class PartialDealTests(TestCase):
     def setUp(self):
         self.ad, self.req = make_pair(seller="part", buyer="part")
         self.match = Match.objects.create(
-            ad=self.ad, request=self.req, status=MatchStatus.FOUND,
+            ad=self.ad,
+            request=self.req,
+            status=MatchStatus.FOUND,
         )
         self.url = reverse("matching:confirm", args=[self.match.pk])
 
@@ -484,12 +560,17 @@ class PartialDealTests(TestCase):
     def test_other_open_pairs_are_closed_when_ad_is_exhausted(self):
         other = BuyRequest.objects.create(
             buyer=User.objects.create_user(
-                username="part_other", email="part_other@test.local",
+                username="part_other",
+                email="part_other@test.local",
                 password="BuyerPass123!",
             ),
-            product_name="Яблоки Фудзи", volume=Decimal("60"), unit="kg",
-            price_min=Decimal("40"), price_max=Decimal("60"),
-            payment_method="cash", contact="+375000000020",
+            product_name="Яблоки Фудзи",
+            volume=Decimal("60"),
+            unit="kg",
+            price_min=Decimal("40"),
+            price_max=Decimal("60"),
+            payment_method="cash",
+            contact="+375000000020",
             status=RequestStatus.ACTIVE,
         )
         self.ad.volume = Decimal("60")
@@ -508,12 +589,17 @@ class PartialDealTests(TestCase):
         self.ad.save(update_fields=["volume"])
         other = BuyRequest.objects.create(
             buyer=User.objects.create_user(
-                username="part_recalc", email="part_recalc@test.local",
+                username="part_recalc",
+                email="part_recalc@test.local",
                 password="BuyerPass123!",
             ),
-            product_name="Яблоки Фудзи", volume=Decimal("90"), unit="kg",
-            price_min=Decimal("40"), price_max=Decimal("60"),
-            payment_method="cash", contact="+375000000021",
+            product_name="Яблоки Фудзи",
+            volume=Decimal("90"),
+            unit="kg",
+            price_min=Decimal("40"),
+            price_max=Decimal("60"),
+            payment_method="cash",
+            contact="+375000000021",
             status=RequestStatus.ACTIVE,
         )
         find_matches_for_ad(self.ad)
@@ -536,12 +622,17 @@ class PartialDealTests(TestCase):
         self.ad.save(update_fields=["volume"])
         other_ad = Ad.objects.create(
             seller=User.objects.create_user(
-                username="part_other_seller", email="part_other_seller@test.local",
+                username="part_other_seller",
+                email="part_other_seller@test.local",
                 password="SellerPass123!",
             ),
-            product_name="Яблоки Фудзи", volume=Decimal("200"), unit="kg",
-            price=Decimal("50"), payment_method="cash",
-            contact="+375000000023", status=AdStatus.PUBLISHED,
+            product_name="Яблоки Фудзи",
+            volume=Decimal("200"),
+            unit="kg",
+            price=Decimal("50"),
+            payment_method="cash",
+            contact="+375000000023",
+            status=AdStatus.PUBLISHED,
         )
         find_matches_for_ad(self.ad)
         find_matches_for_ad(other_ad)
@@ -572,13 +663,20 @@ class MatchDetailContextTests(TestCase):
 
     def setUp(self):
         self.ad, self.req = make_pair(
-            ad_volume=Decimal("0.5"), ad_unit="t", ad_price=Decimal("80000"),
-            req_volume=Decimal("300"), req_unit="kg",
-            price_min=Decimal("70000"), price_max=Decimal("90000"),
-            seller="detail", buyer="detail",
+            ad_volume=Decimal("0.5"),
+            ad_unit="t",
+            ad_price=Decimal("80000"),
+            req_volume=Decimal("300"),
+            req_unit="kg",
+            price_min=Decimal("70000"),
+            price_max=Decimal("90000"),
+            seller="detail",
+            buyer="detail",
         )
         self.match = Match.objects.create(
-            ad=self.ad, request=self.req, status=MatchStatus.FOUND,
+            ad=self.ad,
+            request=self.req,
+            status=MatchStatus.FOUND,
         )
         self.url = reverse("matching:detail", args=[self.match.pk])
 
@@ -618,30 +716,44 @@ class MatchIdorTests(TestCase):
 
     def setUp(self):
         self.seller = User.objects.create_user(
-            username="m_seller", email="m_seller@test.local",
-            password="SellerPass123!", first_name="Продавец",
+            username="m_seller",
+            email="m_seller@test.local",
+            password="SellerPass123!",
+            first_name="Продавец",
         )
         self.buyer = User.objects.create_user(
-            username="m_buyer", email="m_buyer@test.local",
-            password="BuyerPass123!", first_name="Покупатель",
+            username="m_buyer",
+            email="m_buyer@test.local",
+            password="BuyerPass123!",
+            first_name="Покупатель",
         )
         self.stranger = User.objects.create_user(
-            username="m_stranger", email="m_stranger@test.local",
-            password="StrangerPass123!", first_name="Посторонний",
+            username="m_stranger",
+            email="m_stranger@test.local",
+            password="StrangerPass123!",
+            first_name="Посторонний",
         )
         self.ad = Ad.objects.create(
-            seller=self.seller, product_name="Яблоки", volume=100, unit="kg",
-            price=100, shipping_conditions="Самовывоз", payment_method="cash",
+            seller=self.seller,
+            product_name="Яблоки",
+            volume=100,
+            unit="kg",
+            price=100,
+            shipping_conditions="Самовывоз",
+            payment_method="cash",
             status=AdStatus.PUBLISHED,
         )
         self.req = BuyRequest.objects.create(
-            buyer=self.buyer, product_name="Яблоки", volume=100, unit="kg",
-            price_min=80, price_max=120, payment_method="cash",
+            buyer=self.buyer,
+            product_name="Яблоки",
+            volume=100,
+            unit="kg",
+            price_min=80,
+            price_max=120,
+            payment_method="cash",
             status=RequestStatus.ACTIVE,
         )
-        self.match = Match.objects.create(
-            ad=self.ad, request=self.req, status=MatchStatus.NOTIFIED
-        )
+        self.match = Match.objects.create(ad=self.ad, request=self.req, status=MatchStatus.NOTIFIED)
 
     def test_seller_and_buyer_see_detail(self):
         for user in (self.seller, self.buyer):
@@ -679,13 +791,23 @@ class MatchIdorTests(TestCase):
 
     def test_list_shows_only_own_matches(self):
         other_ad = Ad.objects.create(
-            seller=self.stranger, product_name="Груши", volume=100, unit="kg",
-            price=100, shipping_conditions="Самовывоз", payment_method="cash",
+            seller=self.stranger,
+            product_name="Груши",
+            volume=100,
+            unit="kg",
+            price=100,
+            shipping_conditions="Самовывоз",
+            payment_method="cash",
             status=AdStatus.PUBLISHED,
         )
         other_req = BuyRequest.objects.create(
-            buyer=self.stranger, product_name="Груши", volume=100, unit="kg",
-            price_min=80, price_max=120, payment_method="cash",
+            buyer=self.stranger,
+            product_name="Груши",
+            volume=100,
+            unit="kg",
+            price_min=80,
+            price_max=120,
+            payment_method="cash",
             status=RequestStatus.ACTIVE,
         )
         Match.objects.create(ad=other_ad, request=other_req, status=MatchStatus.NOTIFIED)

@@ -26,8 +26,8 @@ from django.utils.http import urlencode
 from django.views.decorators.cache import never_cache
 from django.views.generic import ListView
 
-from accounts.permissions import AdminRequiredMixin, admin_required
 from accounts.models import BannedContact, User
+from accounts.permissions import AdminRequiredMixin, admin_required
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
 from core.choices import PaymentMethod
@@ -43,7 +43,7 @@ class PageSizeMixin:
     def get_page_size(self):
         try:
             size = int(self.request.GET.get("page_size", 10))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             size = 10
         return size if size in self.PAGE_SIZES else 10
 
@@ -55,11 +55,11 @@ class FilterListView(LoginRequiredMixin, PageSizeMixin, ListView):
     """Базовый ListView с пагинацией из GET-параметра page_size и поддержкой mine_only."""
 
     mine_only = False
-    owner_field = ""      # 'seller' или 'buyer' — задаётся в подклассе
-    public_status = ""    # статус для публичного списка — задаётся в подклассе
+    owner_field = ""  # 'seller' или 'buyer' — задаётся в подклассе
+    public_status = ""  # статус для публичного списка — задаётся в подклассе
     filter_form_class = None  # форма фильтрации — задаётся в подклассе
-    status_choices = None     # класс choices для фильтрации по статусу (AdStatus / RequestStatus)
-    default_status = None     # статус по умолчанию для "моих" (published / active)
+    status_choices = None  # класс choices для фильтрации по статусу (AdStatus / RequestStatus)
+    default_status = None  # статус по умолчанию для "моих" (published / active)
 
     def _get_mine_qs(self):
         """Вернуть queryset «Мои объявления/запросы»."""
@@ -133,23 +133,25 @@ def home_view(request):
 @login_required
 def archive_view(request):
     user = request.user
-    archived_ads = Ad.objects.filter(
-        seller=user, status=AdStatus.ARCHIVED
-    ).select_related("seller")
+    archived_ads = Ad.objects.filter(seller=user, status=AdStatus.ARCHIVED).select_related("seller")
     archived_requests = BuyRequest.objects.filter(
         buyer=user, status=RequestStatus.ARCHIVED
     ).select_related("buyer")
-    deals = Deal.objects.filter(
-        Q(match__ad__seller=user) | Q(match__request__buyer=user)
-    ).distinct().select_related(
-        "match__ad__seller", "match__request__buyer"
+    deals = (
+        Deal.objects.filter(Q(match__ad__seller=user) | Q(match__request__buyer=user))
+        .distinct()
+        .select_related("match__ad__seller", "match__request__buyer")
     )
 
-    return render(request, "core/archive.html", {
-        "archived_ads": archived_ads,
-        "archived_requests": archived_requests,
-        "deals": deals,
-    })
+    return render(
+        request,
+        "core/archive.html",
+        {
+            "archived_ads": archived_ads,
+            "archived_requests": archived_requests,
+            "deals": deals,
+        },
+    )
 
 
 @admin_required
@@ -185,9 +187,7 @@ def admin_dashboard_view(request):
                 "url": "accounts:banned_contacts",
             },
             {
-                "value": AuditLog.objects.filter(
-                    created_at__date=timezone.now().date()
-                ).count(),
+                "value": AuditLog.objects.filter(created_at__date=timezone.now().date()).count(),
                 "label": "действий в журнале за сегодня",
                 "url": "core:audit_log",
             },
@@ -211,26 +211,20 @@ class AuditLogListView(AdminRequiredMixin, PageSizeMixin, ListView):
     context_object_name = "entries"
 
     def get_queryset(self):
-        qs = (
-            AuditLog.objects.select_related("actor")
-            .order_by("-created_at", "-pk")
-        )
+        qs = AuditLog.objects.select_related("actor").order_by("-created_at", "-pk")
         self.action = self.request.GET.get("action", "").strip()
         if self.action:
             qs = qs.filter(action=self.action)
         self.actor_q = self.request.GET.get("actor", "").strip()
         if self.actor_q:
             qs = qs.filter(
-                Q(actor__email__icontains=self.actor_q)
-                | Q(actor__username__icontains=self.actor_q)
+                Q(actor__email__icontains=self.actor_q) | Q(actor__username__icontains=self.actor_q)
             )
         self.target_q = self.request.GET.get("target", "").strip()
         if self.target_q:
             qs = qs.filter(
                 Q(target_type__icontains=self.target_q)
-                | Q(target_id__in=[
-                    value for value in [self.target_q] if value.isdigit()
-                ])
+                | Q(target_id__in=[value for value in [self.target_q] if value.isdigit()])
             )
         return qs
 

@@ -18,7 +18,10 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.validators import (
-    FileExtensionValidator, MaxValueValidator, MinLengthValidator, MinValueValidator,
+    FileExtensionValidator,
+    MaxValueValidator,
+    MinLengthValidator,
+    MinValueValidator,
 )
 from django.db import models, transaction
 from django.utils import timezone
@@ -60,8 +63,8 @@ def process_image(uploaded):
     try:
         image = Image.open(uploaded)
         image.load()
-    except Exception:
-        raise ValidationError("Файл не является корректным изображением.")
+    except Exception as exc:
+        raise ValidationError("Файл не является корректным изображением.") from exc
     img_format = (image.format or "").upper()
     if img_format not in ("JPEG", "PNG", "WEBP"):
         raise ValidationError("Поддерживаются только форматы JPEG, PNG и WEBP.")
@@ -72,9 +75,7 @@ def process_image(uploaded):
     buffer = io.BytesIO()
     image.save(buffer, format=img_format)
     buffer.seek(0)
-    return SimpleUploadedFile(
-        uploaded.name, buffer.getvalue(), content_type=uploaded.content_type
-    )
+    return SimpleUploadedFile(uploaded.name, buffer.getvalue(), content_type=uploaded.content_type)
 
 
 class Ad(StatusTransitionMixin, models.Model):
@@ -92,42 +93,56 @@ class Ad(StatusTransitionMixin, models.Model):
 
     # --- Данные о товаре (Экран 2, раздел «Данные о товаре») ------------------
     product_name = models.CharField(
-        "Наименование товара", max_length=MAX_PRODUCT_NAME_LENGTH,
+        "Наименование товара",
+        max_length=MAX_PRODUCT_NAME_LENGTH,
         validators=[MinLengthValidator(3)],
     )
     category = models.ForeignKey(
-        "core.Category", verbose_name="Категория", null=True, blank=True,
-        on_delete=models.SET_NULL, related_name="ads",
+        "core.Category",
+        verbose_name="Категория",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="ads",
     )
     volume = models.DecimalField(
-        "Объём партии", max_digits=12, decimal_places=3,
+        "Объём партии",
+        max_digits=12,
+        decimal_places=3,
         validators=[MinValueValidator(0.001), MaxValueValidator(MAX_VOLUME)],
     )
     unit = models.CharField(
         "Единица измерения", max_length=8, choices=Unit.choices, default=Unit.KILOGRAM
     )
     price = models.DecimalField(
-        "Цена за единицу", max_digits=12, decimal_places=2,
+        "Цена за единицу",
+        max_digits=12,
+        decimal_places=2,
         validators=[MinValueValidator(0), MaxValueValidator(MAX_PRICE)],
     )
-    shipping_conditions = models.CharField(
-        "Условия продажи-отгрузки", max_length=500, blank=True
-    )
+    shipping_conditions = models.CharField("Условия продажи-отгрузки", max_length=500, blank=True)
 
     # --- Коммерческие условия и контакт (Экран 2, второй раздел) --------------
     payment_method = models.CharField(
-        "Форма оплаты", max_length=16, choices=PaymentMethod.choices,
+        "Форма оплаты",
+        max_length=16,
+        choices=PaymentMethod.choices,
         default=PaymentMethod.CASH,
     )
     contact = models.CharField("Контактный адрес/телефон", max_length=255)
     note = models.CharField(
-        "Примечание", max_length=500, blank=True,
-        help_text='Например: «Посредников прошу не беспокоить»',
+        "Примечание",
+        max_length=500,
+        blank=True,
+        help_text="Например: «Посредников прошу не беспокоить»",
     )
 
     # --- Необязательное фото (уточнение пользователя: не обязательно) ---------
     image = models.ImageField(
-        "Фотография товара", upload_to=ad_image_upload_path, blank=True, null=True,
+        "Фотография товара",
+        upload_to=ad_image_upload_path,
+        blank=True,
+        null=True,
         validators=[
             FileExtensionValidator(allowed_extensions=["jpg", "jpeg", "png", "webp"]),
             validate_image_size,
@@ -136,8 +151,11 @@ class Ad(StatusTransitionMixin, models.Model):
 
     # --- Служебные поля ---------------------------------------------------------
     status = models.CharField(
-        "Статус", max_length=16, choices=AdStatus.choices,
-        default=AdStatus.MODERATION, db_index=True,
+        "Статус",
+        max_length=16,
+        choices=AdStatus.choices,
+        default=AdStatus.MODERATION,
+        db_index=True,
     )
     has_pending_complaint = models.BooleanField("Есть жалоба", default=False)
     created_at = models.DateTimeField("Дата создания", auto_now_add=True)
@@ -158,11 +176,14 @@ class Ad(StatusTransitionMixin, models.Model):
             self.status = AdStatus.PUBLISHED
             self.save(update_fields=["status", "updated_at"])
             from matching.services import find_matches_for_ad
+
             find_matches_for_ad(self)
 
 
 class FavoriteAd(models.Model):
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="favorite_ads")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="favorite_ads"
+    )
     ad = models.ForeignKey(Ad, on_delete=models.CASCADE, related_name="favorited_by")
     created_at = models.DateTimeField(auto_now_add=True)
 

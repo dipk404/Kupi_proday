@@ -45,15 +45,12 @@ class ApplyPendingContactChangesMiddleware:
         user = getattr(request, "user", None)
         if user is not None and user.is_authenticated:
             if user.pending_phone and user.pending_change_requested_at:
-                if (
-                    timezone.now()
-                    >= user.pending_change_requested_at + PENDING_CONTACT_APPLY_DELAY
-                ):
+                if timezone.now() >= user.pending_change_requested_at + PENDING_CONTACT_APPLY_DELAY:
                     can_apply = (
                         not BannedContact.objects.filter(phone=user.pending_phone).exists()
                         and not UserModel.objects.filter(phone=user.pending_phone)
-                            .exclude(pk=user.pk)
-                            .exists()
+                        .exclude(pk=user.pk)
+                        .exists()
                     )
                     if can_apply:
                         user.phone = user.pending_phone
@@ -76,28 +73,26 @@ class BannedUserRestrictionMiddleware:
 
     def __call__(self, request):
         user = getattr(request, "user", None)
-        if user and user.is_authenticated and (
-            getattr(user, "is_currently_banned", False)
-            or getattr(user, "is_blocked", False)
+        if (
+            user
+            and user.is_authenticated
+            and (getattr(user, "is_currently_banned", False) or getattr(user, "is_blocked", False))
         ):
             try:
                 view_name = resolve(request.path_info).view_name
             except Exception:
                 view_name = None
-            if view_name not in ALLOWED_VIEW_NAMES_WHILE_BANNED and not request.path_info.startswith(
-                ("/static/", "/media/")
+            if (
+                view_name not in ALLOWED_VIEW_NAMES_WHILE_BANNED
+                and not request.path_info.startswith(("/static/", "/media/"))
             ):
                 if user.is_blocked:
                     message = "Ваш аккаунт заблокирован администрацией."
                 else:
-                    message = (
-                        f"Вы временно заблокированы до "
-                        f"{user.banned_until:%d.%m.%Y %H:%M}."
-                    )
+                    message = f"Вы временно заблокированы до {user.banned_until:%d.%m.%Y %H:%M}."
                 messages.warning(
                     request,
-                    f"{message} Доступны только главная страница, "
-                    f"уведомления и профиль.",
+                    f"{message} Доступны только главная страница, уведомления и профиль.",
                 )
                 return redirect("core:home")
         return self.get_response(request)

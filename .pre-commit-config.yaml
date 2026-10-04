@@ -1,0 +1,51 @@
+# Единые quality-gates: одинаковые проверки локально (pre-commit) и в CI.
+# Установка: python -m pip install pre-commit && pre-commit install
+# Ручной прогон по всему репозиторию: pre-commit run --all-files
+default_language_version:
+  python: python3
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: check-toml
+      - id: check-added-large-files
+        args: ["--maxkb=1024"]
+      - id: detect-private-key
+      - id: mixed-line-ending
+        args: ["--fix=lf"]
+      # Применённые миграции не трогаем: правки whitespace в них запрещены.
+      - id: trailing-whitespace
+        exclude: ^.*/migrations/.*$
+      - id: end-of-file-fixer
+        exclude: ^.*/migrations/.*$
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.10
+    hooks:
+      - id: ruff
+        args: ["--fix", "--exit-non-zero-on-fix"]
+      - id: ruff-format
+
+  - repo: https://github.com/PyCQA/bandit
+    rev: 1.9.4
+    hooks:
+      - id: bandit
+        args: ["-ll", "--skip", "*/migrations/*"]
+        exclude: ^(.*/migrations/|.*/tests\.py|.*tests\.py)$
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  - repo: local
+    hooks:
+      - id: forbidden-artifacts
+        name: Запрет коммитить .env, дампы БД, логи и бэкапы
+        entry: python scripts/check_forbidden_files.py
+        language: system
+        pass_filenames: true
+        always_run: false

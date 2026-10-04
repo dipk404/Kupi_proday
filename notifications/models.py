@@ -67,7 +67,9 @@ class Notification(models.Model):
 
     text = models.CharField("Текст уведомления", max_length=500)
     notif_type = models.CharField(
-        "Тип", max_length=32, choices=NotificationType.choices,
+        "Тип",
+        max_length=32,
+        choices=NotificationType.choices,
         default=NotificationType.SYSTEM,
     )
     is_read = models.BooleanField("Прочитано", default=False, db_index=True)

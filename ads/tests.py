@@ -1,8 +1,8 @@
-﻿import io
+import io
 import re
-from unittest import mock
 import shutil
 import tempfile
+from unittest import mock
 
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -13,21 +13,22 @@ from PIL import Image
 from accounts.models import User
 from core.models import AuditLog, Category, Complaint
 from notifications.models import Notification, NotificationType
+
 from .forms import AdForm
 from .models import Ad, AdStatus, FavoriteAd
 
 
 def make_published_ad(seller, **kwargs):
-    defaults = dict(
-        product_name="Яблоки сорт Фуджи",
-        volume=500,
-        unit="kg",
-        price=80,
-        shipping_conditions="Самовывоз",
-        payment_method="cash",
-        contact="+375000000000",
-        status=AdStatus.PUBLISHED,
-    )
+    defaults = {
+        "product_name": "Яблоки сорт Фуджи",
+        "volume": 500,
+        "unit": "kg",
+        "price": 80,
+        "shipping_conditions": "Самовывоз",
+        "payment_method": "cash",
+        "contact": "+375000000000",
+        "status": AdStatus.PUBLISHED,
+    }
     defaults.update(kwargs)
     return Ad.objects.create(seller=seller, **defaults)
 
@@ -57,9 +58,7 @@ class AdContactVisibilityTests(TestCase):
 
     def test_anonymous_list_redirects_to_login(self):
         resp = self.client.get(reverse("ads:list"))
-        self.assertRedirects(
-            resp, f"{reverse('accounts:login')}?next={reverse('ads:list')}"
-        )
+        self.assertRedirects(resp, f"{reverse('accounts:login')}?next={reverse('ads:list')}")
 
     def test_authenticated_list_shows_contact(self):
         self.client.force_login(self.buyer)
@@ -114,7 +113,8 @@ class AdComplaintTests(TestCase):
             username="seller", email="seller@test.local", password="SellerPass123!"
         )
         self.complainant = User.objects.create_user(
-            username="complainant", email="complainant@test.local",
+            username="complainant",
+            email="complainant@test.local",
             password="ComplaintPass123!",
         )
         self.ad = make_published_ad(self.seller)
@@ -129,21 +129,15 @@ class AdComplaintTests(TestCase):
 
     def test_complain_on_own_ad_forbidden(self):
         self.client.force_login(self.seller)
-        resp = self.client.post(
-            reverse("ads:complain", args=[self.ad.pk]), {"reason": "Спам"}
-        )
+        resp = self.client.post(reverse("ads:complain", args=[self.ad.pk]), {"reason": "Спам"})
         self.assertEqual(resp.status_code, 302)
-        self.assertFalse(
-            Complaint.objects.filter(user=self.seller, object_id=self.ad.pk).exists()
-        )
+        self.assertFalse(Complaint.objects.filter(user=self.seller, object_id=self.ad.pk).exists())
 
     def test_complain_on_non_published_ad_forbidden(self):
         self.ad.status = AdStatus.ARCHIVED
         self.ad.save(update_fields=["status"])
         self.client.force_login(self.complainant)
-        resp = self.client.post(
-            reverse("ads:complain", args=[self.ad.pk]), {"reason": "Спам"}
-        )
+        resp = self.client.post(reverse("ads:complain", args=[self.ad.pk]), {"reason": "Спам"})
         self.assertEqual(resp.status_code, 302)
         self.assertFalse(
             Complaint.objects.filter(user=self.complainant, object_id=self.ad.pk).exists()
@@ -151,9 +145,7 @@ class AdComplaintTests(TestCase):
 
     def test_repeat_complaint_blocked(self):
         self.client.force_login(self.complainant)
-        resp = self.client.post(
-            reverse("ads:complain", args=[self.ad.pk]), {"reason": "Спам"}
-        )
+        resp = self.client.post(reverse("ads:complain", args=[self.ad.pk]), {"reason": "Спам"})
         self.assertEqual(resp.status_code, 302)
         self.assertTrue(
             Complaint.objects.filter(user=self.complainant, object_id=self.ad.pk).exists()
@@ -198,9 +190,7 @@ class AdModerationPostOnlyTests(TestCase):
 
     def test_get_approve_returns_405(self):
         self.client.force_login(self.superuser)
-        resp = self.client.get(
-            reverse("ads:moderate_approve", args=[self.ad.pk])
-        )
+        resp = self.client.get(reverse("ads:moderate_approve", args=[self.ad.pk]))
         self.assertEqual(resp.status_code, 405)
         self.ad.refresh_from_db()
         self.assertEqual(self.ad.status, AdStatus.MODERATION)
@@ -267,8 +257,9 @@ class AdImageValidationTests(TestCase):
         return SimpleUploadedFile(name, buf.getvalue(), content_type="image/png")
 
     def test_non_image_file_rejected(self):
-        file = SimpleUploadedFile("photo.jpg", b"hello, this is not an image",
-                                  content_type="image/jpeg")
+        file = SimpleUploadedFile(
+            "photo.jpg", b"hello, this is not an image", content_type="image/jpeg"
+        )
         form = AdForm(data=_valid_ad_form_data(), files={"image": file})
         self.assertFalse(form.is_valid())
         self.assertIn("изображен", form.errors.get("image", [""])[0].lower())
@@ -303,8 +294,7 @@ class AdImageValidationTests(TestCase):
         exif = Image.Exif()
         exif[0x010F] = "TestCamera"
         img.save(buf, format="JPEG", exif=exif)
-        file = SimpleUploadedFile("camera.jpg", buf.getvalue(),
-                                  content_type="image/jpeg")
+        file = SimpleUploadedFile("camera.jpg", buf.getvalue(), content_type="image/jpeg")
         with self.settings(MEDIA_ROOT=self.tmpdir):
             form = AdForm(data=_valid_ad_form_data(), files={"image": file})
             self.assertTrue(form.is_valid(), form.errors)
@@ -345,14 +335,20 @@ class AdCategoryTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.seller = User.objects.create_user(
-            username="cat_seller", email="cat_seller@test.local",
-            password="SellerPass123!", first_name="Продавец",
+            username="cat_seller",
+            email="cat_seller@test.local",
+            password="SellerPass123!",
+            first_name="Продавец",
         )
         cls.root = Category.objects.create(name="Продукты")
         cls.apples = Category.objects.create(name="Яблоки", parent=cls.root)
         cls.pears = Category.objects.create(name="Груши", parent=cls.root)
-        cls.apple_ad = make_published_ad(cls.seller, product_name="Яблоки Гала", category=cls.apples)
-        cls.pear_ad = make_published_ad(cls.seller, product_name="Груша Витебская", category=cls.pears)
+        cls.apple_ad = make_published_ad(
+            cls.seller, product_name="Яблоки Гала", category=cls.apples
+        )
+        cls.pear_ad = make_published_ad(
+            cls.seller, product_name="Груша Витебская", category=cls.pears
+        )
         cls.no_category_ad = make_published_ad(cls.seller, product_name="Картофель")
         cache.clear()
 
@@ -380,9 +376,7 @@ class AdCategoryTests(TestCase):
 
     def test_list_filters_by_category(self):
         self.client.force_login(self.seller)
-        resp = self.client.get(
-            reverse("ads:list"), {"category": self.apples.pk}
-        )
+        resp = self.client.get(reverse("ads:list"), {"category": self.apples.pk})
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Яблоки Гала")
         self.assertNotContains(resp, "Груша Витебская")
@@ -406,9 +400,7 @@ class AdCategoryTests(TestCase):
             self.client.get(reverse("ads:detail", args=[self.apple_ad.pk])).status_code,
             200,
         )
-        self.assertEqual(
-            self.client.get(reverse("ads:my_ads")).status_code, 200
-        )
+        self.assertEqual(self.client.get(reverse("ads:my_ads")).status_code, 200)
 
 
 class AdAdminActionTests(TestCase):
@@ -438,10 +430,10 @@ class AdAdminActionTests(TestCase):
 
     def test_make_published_uses_publish_and_notifies(self):
         with mock.patch.object(
-            Ad, "publish", autospec=True,
-            side_effect=lambda ad: Ad.objects.filter(pk=ad.pk).update(
-                status=AdStatus.PUBLISHED
-            ),
+            Ad,
+            "publish",
+            autospec=True,
+            side_effect=lambda ad: Ad.objects.filter(pk=ad.pk).update(status=AdStatus.PUBLISHED),
         ) as publish_mock:
             self.client.force_login(self.superuser)
             resp = self._run_action("make_published")
@@ -480,16 +472,17 @@ class AdAdminActionTests(TestCase):
             ).exists()
         )
 
+
 def test_already_published_ad_is_not_touched(self):
-        self.ad.status = AdStatus.PUBLISHED
-        self.ad.save(update_fields=["status"])
-        self.client.force_login(self.superuser)
-        self._run_action("make_published")
-        self.assertFalse(
-            Notification.objects.filter(
-                user=self.seller, notif_type=NotificationType.AD_APPROVED
-            ).exists()
-        )
+    self.ad.status = AdStatus.PUBLISHED
+    self.ad.save(update_fields=["status"])
+    self.client.force_login(self.superuser)
+    self._run_action("make_published")
+    self.assertFalse(
+        Notification.objects.filter(
+            user=self.seller, notif_type=NotificationType.AD_APPROVED
+        ).exists()
+    )
 
 
 class AdComplaintModerationTests(TestCase):
@@ -510,9 +503,7 @@ class AdComplaintModerationTests(TestCase):
         return self.client.post(reverse("ads:moderate_approve", args=[ad.pk]))
 
     def test_complaint_on_archived_ad_only_clears_complaint(self):
-        ad = make_published_ad(
-            self.seller, status=AdStatus.ARCHIVED, has_pending_complaint=True
-        )
+        ad = make_published_ad(self.seller, status=AdStatus.ARCHIVED, has_pending_complaint=True)
         self.client.force_login(self.superuser)
         resp = self._approve(ad)
         self.assertRedirects(resp, reverse("ads:moderation"))
@@ -526,9 +517,7 @@ class AdComplaintModerationTests(TestCase):
         )
 
     def test_complaint_on_rejected_ad_keeps_rejected(self):
-        ad = make_published_ad(
-            self.seller, status=AdStatus.REJECTED, has_pending_complaint=True
-        )
+        ad = make_published_ad(self.seller, status=AdStatus.REJECTED, has_pending_complaint=True)
         self.client.force_login(self.superuser)
         self._approve(ad)
         ad.refresh_from_db()
@@ -536,9 +525,7 @@ class AdComplaintModerationTests(TestCase):
         self.assertFalse(ad.has_pending_complaint)
 
     def test_moderation_ad_is_published_and_notified(self):
-        ad = make_published_ad(
-            self.seller, status=AdStatus.MODERATION, has_pending_complaint=True
-        )
+        ad = make_published_ad(self.seller, status=AdStatus.MODERATION, has_pending_complaint=True)
         self.client.force_login(self.superuser)
         self._approve(ad)
         ad.refresh_from_db()
@@ -551,9 +538,7 @@ class AdComplaintModerationTests(TestCase):
         )
 
     def test_reject_with_complaint_unpublishes(self):
-        ad = make_published_ad(
-            self.seller, status=AdStatus.PUBLISHED, has_pending_complaint=True
-        )
+        ad = make_published_ad(self.seller, status=AdStatus.PUBLISHED, has_pending_complaint=True)
         self.client.force_login(self.superuser)
         resp = self.client.post(
             reverse("ads:moderate_reject", args=[ad.pk]),
@@ -566,7 +551,9 @@ class AdComplaintModerationTests(TestCase):
 
     def test_moderation_list_shows_complaint_labels(self):
         make_published_ad(
-            self.seller, product_name="Архивное", status=AdStatus.ARCHIVED,
+            self.seller,
+            product_name="Архивное",
+            status=AdStatus.ARCHIVED,
             has_pending_complaint=True,
         )
         self.client.force_login(self.superuser)
@@ -575,14 +562,10 @@ class AdComplaintModerationTests(TestCase):
         self.assertContains(resp, "Снять с публикации")
 
     def test_moderation_action_logged(self):
-        ad = make_published_ad(
-            self.seller, status=AdStatus.ARCHIVED, has_pending_complaint=True
-        )
+        ad = make_published_ad(self.seller, status=AdStatus.ARCHIVED, has_pending_complaint=True)
         self.client.force_login(self.superuser)
         self._approve(ad)
-        entry = AuditLog.objects.filter(
-            action="ad.complaint_dismissed", target_id=ad.pk
-        ).first()
+        entry = AuditLog.objects.filter(action="ad.complaint_dismissed", target_id=ad.pk).first()
         self.assertIsNotNone(entry)
         self.assertEqual(entry.actor, self.superuser)
         self.assertEqual(entry.target_type, "ads.ad")
@@ -617,15 +600,21 @@ class AdIdorAndOwnershipTests(TestCase):
 
     def setUp(self):
         self.seller = User.objects.create_user(
-            username="seller", email="seller@test.local", password="SellerPass123!",
+            username="seller",
+            email="seller@test.local",
+            password="SellerPass123!",
             first_name="Продавец",
         )
         self.stranger = User.objects.create_user(
-            username="stranger", email="stranger@test.local",
-            password="StrangerPass123!", first_name="Посторонний",
+            username="stranger",
+            email="stranger@test.local",
+            password="StrangerPass123!",
+            first_name="Посторонний",
         )
         self.admin = User.objects.create_user(
-            username="root", email="root@test.local", password="RootPass123!",
+            username="root",
+            email="root@test.local",
+            password="RootPass123!",
         )
         self.admin.role = User.Role.ADMIN
         self.admin.save(update_fields=["role"])
@@ -656,24 +645,18 @@ class AdIdorAndOwnershipTests(TestCase):
 
     def test_stranger_cannot_edit_by_post(self):
         self.client.force_login(self.stranger)
-        resp = self.client.post(
-            reverse("ads:edit", args=[self.ad.pk]), self._edit_payload()
-        )
+        resp = self.client.post(reverse("ads:edit", args=[self.ad.pk]), self._edit_payload())
         self.assertEqual(resp.status_code, 403)
         self.ad.refresh_from_db()
         self.assertEqual(self.ad.product_name, "Яблоки сорт Фуджи")
 
     def test_owner_can_open_edit_form(self):
         self.client.force_login(self.seller)
-        self.assertEqual(
-            self.client.get(reverse("ads:edit", args=[self.ad.pk])).status_code, 200
-        )
+        self.assertEqual(self.client.get(reverse("ads:edit", args=[self.ad.pk])).status_code, 200)
 
     def test_owner_post_edit_resets_status_to_moderation(self):
         self.client.force_login(self.seller)
-        resp = self.client.post(
-            reverse("ads:edit", args=[self.ad.pk]), self._edit_payload()
-        )
+        resp = self.client.post(reverse("ads:edit", args=[self.ad.pk]), self._edit_payload())
         self.assertEqual(resp.status_code, 302)
         self.ad.refresh_from_db()
         self.assertEqual(self.ad.status, AdStatus.MODERATION)
@@ -720,38 +703,31 @@ class AdIdorAndOwnershipTests(TestCase):
         self.client.force_login(self.stranger)
         resp = self.client.post(reverse("ads:toggle_favorite", args=[self.ad.pk]))
         self.assertEqual(resp.status_code, 302)
-        self.assertTrue(FavoriteAd.objects.filter(
-            user=self.stranger, ad=self.ad
-        ).exists())
+        self.assertTrue(FavoriteAd.objects.filter(user=self.stranger, ad=self.ad).exists())
         favorites = self.client.get(reverse("ads:favorites"))
         self.assertContains(favorites, self.ad.product_name)
 
     def test_owner_can_toggle_favorite_twice(self):
         self.client.force_login(self.seller)
         self.client.post(reverse("ads:toggle_favorite", args=[self.ad.pk]))
-        self.assertTrue(FavoriteAd.objects.filter(
-            user=self.seller, ad=self.ad
-        ).exists())
+        self.assertTrue(FavoriteAd.objects.filter(user=self.seller, ad=self.ad).exists())
         self.client.post(reverse("ads:toggle_favorite", args=[self.ad.pk]))
-        self.assertFalse(FavoriteAd.objects.filter(
-            user=self.seller, ad=self.ad
-        ).exists())
+        self.assertFalse(FavoriteAd.objects.filter(user=self.seller, ad=self.ad).exists())
 
     def test_my_ads_only_lists_own_objects(self):
-        other_ad = make_published_ad(
-            self.stranger, product_name="Груши свежие"
-        )
+        other_ad = make_published_ad(self.stranger, product_name="Груши свежие")
         self.client.force_login(self.seller)
         resp = self.client.get(reverse("ads:my_ads"))
         self.assertContains(resp, self.ad.product_name)
         self.assertNotContains(resp, other_ad.product_name)
 
     def test_complain_requires_authentication(self):
-        self.assertEqual(
-            self.client.get(reverse("ads:detail", args=[self.ad.pk])).status_code, 200
+        self.assertEqual(self.client.get(reverse("ads:detail", args=[self.ad.pk])).status_code, 200)
+        resp = self.client.post(
+            reverse("ads:complain", args=[self.ad.pk]),
+            {
+                "reason": "спам",
+            },
         )
-        resp = self.client.post(reverse("ads:complain", args=[self.ad.pk]), {
-            "reason": "спам",
-        })
         self.assertEqual(resp.status_code, 302)
         self.assertIn(reverse("accounts:login"), resp["Location"])

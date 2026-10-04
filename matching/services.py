@@ -70,10 +70,7 @@ def _normalize_product(name: str) -> str:
 
 def _product_tokens(name: str) -> set:
     """Токены названия товара длиной >= MIN_NAME_LENGTH символов."""
-    return {
-        token for token in _normalize_product(name).split()
-        if len(token) >= MIN_NAME_LENGTH
-    }
+    return {token for token in _normalize_product(name).split() if len(token) >= MIN_NAME_LENGTH}
 
 
 def _product_names_match(name_a: str, name_b: str, category_a=None, category_b=None) -> bool:
@@ -107,7 +104,11 @@ def _prefilter_queryset(qs, product_name: str, category):
     if not tokens:
         return qs.none()
     parts = [
-        Q(product_name__icontains=token[:PREFIX_LENGTH] if len(token) >= PREFIX_LENGTH + 1 else token)
+        Q(
+            product_name__icontains=token[:PREFIX_LENGTH]
+            if len(token) >= PREFIX_LENGTH + 1
+            else token
+        )
         for token in tokens
     ]
     return qs.filter(reduce(or_, parts))
@@ -131,21 +132,22 @@ def compare(ad: Ad, buy_request: BuyRequest):
     criteria_count = 4
 
     if _product_names_match(
-        ad.product_name, buy_request.product_name,
-        category_a=ad.category, category_b=buy_request.category,
+        ad.product_name,
+        buy_request.product_name,
+        category_a=ad.category,
+        category_b=buy_request.category,
     ):
         matched += 1
     else:
         mismatches["product_name"] = {
-            "buyer": buy_request.product_name, "seller": ad.product_name,
+            "buyer": buy_request.product_name,
+            "seller": ad.product_name,
         }
 
     if are_compatible(ad.unit, buy_request.unit):
         # Объём запроса переводим в единицы объявления, иначе «0.4 т» и
         # «500 кг» сравнивались бы как 0.4 >= 500.
-        request_volume_in_ad_units = convert_volume(
-            buy_request.volume, buy_request.unit, ad.unit
-        )
+        request_volume_in_ad_units = convert_volume(buy_request.volume, buy_request.unit, ad.unit)
         if ad.volume >= request_volume_in_ad_units:
             matched += 1
         else:
@@ -195,26 +197,29 @@ def compare(ad: Ad, buy_request: BuyRequest):
 
 def _notify_match(match: Match):
     from notifications.models import Notification, NotificationType
-    Notification.objects.bulk_create([
-        Notification(
-            user=match.ad.seller,
-            match=match,
-            notif_type=NotificationType.MATCH_FOUND,
-            text=(
-                f"Найдено совпадение: ваше объявление «{match.ad.product_name}» "
-                f"подходит под запрос покупателя ({match.match_percentage:.0f}%)."
+
+    Notification.objects.bulk_create(
+        [
+            Notification(
+                user=match.ad.seller,
+                match=match,
+                notif_type=NotificationType.MATCH_FOUND,
+                text=(
+                    f"Найдено совпадение: ваше объявление «{match.ad.product_name}» "
+                    f"подходит под запрос покупателя ({match.match_percentage:.0f}%)."
+                ),
             ),
-        ),
-        Notification(
-            user=match.request.buyer,
-            match=match,
-            notif_type=NotificationType.MATCH_FOUND,
-            text=(
-                f"Найдено совпадение: объявление «{match.ad.product_name}» "
-                f"подходит под ваш запрос ({match.match_percentage:.0f}%)."
+            Notification(
+                user=match.request.buyer,
+                match=match,
+                notif_type=NotificationType.MATCH_FOUND,
+                text=(
+                    f"Найдено совпадение: объявление «{match.ad.product_name}» "
+                    f"подходит под ваш запрос ({match.match_percentage:.0f}%)."
+                ),
             ),
-        ),
-    ])
+        ]
+    )
     match.status = MatchStatus.NOTIFIED
     match.save(update_fields=["status"])
 
@@ -226,8 +231,10 @@ def _save_match(ad: Ad, buy_request: BuyRequest):
     if ad.volume <= 0 or buy_request.volume <= 0:
         return None
     if not _product_names_match(
-        ad.product_name, buy_request.product_name,
-        category_a=ad.category, category_b=buy_request.category,
+        ad.product_name,
+        buy_request.product_name,
+        category_a=ad.category,
+        category_b=buy_request.category,
     ):
         return None
     percentage, mismatches = compare(ad, buy_request)
@@ -235,7 +242,8 @@ def _save_match(ad: Ad, buy_request: BuyRequest):
         return None
 
     match, created = Match.objects.get_or_create(
-        ad=ad, request=buy_request,
+        ad=ad,
+        request=buy_request,
         defaults={"match_percentage": percentage, "mismatches": mismatches},
     )
     if not created:
@@ -255,7 +263,9 @@ def _candidates(qs, product_name, category, label):
         logger.warning(
             "Достигнут лимит кандидатов (%s) при подборе пары к «%s» "
             "(%s); часть активных записей не рассмотрена.",
-            CANDIDATE_LIMIT, product_name, label,
+            CANDIDATE_LIMIT,
+            product_name,
+            label,
         )
     return items
 
@@ -266,9 +276,12 @@ def find_matches_for_ad(ad: Ad):
     candidates = _candidates(
         _prefilter_queryset(
             BuyRequest.objects.filter(status=RequestStatus.ACTIVE),
-            ad.product_name, ad.category,
+            ad.product_name,
+            ad.category,
         ).select_related("buyer"),
-        ad.product_name, ad.category, f"объявление #{ad.pk}",
+        ad.product_name,
+        ad.category,
+        f"объявление #{ad.pk}",
     )
     results = []
     for req in candidates:
@@ -284,9 +297,12 @@ def find_matches_for_request(buy_request: BuyRequest):
     candidates = _candidates(
         _prefilter_queryset(
             Ad.objects.filter(status=AdStatus.PUBLISHED),
-            buy_request.product_name, buy_request.category,
+            buy_request.product_name,
+            buy_request.category,
         ).select_related("seller"),
-        buy_request.product_name, buy_request.category, f"запрос #{buy_request.pk}",
+        buy_request.product_name,
+        buy_request.category,
+        f"запрос #{buy_request.pk}",
     )
     results = []
     for ad in candidates:

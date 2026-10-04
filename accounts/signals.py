@@ -14,7 +14,7 @@ from .models import BuyerProfile, SellerProfile, User
 
 
 @receiver(post_save, sender=settings.AUTH_USER_MODEL)
-def create_role_profile(sender, instance: "User", created, **kwargs):
+def create_role_profile(sender, instance: User, created, **kwargs):
     if not created:
         return
 

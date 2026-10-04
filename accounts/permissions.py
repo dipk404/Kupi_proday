@@ -19,6 +19,7 @@ from django.shortcuts import get_object_or_404, redirect
 
 def admin_required(view_func):
     """Декоратор для FBV: пускает только суперпользователей и администраторов."""
+
     @wraps(view_func)
     @login_required
     def wrapper(request, *args, **kwargs):
@@ -26,6 +27,7 @@ def admin_required(view_func):
             messages.error(request, "У вас нет доступа к этому разделу.")
             return redirect("core:home")
         return view_func(request, *args, **kwargs)
+
     return wrapper
 
 
@@ -37,6 +39,7 @@ def object_owner_required(model, owner_field, redirect_url, select_related=()):
     redirect_url   —куда редиректить при отказе
     select_related — кортеж связанных полей для select_related
     """
+
     def decorator(view_func):
         @wraps(view_func)
         @login_required
@@ -49,13 +52,16 @@ def object_owner_required(model, owner_field, redirect_url, select_related=()):
             if not (request.user.is_superuser or owner_id == request.user.id):
                 messages.error(request, "У вас нет прав на это действие.")
                 return redirect(redirect_url)
-            return view_func(request, pk=pk, obj=obj, *args, **kwargs)
+            return view_func(request, pk, *args, obj=obj, **kwargs)
+
         return wrapper
+
     return decorator
 
 
 class TraderRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
     """Миксин для CBV: доступ участнику торговли (роль USER) или суперпользователю."""
+
     raise_exception = True
 
     def test_func(self):
@@ -76,6 +82,7 @@ class ObjectOwnerRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
 
     owner_field — имя ForeignKey-поля на модели, например 'seller' или 'buyer'.
     """
+
     raise_exception = True
     owner_field: str = ""
 

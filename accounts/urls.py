@@ -15,6 +15,7 @@ app_name = "accounts"
 class RateLimitedPasswordResetView(auth_views.PasswordResetView):
     pass
 
+
 urlpatterns = [
     path("register/", views.register_view, name="register"),
     path(
@@ -46,7 +47,11 @@ urlpatterns = [
     path("users/<int:pk>/quick-unban/", views.user_quick_unban_view, name="user_quick_unban"),
     path("users/<int:pk>/ban-delete/", views.user_ban_delete_view, name="user_ban_delete"),
     path("banned-contacts/", views.banned_contacts_list_view, name="banned_contacts"),
-    path("banned-contacts/<int:pk>/unban/", views.banned_contact_unban_view, name="banned_contact_unban"),
+    path(
+        "banned-contacts/<int:pk>/unban/",
+        views.banned_contact_unban_view,
+        name="banned_contact_unban",
+    ),
     path(
         "confirm/<uidb64>/<token>/",
         views.confirm_email_view,

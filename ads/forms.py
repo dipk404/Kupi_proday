@@ -22,20 +22,41 @@ class AdForm(forms.ModelForm):
     category = CategoryLeafChoiceField()
 
     fieldsets = {
-        "product": ("Данные о товаре", [
-            "category", "product_name", "volume", "unit", "price",
-            "shipping_conditions",
-        ]),
-        "commercial": ("Коммерческие условия и контакт", [
-            "payment_method", "contact", "note", "image",
-        ]),
+        "product": (
+            "Данные о товаре",
+            [
+                "category",
+                "product_name",
+                "volume",
+                "unit",
+                "price",
+                "shipping_conditions",
+            ],
+        ),
+        "commercial": (
+            "Коммерческие условия и контакт",
+            [
+                "payment_method",
+                "contact",
+                "note",
+                "image",
+            ],
+        ),
     }
 
     class Meta:
         model = Ad
         fields = (
-            "category", "product_name", "volume", "unit", "price",
-            "shipping_conditions", "payment_method", "contact", "note", "image",
+            "category",
+            "product_name",
+            "volume",
+            "unit",
+            "price",
+            "shipping_conditions",
+            "payment_method",
+            "contact",
+            "note",
+            "image",
         )
         labels = {
             "category": "Категория товара",
@@ -62,7 +83,7 @@ class AdForm(forms.ModelForm):
             "image": forms.ClearableFileInput(attrs={"class": "form-control"}),
         }
         help_texts = {
-            "note": 'Например: «Посредников прошу не беспокоить»',
+            "note": "Например: «Посредников прошу не беспокоить»",
         }
 
     def clean_image(self):
@@ -81,19 +102,23 @@ class AdFilterForm(forms.Form):
     category = CategoryLeafChoiceField()
 
     product = forms.CharField(
-        label="Товар", required=False,
+        label="Товар",
+        required=False,
         widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "Например, яблоки"}),
     )
     price_from = forms.DecimalField(
-        label="Цена от", required=False,
+        label="Цена от",
+        required=False,
         widget=forms.NumberInput(attrs={"class": "form-control"}),
     )
     price_to = forms.DecimalField(
-        label="Цена до", required=False,
+        label="Цена до",
+        required=False,
         widget=forms.NumberInput(attrs={"class": "form-control"}),
     )
     payment_method = forms.ChoiceField(
-        label="Форма оплаты", required=False,
+        label="Форма оплаты",
+        required=False,
         choices=[("", "Все")] + list(PaymentMethod.choices),
         widget=forms.Select(attrs={"class": "form-select"}),
     )

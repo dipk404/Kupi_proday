@@ -20,6 +20,7 @@ def auth_forms(request):
     if request.user.is_authenticated:
         return {}
     from accounts.forms import LoginForm, RegistrationForm
+
     return {
         "login_form": LoginForm(),
         "register_form": RegistrationForm(),

@@ -1,12 +1,12 @@
-﻿"""
+"""
 core/tests.py
 
 Тесты общих списков (core.views.FilterListView) и контроля числа
 SQL-запросов на страницах со списками.
 """
 
-from decimal import Decimal
 from datetime import timedelta
+from decimal import Decimal
 from unittest import mock
 
 from django.core.cache import cache
@@ -24,7 +24,11 @@ from core.audit import log_action
 from core.forms import CategoryLeafChoiceField
 from core.models import AuditLog, Category
 from core.units import (
-    are_compatible, convert_price, convert_volume, format_price, format_volume,
+    are_compatible,
+    convert_price,
+    convert_volume,
+    format_price,
+    format_volume,
     to_base,
 )
 from deals.models import Deal
@@ -90,9 +94,7 @@ class MatchesCountInMineListsTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Совпадений: 1")
         objects = list(resp.context["ads"])
-        self.assertEqual(
-            next(o for o in objects if o.pk == self.ad.pk).matches_count, 1
-        )
+        self.assertEqual(next(o for o in objects if o.pk == self.ad.pk).matches_count, 1)
 
     def test_matches_button_shown_in_my_requests(self):
         self.client.force_login(self.buyer)
@@ -100,9 +102,7 @@ class MatchesCountInMineListsTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Совпадений: 1")
         objects = list(resp.context["requests"])
-        self.assertEqual(
-            next(o for o in objects if o.pk == self.buy_request.pk).matches_count, 1
-        )
+        self.assertEqual(next(o for o in objects if o.pk == self.buy_request.pk).matches_count, 1)
 
     def test_matches_button_hidden_without_matches(self):
         second_ad = make_ad(self.seller, name="Гречневая крупа")
@@ -112,9 +112,7 @@ class MatchesCountInMineListsTests(TestCase):
         # Кнопка рендерится только при ненулевом счётчике.
         self.assertNotContains(resp, "Совпадений: 0")
         objects = list(resp.context["ads"])
-        self.assertEqual(
-            next(o for o in objects if o.pk == second_ad.pk).matches_count, 0
-        )
+        self.assertEqual(next(o for o in objects if o.pk == second_ad.pk).matches_count, 0)
 
 
 class ListQueryCountTests(TestCase):
@@ -136,7 +134,9 @@ class ListQueryCountTests(TestCase):
             username="other", email="other@test.local", password="OtherPass123!"
         )
         cls.admin = User.objects.create_user(
-            username="boss", email="boss@test.local", password="BossPass123!",
+            username="boss",
+            email="boss@test.local",
+            password="BossPass123!",
             role=User.Role.ADMIN,
         )
         first_match = None
@@ -153,8 +153,10 @@ class ListQueryCountTests(TestCase):
                 buy_request.status = RequestStatus.MODERATION
                 buy_request.save(update_fields=["status"])
             match = Match.objects.create(
-                ad=ad, request=buy_request,
-                match_percentage=90, status=MatchStatus.FOUND,
+                ad=ad,
+                request=buy_request,
+                match_percentage=90,
+                status=MatchStatus.FOUND,
             )
             first_match = first_match or match
             if i % 4 == 0:
@@ -186,25 +188,20 @@ class ListQueryCountTests(TestCase):
             resp = client.get(path)
         self.assertEqual(resp.status_code, 200)
         return sum(
-            1 for q in ctx.captured_queries
-            if q["sql"].lstrip().upper().startswith("SELECT")
+            1 for q in ctx.captured_queries if q["sql"].lstrip().upper().startswith("SELECT")
         )
 
     def test_my_ads_list_query_count(self):
         self.assertEqual(self._selects(reverse("ads:my_ads"), self.trader), 6)
 
     def test_my_requests_list_query_count(self):
-        self.assertEqual(
-            self._selects(reverse("buyrequests:my_requests"), self.trader), 6
-        )
+        self.assertEqual(self._selects(reverse("buyrequests:my_requests"), self.trader), 6)
 
     def test_matching_list_query_count(self):
         self.assertEqual(self._selects(reverse("matching:list"), self.trader), 5)
 
     def test_notification_list_query_count(self):
-        self.assertEqual(
-            self._selects(reverse("notifications:list"), self.trader), 5
-        )
+        self.assertEqual(self._selects(reverse("notifications:list"), self.trader), 5)
 
     def test_ad_moderation_list_query_count(self):
         self.assertEqual(self._selects(reverse("ads:moderation"), self.admin), 5)
@@ -324,9 +321,7 @@ class AuditLogTests(TestCase):
     def test_log_action_stores_actor_target_details_and_ip(self):
         request = RequestFactory().post("/", REMOTE_ADDR="203.0.113.7")
         request.user = self.admin
-        entry = log_action(
-            request, "user.block", self.user, reason="спам", retries=2
-        )
+        entry = log_action(request, "user.block", self.user, reason="спам", retries=2)
         self.assertIsNotNone(entry)
         entry.refresh_from_db()
         self.assertEqual(entry.actor, self.admin)
@@ -340,8 +335,12 @@ class AuditLogTests(TestCase):
         request = RequestFactory().post("/")
         request.user = self.admin
         entry = log_action(
-            request, "ads.ad.delete_by_admin", None,
-            target_type="ads.ad", target_id=42, product_name="Яблоки",
+            request,
+            "ads.ad.delete_by_admin",
+            None,
+            target_type="ads.ad",
+            target_id=42,
+            product_name="Яблоки",
         )
         entry.refresh_from_db()
         self.assertEqual(entry.target_type, "ads.ad")
@@ -352,9 +351,13 @@ class AuditLogTests(TestCase):
         request = RequestFactory().post("/")
         request.user = self.admin
         entry = log_action(
-            request, "user.ban", self.user,
-            banned_until=self.user.date_joined, tags={"a", "b"},
-            price=Decimal("10.50"), roles=[self.admin, None],
+            request,
+            "user.ban",
+            self.user,
+            banned_until=self.user.date_joined,
+            tags={"a", "b"},
+            price=Decimal("10.50"),
+            roles=[self.admin, None],
         )
         entry.refresh_from_db()
         self.assertIsInstance(entry.details["banned_until"], str)
@@ -387,18 +390,14 @@ class AuditLogTests(TestCase):
         self.assertContains(resp, self.admin.email)
 
     def test_page_filters_by_action_and_actor(self):
-        log_action(
-            RequestFactory().post("/"), "user.block", self.user, email=self.user.email
-        )
+        log_action(RequestFactory().post("/"), "user.block", self.user, email=self.user.email)
         other_request = RequestFactory().post("/")
         other_request.user = self.admin
         log_action(other_request, "user.ban", self.user, days=5)
 
         self.client.force_login(self.admin)
         resp = self.client.get(self.url, {"action": "user.ban"})
-        self.assertEqual(
-            [entry.action for entry in resp.context["entries"]], ["user.ban"]
-        )
+        self.assertEqual([entry.action for entry in resp.context["entries"]], ["user.ban"])
         resp = self.client.get(self.url, {"actor": "helper"})
         self.assertEqual(len(resp.context["entries"]), 1)
         resp = self.client.get(self.url, {"actor": "root"})
@@ -434,13 +433,9 @@ class AuditLogTests(TestCase):
         changelist = self.client.get(reverse("admin:core_auditlog_changelist"))
         self.assertEqual(changelist.status_code, 200)
         self.assertNotContains(changelist, "core_auditlog_add")
-        self.assertEqual(
-            self.client.get(reverse("admin:core_auditlog_add")).status_code, 403
-        )
+        self.assertEqual(self.client.get(reverse("admin:core_auditlog_add")).status_code, 403)
         entry = log_action(RequestFactory().post("/"), "user.block", self.user)
-        change = self.client.get(
-            reverse("admin:core_auditlog_change", args=[entry.pk])
-        )
+        change = self.client.get(reverse("admin:core_auditlog_change", args=[entry.pk]))
         self.assertEqual(change.status_code, 200)
         self.assertNotContains(change, 'name="action"')
 
@@ -454,8 +449,10 @@ class BannedUserRestrictionMiddlewareTests(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user(
-            username="restricted", email="restricted@test.local",
-            password="RestrictedPass123!", first_name="Ограниченный",
+            username="restricted",
+            email="restricted@test.local",
+            password="RestrictedPass123!",
+            first_name="Ограниченный",
         )
         self.superuser = User.objects.create_superuser(
             username="root", email="root@test.local", password="RootPass123!"
@@ -473,9 +470,7 @@ class BannedUserRestrictionMiddlewareTests(TestCase):
         self._ban()
         self.client.force_login(self.user)
         self.assertEqual(self.client.get(reverse("core:home")).status_code, 200)
-        self.assertEqual(
-            self.client.get(reverse("notifications:list")).status_code, 200
-        )
+        self.assertEqual(self.client.get(reverse("notifications:list")).status_code, 200)
 
     def test_ads_list_redirects_while_banned(self):
         self._ban()
@@ -514,9 +509,7 @@ class BannedUserRestrictionMiddlewareTests(TestCase):
         admin.role = User.Role.ADMIN
         admin.save(update_fields=["role"])
         self.client.force_login(admin)
-        self.assertEqual(
-            self.client.get(reverse("ads:moderation")).status_code, 200
-        )
+        self.assertEqual(self.client.get(reverse("ads:moderation")).status_code, 200)
 
     def test_logout_available_while_banned(self):
         self._ban()
@@ -526,9 +519,7 @@ class BannedUserRestrictionMiddlewareTests(TestCase):
 
     def test_anonymous_not_restricted(self):
         self.assertEqual(self.client.get(reverse("core:home")).status_code, 200)
-        self.assertEqual(
-            self.client.get(reverse("accounts:login")).status_code, 200
-        )
+        self.assertEqual(self.client.get(reverse("accounts:login")).status_code, 200)
         # Списки объявлений для анонимов отдают обычный редирект на вход,
         # а не сообщение о блокировке.
         resp = self.client.get(reverse("ads:list"))

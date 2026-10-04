@@ -27,20 +27,25 @@ from django.views.generic import ListView
 
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
-
 from core.choices import Unit
 from core.units import (
-    BASE_UNIT, are_compatible, convert_price, convert_volume, format_price,
-    format_volume, to_base,
+    BASE_UNIT,
+    are_compatible,
+    convert_price,
+    convert_volume,
+    format_price,
+    format_volume,
+    to_base,
 )
 from core.views import PageSizeMixin
-
 from deals.models import Deal
 from notifications.models import Notification, NotificationType
 
 from .models import Match, MatchStatus
 from .services import (
-    close_open_matches, find_matches_for_ad, find_matches_for_request,
+    close_open_matches,
+    find_matches_for_ad,
+    find_matches_for_request,
 )
 
 
@@ -56,9 +61,9 @@ class MatchListView(LoginRequiredMixin, PageSizeMixin, ListView):
 
     def get_queryset(self):
         user = self.request.user
-        return Match.objects.filter(
-            Q(ad__seller=user) | Q(request__buyer=user)
-        ).select_related("ad__seller", "request__buyer")
+        return Match.objects.filter(Q(ad__seller=user) | Q(request__buyer=user)).select_related(
+            "ad__seller", "request__buyer"
+        )
 
 
 def _user_has_match_access(user, match):
@@ -84,6 +89,7 @@ def _conversion_context(ad, buy_request):
 
 def match_owner_required(view_func):
     """Декоратор: пускает только автора совпадения (продавца или покупателя)."""
+
     @wraps(view_func)
     @login_required
     def wrapper(request, pk, *args, **kwargs):
@@ -94,7 +100,8 @@ def match_owner_required(view_func):
         if not _user_has_match_access(request.user, match):
             messages.error(request, "У вас нет доступа к этому сопоставлению.")
             return redirect("matching:list")
-        return view_func(request, pk=pk, match=match, *args, **kwargs)
+        return view_func(request, pk, *args, match=match, **kwargs)
+
     return wrapper
 
 
@@ -125,9 +132,7 @@ def _settle_volumes(ad, buy_request):
     в единицах объявления. Остаток запроса дополнительно переводится обратно
     в его собственные единицы.
     """
-    request_volume_in_ad_units = convert_volume(
-        buy_request.volume, buy_request.unit, ad.unit
-    )
+    request_volume_in_ad_units = convert_volume(buy_request.volume, buy_request.unit, ad.unit)
     deal_volume = min(ad.volume, request_volume_in_ad_units)
     return deal_volume, ad.volume - deal_volume, request_volume_in_ad_units - deal_volume
 
@@ -156,11 +161,9 @@ def confirm_match_view(request, pk, match):
         buy_request = BuyRequest.objects.select_for_update().get(pk=locked.request_id)
         locked.ad, locked.request = ad, buy_request
 
-        already_confirmed = (
-            (acting_user.id == ad.seller_id and locked.seller_confirmed)
-            or (acting_user.id == buy_request.buyer_id and locked.buyer_confirmed)
-        )
-        if already_confirmed:
+        if (acting_user.id == ad.seller_id and locked.seller_confirmed) or (
+            acting_user.id == buy_request.buyer_id and locked.buyer_confirmed
+        ):
             messages.info(request, "Ваше согласие уже зафиксировано.")
             return redirect("matching:detail", pk=match.pk)
         if ad.volume <= 0 or buy_request.volume <= 0:
@@ -170,7 +173,7 @@ def confirm_match_view(request, pk, match):
 
         if locked.status == MatchStatus.CONFIRMED:
             deal_volume, ad_left, request_left = _settle_volumes(ad, buy_request)
-            deal, created = Deal.objects.get_or_create(
+            deal, _created = Deal.objects.get_or_create(
                 match=locked,
                 defaults={
                     "amount": ad.price * deal_volume,
@@ -182,9 +185,7 @@ def confirm_match_view(request, pk, match):
             if ad_left > 0:
                 ad.volume = ad_left
                 ad.save(update_fields=["volume", "updated_at"])
-                ad_left_text = (
-                    f"в объявлении осталось {ad_left} {ad.get_unit_display()}"
-                )
+                ad_left_text = f"в объявлении осталось {ad_left} {ad.get_unit_display()}"
             else:
                 ad.archive()
                 ad_left_text = "объявление исчерпано и перенесено в архив"
@@ -192,9 +193,7 @@ def confirm_match_view(request, pk, match):
             if request_left > 0:
                 # Запрос не покрыт целиком: уменьшаем требуемый объём в его
                 # собственных единицах и оставляем активным.
-                buy_request.volume = convert_volume(
-                    request_left, ad.unit, buy_request.unit
-                )
+                buy_request.volume = convert_volume(request_left, ad.unit, buy_request.unit)
                 buy_request.save(update_fields=["volume", "updated_at"])
                 request_left_text = (
                     f"по запросу осталось требовать "
@@ -204,16 +203,16 @@ def confirm_match_view(request, pk, match):
                 buy_request.archive()
                 request_left_text = "запрос закрыт полностью"
 
-            from accounts.models import SellerProfile, BuyerProfile
-            SellerProfile.objects.filter(user=ad.seller).update(
-                deals_count=F("deals_count") + 1
-            )
+            from accounts.models import BuyerProfile, SellerProfile
+
+            SellerProfile.objects.filter(user=ad.seller).update(deals_count=F("deals_count") + 1)
             BuyerProfile.objects.filter(user=buy_request.buyer).update(
                 requests_count=F("requests_count") + 1
             )
 
             Notification.objects.create(
-                user=other_user, match=locked,
+                user=other_user,
+                match=locked,
                 notif_type=NotificationType.DEAL_CONFIRMED,
                 text=(
                     f"Сделка подтверждена: {deal.volume} {deal.get_unit_display()} "
@@ -235,7 +234,8 @@ def confirm_match_view(request, pk, match):
             close_open_matches(ad=ad, request=buy_request)
         else:
             Notification.objects.create(
-                user=other_user, match=locked,
+                user=other_user,
+                match=locked,
                 notif_type=NotificationType.DEAL_CONFIRMED,
                 text=(
                     "Рада сделки подтверждена второй стороной. "

@@ -19,10 +19,14 @@ def notification_list_view(request):
     # не добирал связанный объект отдельным запросом на каждую строку.
     notifications = request.user.notifications.select_related("match", "ad", "buy_request")
     has_unread = notifications.filter(is_read=False).exists()
-    return render(request, "notifications/notification_list.html", {
-        "notifications": notifications,
-        "has_unread": has_unread,
-    })
+    return render(
+        request,
+        "notifications/notification_list.html",
+        {
+            "notifications": notifications,
+            "has_unread": has_unread,
+        },
+    )
 
 
 @login_required
@@ -43,7 +47,10 @@ def notification_read_view(request, pk):
         if notif.notif_type == NotificationType.REVIEW_COMPLAINT_RECEIVED:
             notif.mark_as_read()
             return redirect("deals:reported_reviews")
-        if notif.notif_type in (NotificationType.AD_DELETED_BY_ADMIN, NotificationType.REQUEST_DELETED_BY_ADMIN):
+        if notif.notif_type in (
+            NotificationType.AD_DELETED_BY_ADMIN,
+            NotificationType.REQUEST_DELETED_BY_ADMIN,
+        ):
             return redirect("notifications:list")
         if notif.ad_id:
             return redirect("ads:detail", pk=notif.ad_id)

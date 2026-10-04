@@ -15,8 +15,8 @@ from core.audit import log_action
 from core.models import Complaint
 from matching.models import MatchStatus
 from notifications.models import Notification, NotificationType
-from .models import Deal, Review
 
+from .models import Deal, Review
 from .services import update_profile_rating, update_profile_rating_by_pk
 
 
@@ -37,9 +37,7 @@ def deal_reviews_view(request, deal_pk):
         pk=deal_pk,
     )
     user = request.user
-    is_participant = user.pk in (
-        deal.match.ad.seller_id, deal.match.request.buyer_id
-    )
+    is_participant = user.pk in (deal.match.ad.seller_id, deal.match.request.buyer_id)
     if not (user.is_superuser or user.is_admin_role) and not is_participant:
         raise PermissionDenied
     reviews = deal.reviews.select_related("author", "target")
@@ -62,12 +60,16 @@ def deal_reviews_view(request, deal_pk):
     else:
         form = ReviewForm()
 
-    return render(request, "deals/deal_reviews.html", {
-        "deal": deal,
-        "reviews": reviews,
-        "form": form,
-        "author_ids": list(existing_author_ids),
-    })
+    return render(
+        request,
+        "deals/deal_reviews.html",
+        {
+            "deal": deal,
+            "reviews": reviews,
+            "form": form,
+            "author_ids": list(existing_author_ids),
+        },
+    )
 
 
 def _get_other_participant(deal, user):
@@ -90,14 +92,16 @@ def profile_review_create_view(request, target_pk):
         return redirect("accounts:public_profile", pk=target_pk)
 
     # Отзыв на профиль можно оставить только участнику подтверждённой сделки.
-    had_deal = Deal.objects.filter(match__status=MatchStatus.CONFIRMED).filter(
-        Q(match__ad__seller=request.user, match__request__buyer=target)
-        | Q(match__ad__seller=target, match__request__buyer=request.user)
-    ).exists()
-    if not had_deal:
-        messages.error(
-            request, "Оставить отзыв можно только участнику завершённой сделки."
+    had_deal = (
+        Deal.objects.filter(match__status=MatchStatus.CONFIRMED)
+        .filter(
+            Q(match__ad__seller=request.user, match__request__buyer=target)
+            | Q(match__ad__seller=target, match__request__buyer=request.user)
         )
+        .exists()
+    )
+    if not had_deal:
+        messages.error(request, "Оставить отзыв можно только участнику завершённой сделки.")
         return redirect("accounts:public_profile", pk=target_pk)
 
     rating = request.POST.get("rating")
@@ -105,13 +109,11 @@ def profile_review_create_view(request, target_pk):
     try:
         rating = int(rating)
         assert 1 <= rating <= 5
-    except (TypeError, ValueError, AssertionError):
+    except TypeError, ValueError, AssertionError:
         messages.error(request, "Выберите оценку от 1 до 5 звёзд.")
         return redirect("accounts:public_profile", pk=target_pk)
 
-    Review.objects.create(
-        author=request.user, target=target, rating=rating, comment=comment
-    )
+    Review.objects.create(author=request.user, target=target, rating=rating, comment=comment)
     messages.success(request, "Отзыв опубликован.")
     return redirect("accounts:public_profile", pk=target_pk)
 
@@ -126,7 +128,7 @@ def review_update_view(request, pk):
         try:
             rating = int(rating)
             assert 1 <= rating <= 5
-        except (TypeError, ValueError, AssertionError):
+        except TypeError, ValueError, AssertionError:
             messages.error(request, "Выберите оценку от 1 до 5 звёзд.")
             return redirect("accounts:public_profile", pk=review.target_id)
         review.rating = rating
@@ -157,8 +159,12 @@ def review_delete_view(request, pk):
     target_pk = review.target_id
     author, rating = review.author, review.rating
     log_action(
-        request, "review.delete_by_admin", review,
-        author=author.username, target_user_id=target_pk, rating=rating,
+        request,
+        "review.delete_by_admin",
+        review,
+        author=author.username,
+        target_user_id=target_pk,
+        rating=rating,
     )
     review.delete()
     update_profile_rating_by_pk(target_pk)
@@ -189,9 +195,7 @@ def review_report_view(request, pk):
     review.reported = True
     review.report_reason = reason
     review.save(update_fields=["reported", "report_reason"])
-    Complaint.objects.create(
-        user=request.user, content_object=review, reason=reason
-    )
+    Complaint.objects.create(user=request.user, content_object=review, reason=reason)
     for admin in User.objects.filter(role=User.Role.ADMIN):
         Notification.objects.create(
             user=admin,
@@ -221,8 +225,11 @@ def review_dismiss_report_view(request, pk):
     review.report_reason = ""
     review.save(update_fields=["reported", "report_reason"])
     log_action(
-        request, "review.complaint_dismissed", review,
-        author=review.author.username, report_reason=reason,
+        request,
+        "review.complaint_dismissed",
+        review,
+        author=review.author.username,
+        report_reason=reason,
     )
     messages.success(request, "Жалоба на отзыв отклонена.")
     return redirect("deals:reported_reviews")

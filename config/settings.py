@@ -5,25 +5,26 @@ Django settings for проекта «Купи-Продай».
 (Python 3.14, Django 5.2 LTS, MVT-архитектура, MySQL, Bootstrap 5).
 """
 
+import sys
 from pathlib import Path
-from decouple import config, Csv
+
+import pymysql
+from decouple import Csv, config
 
 USE_PROXY = config("USE_PROXY", default=False, cast=bool)
 if USE_PROXY:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     CSRF_TRUSTED_ORIGINS = [
-        origin for origin in config("CSRF_TRUSTED_ORIGINS", default="", cast=Csv())
+        origin for origin in config("CSRF_TRUSTED_ORIGINS", default="", cast=Csv()) if origin
     ]
 
 # ---------------------------------------------------------------------------
 # PyMySQL используется как драйвер MySQL вместо mysqlclient: он не требует
 # системных библиотек libmysqlclient-dev и одинаково хорошо работает на
 # Windows/Linux/macOS. Если на вашей машине уже установлен mysqlclient и вы
-# предпочитаете его — удалите эти две строки и пакет PyMySQL из
+# предпочитаете его — удалите вызов install_as_MySQLdb() и пакет PyMySQL из
 # requirements.txt, mysqlclient будет использован автоматически.
 # ---------------------------------------------------------------------------
-import pymysql
-
 pymysql.install_as_MySQLdb()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -51,7 +52,7 @@ SECURE_HSTS_PRELOAD = not DEBUG
 SECURE_CONTENT_TYPE_NOSNIFF = True
 
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 3  # 3 дня вместо 2 недель по умолчанию
-SESSION_SAVE_EVERY_REQUEST = True      # сессия продлевается при активности
+SESSION_SAVE_EVERY_REQUEST = True  # сессия продлевается при активности
 
 # --- Приложения --------------------------------------------------------------
 INSTALLED_APPS = [
@@ -61,18 +62,17 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
-
     # Приложения проекта «Купи-Продай»
     # (соответствие компонентам из ЛР17: Auth / Ads / Match / Notify)
-    "core",            # Главная страница, общие шаблоны и утилиты
-    "accounts",       # Пользователь, Продавец, Покупатель, Администратор
-    "ads",             # Объявление (предложения продавцов)
-    "buyrequests",     # Запрос (запросы покупателей)
-    "matching",        # СистемаСопоставления, Пара
-    "notifications",   # Уведомление
-    "deals",           # Сделка
-    "axes",            # Защита от brute-force
-    "csp",             # Content Security Policy
+    "core",  # Главная страница, общие шаблоны и утилиты
+    "accounts",  # Пользователь, Продавец, Покупатель, Администратор
+    "ads",  # Объявление (предложения продавцов)
+    "buyrequests",  # Запрос (запросы покупателей)
+    "matching",  # СистемаСопоставления, Пара
+    "notifications",  # Уведомление
+    "deals",  # Сделка
+    "axes",  # Защита от brute-force
+    "csp",  # Content Security Policy
     "django_cleanup.apps.CleanupConfig",  # Автоочистка файлов при удалении объектов
 ]
 
@@ -134,7 +134,6 @@ DATABASES = {
 }
 
 # --- Кэш (django-ratelimit, ограничение частоты) ------------------------------
-import sys
 CACHES = {
     "default": {
         "BACKEND": config(
@@ -160,8 +159,10 @@ LOGOUT_REDIRECT_URL = "/"
 # --- Валидация паролей ---------------------------------------------------------
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
-     "OPTIONS": {"min_length": 12}},
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 12},
+    },
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
@@ -211,7 +212,7 @@ MEDIA_ROOT = BASE_DIR / "media"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # --- Ограничения загрузки файлов ---------------------------------------------
-DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024   # 10 МБ на весь POST
+DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024  # 10 МБ на весь POST
 FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 
 # --- django-axes (brute-force protection) ------------------------------------
@@ -248,23 +249,23 @@ LOGGING = {
             "formatter": "verbose",
         },
     },
-"loggers": {
-            "accounts": {
-                "handlers": ["console", "file"],
-                "level": "INFO",
-                "propagate": True,
-            },
-            "matching": {
-                "handlers": ["console", "file"],
-                "level": "INFO",
-                "propagate": True,
-            },
-            "audit": {
-                "handlers": ["console", "file"],
-                "level": "INFO",
-                "propagate": True,
-            },
+    "loggers": {
+        "accounts": {
+            "handlers": ["console", "file"],
+            "level": "INFO",
+            "propagate": True,
         },
+        "matching": {
+            "handlers": ["console", "file"],
+            "level": "INFO",
+            "propagate": True,
+        },
+        "audit": {
+            "handlers": ["console", "file"],
+            "level": "INFO",
+            "propagate": True,
+        },
+    },
 }
 
 # --- Content Security Policy --------------------------------------------------

@@ -11,6 +11,7 @@ from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
 from core.models import AuditLog, Complaint
 from matching.models import Match, MatchStatus
+
 from .models import Deal, Review
 
 backfill_deal_volume = import_module(
@@ -24,29 +25,39 @@ class DealVolumeTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.seller = User.objects.create_user(
-            username="vol_seller", email="vol_seller@test.local",
+            username="vol_seller",
+            email="vol_seller@test.local",
             password="SellerPass123!",
         )
         cls.buyer = User.objects.create_user(
-            username="vol_buyer", email="vol_buyer@test.local",
+            username="vol_buyer",
+            email="vol_buyer@test.local",
             password="BuyerPass123!",
         )
 
     def _pair(self, ad_volume=100, ad_unit="kg", req_volume=60, req_unit="kg"):
         ad = Ad.objects.create(
-            seller=self.seller, product_name="Пшеница", volume=ad_volume,
-            unit=ad_unit, price=50, payment_method="cash",
-            contact="+375000000000", status=AdStatus.PUBLISHED,
+            seller=self.seller,
+            product_name="Пшеница",
+            volume=ad_volume,
+            unit=ad_unit,
+            price=50,
+            payment_method="cash",
+            contact="+375000000000",
+            status=AdStatus.PUBLISHED,
         )
         req = BuyRequest.objects.create(
-            buyer=self.buyer, product_name="Пшеница", volume=req_volume,
-            unit=req_unit, price_min=40, price_max=60,
-            payment_method="cash", contact="+375000000001",
+            buyer=self.buyer,
+            product_name="Пшеница",
+            volume=req_volume,
+            unit=req_unit,
+            price_min=40,
+            price_max=60,
+            payment_method="cash",
+            contact="+375000000001",
             status=RequestStatus.ACTIVE,
         )
-        match = Match.objects.create(
-            ad=ad, request=req, status=MatchStatus.CONFIRMED
-        )
+        match = Match.objects.create(ad=ad, request=req, status=MatchStatus.CONFIRMED)
         return ad, req, match
 
     def test_deal_has_no_archive_method(self):
@@ -55,9 +66,7 @@ class DealVolumeTests(TestCase):
 
     def test_deal_str_contains_volume_unit_and_amount(self):
         ad, req, match = self._pair()
-        deal = Deal.objects.create(
-            match=match, amount=3000, volume=60, unit="kg"
-        )
+        deal = Deal.objects.create(match=match, amount=3000, volume=60, unit="kg")
         self.assertIn("60", str(deal))
         self.assertIn("кг", str(deal))
         self.assertIn("3000", str(deal))
@@ -70,9 +79,7 @@ class DealVolumeTests(TestCase):
 
     def test_backfill_fills_min_volume_and_ad_unit(self):
         ad, req, match = self._pair()
-        deal = Deal.objects.create(
-            match=match, amount=3000, volume=0, unit="kg"
-        )
+        deal = Deal.objects.create(match=match, amount=3000, volume=0, unit="kg")
         Deal.objects.filter(pk=deal.pk).update(volume=0, unit="kg")
 
         backfill_deal_volume(global_apps, None)
@@ -83,9 +90,7 @@ class DealVolumeTests(TestCase):
 
     def test_backfill_keeps_amount_unchanged(self):
         ad, req, match = self._pair()
-        deal = Deal.objects.create(
-            match=match, amount=1234.56, volume=0, unit="kg"
-        )
+        deal = Deal.objects.create(match=match, amount=1234.56, volume=0, unit="kg")
 
         backfill_deal_volume(global_apps, None)
 
@@ -245,17 +250,13 @@ class ReviewAdminPostOnlyTests(TestCase):
 
     def test_get_delete_own_returns_405(self):
         self.client.force_login(self.author)
-        resp = self.client.get(
-            reverse("deals:review_delete_own", args=[self.review.pk])
-        )
+        resp = self.client.get(reverse("deals:review_delete_own", args=[self.review.pk]))
         self.assertEqual(resp.status_code, 405)
         self.assertTrue(Review.objects.filter(pk=self.review.pk).exists())
 
     def test_post_delete_own_deletes(self):
         self.client.force_login(self.author)
-        resp = self.client.post(
-            reverse("deals:review_delete_own", args=[self.review.pk])
-        )
+        resp = self.client.post(reverse("deals:review_delete_own", args=[self.review.pk]))
         self.assertRedirects(resp, reverse("accounts:public_profile", args=[self.target.pk]))
         self.assertFalse(Review.objects.filter(pk=self.review.pk).exists())
 
@@ -276,9 +277,7 @@ class ReviewAdminPostOnlyTests(TestCase):
         self.review.report_reason = "Спам"
         self.review.save(update_fields=["reported", "report_reason"])
         self.client.force_login(self.superuser)
-        resp = self.client.get(
-            reverse("deals:review_dismiss_report", args=[self.review.pk])
-        )
+        resp = self.client.get(reverse("deals:review_dismiss_report", args=[self.review.pk]))
         self.assertEqual(resp.status_code, 405)
         self.review.refresh_from_db()
         self.assertTrue(self.review.reported)
@@ -288,9 +287,7 @@ class ReviewAdminPostOnlyTests(TestCase):
         self.review.report_reason = "Спам"
         self.review.save(update_fields=["reported", "report_reason"])
         self.client.force_login(self.superuser)
-        resp = self.client.post(
-            reverse("deals:review_dismiss_report", args=[self.review.pk])
-        )
+        resp = self.client.post(reverse("deals:review_dismiss_report", args=[self.review.pk]))
         self.assertRedirects(resp, reverse("deals:reported_reviews"))
         self.review.refresh_from_db()
         self.assertFalse(self.review.reported)
@@ -310,7 +307,8 @@ class ReviewAdminPostOnlyTests(TestCase):
         review_pk, target_pk = self.review.pk, self.target.pk
         self.client.post(reverse("deals:review_delete", args=[review_pk]))
         entry = AuditLog.objects.filter(
-            action="review.delete_by_admin", target_type="deals.review",
+            action="review.delete_by_admin",
+            target_type="deals.review",
             target_id=review_pk,
         ).first()
         self.assertIsNotNone(entry)
@@ -323,9 +321,7 @@ class ReviewAdminPostOnlyTests(TestCase):
         self.review.report_reason = "Спам"
         self.review.save(update_fields=["reported", "report_reason"])
         self.client.force_login(self.superuser)
-        self.client.post(
-            reverse("deals:review_dismiss_report", args=[self.review.pk])
-        )
+        self.client.post(reverse("deals:review_dismiss_report", args=[self.review.pk]))
         entry = AuditLog.objects.filter(
             action="review.complaint_dismissed", target_id=self.review.pk
         ).first()
@@ -377,6 +373,7 @@ class ProfileReviewParticipantTests(TestCase):
 
     def tearDown(self):
         from django.core.cache import cache
+
         cache.clear()
 
     def test_get_returns_405(self):
@@ -387,35 +384,27 @@ class ProfileReviewParticipantTests(TestCase):
     def test_participant_can_leave_profile_review(self):
         self.client.force_login(self.seller)
         resp = self.client.post(self.url, {"rating": 5, "comment": "Отличный покупатель"})
-        self.assertRedirects(
-            resp, reverse("accounts:public_profile", args=[self.buyer.pk])
-        )
+        self.assertRedirects(resp, reverse("accounts:public_profile", args=[self.buyer.pk]))
         review = Review.objects.get(author=self.seller, target=self.buyer)
         self.assertIsNone(review.deal)
 
     def test_non_participant_cannot_leave_profile_review(self):
         self.client.force_login(self.other)
         resp = self.client.post(self.url, {"rating": 5, "comment": "Кто это?"})
-        self.assertRedirects(
-            resp, reverse("accounts:public_profile", args=[self.buyer.pk])
-        )
+        self.assertRedirects(resp, reverse("accounts:public_profile", args=[self.buyer.pk]))
         self.assertFalse(Review.objects.filter(target=self.buyer).exists())
 
     def test_self_review_forbidden(self):
         self.client.force_login(self.seller)
         url = reverse("deals:profile_review_create", args=[self.seller.pk])
         resp = self.client.post(url, {"rating": 5, "comment": "Себе"})
-        self.assertRedirects(
-            resp, reverse("accounts:public_profile", args=[self.seller.pk])
-        )
+        self.assertRedirects(resp, reverse("accounts:public_profile", args=[self.seller.pk]))
         self.assertFalse(Review.objects.filter(author=self.seller, target=self.seller).exists())
 
     def test_invalid_rating_rejected(self):
         self.client.force_login(self.seller)
         resp = self.client.post(self.url, {"rating": 9, "comment": "девять"})
-        self.assertRedirects(
-            resp, reverse("accounts:public_profile", args=[self.buyer.pk])
-        )
+        self.assertRedirects(resp, reverse("accounts:public_profile", args=[self.buyer.pk]))
         self.assertFalse(Review.objects.filter(target=self.buyer).exists())
 
 
@@ -430,9 +419,7 @@ class ReviewUniqueIndexTests(TestCase):
             username="buyer", email="buyer@test.local", password="BuyerPass123!"
         )
         deal = _make_confirmed_deal(seller, buyer)
-        Review.objects.create(
-            deal=deal, author=seller, target=buyer, rating=5, comment="Хорошо"
-        )
+        Review.objects.create(deal=deal, author=seller, target=buyer, rating=5, comment="Хорошо")
         with self.assertRaises(IntegrityError):
             Review.objects.create(
                 deal=deal, author=seller, target=buyer, rating=1, comment="Повтор"
@@ -460,36 +447,57 @@ class ReviewOwnershipTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.seller = User.objects.create_user(
-            username="rev_seller", email="rev_seller@test.local",
-            password="SellerPass123!", first_name="Продавец",
+            username="rev_seller",
+            email="rev_seller@test.local",
+            password="SellerPass123!",
+            first_name="Продавец",
         )
         cls.buyer = User.objects.create_user(
-            username="rev_buyer", email="rev_buyer@test.local",
-            password="BuyerPass123!", first_name="Покупатель",
+            username="rev_buyer",
+            email="rev_buyer@test.local",
+            password="BuyerPass123!",
+            first_name="Покупатель",
         )
         cls.stranger = User.objects.create_user(
-            username="rev_stranger", email="rev_stranger@test.local",
-            password="StrangerPass123!", first_name="Посторонний",
+            username="rev_stranger",
+            email="rev_stranger@test.local",
+            password="StrangerPass123!",
+            first_name="Посторонний",
         )
         cls.admin = User.objects.create_user(
-            username="rev_admin", email="rev_admin@test.local", password="AdminPass123!",
+            username="rev_admin",
+            email="rev_admin@test.local",
+            password="AdminPass123!",
         )
         cls.admin.role = User.Role.ADMIN
         cls.admin.save(update_fields=["role"])
 
         cls.ad = Ad.objects.create(
-            seller=cls.seller, product_name="Яблоки", volume=100, unit="kg",
-            price=100, shipping_conditions="Самовывоз", payment_method="cash",
+            seller=cls.seller,
+            product_name="Яблоки",
+            volume=100,
+            unit="kg",
+            price=100,
+            shipping_conditions="Самовывоз",
+            payment_method="cash",
             status=AdStatus.PUBLISHED,
         )
         cls.req = BuyRequest.objects.create(
-            buyer=cls.buyer, product_name="Яблоки", volume=100, unit="kg",
-            price_min=80, price_max=120, payment_method="cash",
+            buyer=cls.buyer,
+            product_name="Яблоки",
+            volume=100,
+            unit="kg",
+            price_min=80,
+            price_max=120,
+            payment_method="cash",
             status=RequestStatus.ACTIVE,
         )
         cls.match = Match.objects.create(
-            ad=cls.ad, request=cls.req, status=MatchStatus.CONFIRMED,
-            seller_confirmed=True, buyer_confirmed=True,
+            ad=cls.ad,
+            request=cls.req,
+            status=MatchStatus.CONFIRMED,
+            seller_confirmed=True,
+            buyer_confirmed=True,
         )
         cls.deal = Deal.objects.create(
             match=cls.match, amount=Decimal("100.00"), volume=Decimal("100"), unit="kg"
@@ -503,12 +511,14 @@ class ReviewOwnershipTests(TestCase):
     def test_reviewer_updates_own_review(self):
         review = self._review()
         self.client.force_login(self.buyer)
-        resp = self.client.post(reverse("deals:review_update", args=[review.pk]), {
-            "rating": 4, "comment": "Хорошо",
-        })
-        self.assertRedirects(
-            resp, reverse("accounts:public_profile", args=[self.seller.pk])
+        resp = self.client.post(
+            reverse("deals:review_update", args=[review.pk]),
+            {
+                "rating": 4,
+                "comment": "Хорошо",
+            },
         )
+        self.assertRedirects(resp, reverse("accounts:public_profile", args=[self.seller.pk]))
         review.refresh_from_db()
         self.assertEqual(review.rating, 4)
         self.assertEqual(review.comment, "Хорошо")
@@ -516,9 +526,13 @@ class ReviewOwnershipTests(TestCase):
     def test_stranger_cannot_update_foreign_review(self):
         review = self._review()
         self.client.force_login(self.stranger)
-        resp = self.client.post(reverse("deals:review_update", args=[review.pk]), {
-            "rating": 1, "comment": "Взлом",
-        })
+        resp = self.client.post(
+            reverse("deals:review_update", args=[review.pk]),
+            {
+                "rating": 1,
+                "comment": "Взлом",
+            },
+        )
         self.assertEqual(resp.status_code, 403)
         review.refresh_from_db()
         self.assertEqual(review.rating, 5)
@@ -533,14 +547,10 @@ class ReviewOwnershipTests(TestCase):
     def test_author_deletes_own_review_by_post_only(self):
         review = self._review()
         self.client.force_login(self.buyer)
-        get_resp = self.client.get(
-            reverse("deals:review_delete_own", args=[review.pk])
-        )
+        get_resp = self.client.get(reverse("deals:review_delete_own", args=[review.pk]))
         self.assertEqual(get_resp.status_code, 405)
         self.assertTrue(Review.objects.filter(pk=review.pk).exists())
-        post_resp = self.client.post(
-            reverse("deals:review_delete_own", args=[review.pk])
-        )
+        post_resp = self.client.post(reverse("deals:review_delete_own", args=[review.pk]))
         self.assertEqual(post_resp.status_code, 302)
         self.assertFalse(Review.objects.filter(pk=review.pk).exists())
 
@@ -586,9 +596,7 @@ class ReviewOwnershipTests(TestCase):
         review.refresh_from_db()
         self.assertTrue(review.reported)
         self.assertEqual(review.report_reason, "оскорбление")
-        self.assertTrue(
-            Complaint.objects.filter(object_id=review.pk).exists()
-        )
+        self.assertTrue(Complaint.objects.filter(object_id=review.pk).exists())
 
     def test_anonymous_cannot_create_profile_review(self):
         resp = self.client.post(
@@ -614,19 +622,13 @@ class ReviewOwnershipTests(TestCase):
             {"rating": 5, "comment": "Приятный покупатель"},
         )
         self.assertEqual(resp.status_code, 302)
-        self.assertTrue(
-            Review.objects.filter(author=self.seller, target=self.buyer).exists()
-        )
+        self.assertTrue(Review.objects.filter(author=self.seller, target=self.buyer).exists())
 
     def test_reported_reviews_list_is_admin_only(self):
         review = self._review()
         review.reported = True
         review.save(update_fields=["reported"])
         self.client.force_login(self.seller)
-        self.assertEqual(
-            self.client.get(reverse("deals:reported_reviews")).status_code, 403
-        )
+        self.assertEqual(self.client.get(reverse("deals:reported_reviews")).status_code, 403)
         self.client.force_login(self.admin)
-        self.assertEqual(
-            self.client.get(reverse("deals:reported_reviews")).status_code, 200
-        )
+        self.assertEqual(self.client.get(reverse("deals:reported_reviews")).status_code, 200)

@@ -46,15 +46,22 @@ class BuyRequest(StatusTransitionMixin, models.Model):
     )
 
     product_name = models.CharField(
-        "Наименование товара", max_length=255,
+        "Наименование товара",
+        max_length=255,
         validators=[MinLengthValidator(3)],
     )
     category = models.ForeignKey(
-        "core.Category", verbose_name="Категория", null=True, blank=True,
-        on_delete=models.SET_NULL, related_name="requests",
+        "core.Category",
+        verbose_name="Категория",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="requests",
     )
     volume = models.DecimalField(
-        "Требуемый объём", max_digits=12, decimal_places=3,
+        "Требуемый объём",
+        max_digits=12,
+        decimal_places=3,
         validators=[MinValueValidator(0.001), MaxValueValidator(MAX_VOLUME)],
     )
     unit = models.CharField(
@@ -63,24 +70,33 @@ class BuyRequest(StatusTransitionMixin, models.Model):
 
     # Приемлемый ценовой диапазон (от / до) — см. пример из ЛР1: 70–90 руб/кг
     price_min = models.DecimalField(
-        "Цена от", max_digits=12, decimal_places=2,
+        "Цена от",
+        max_digits=12,
+        decimal_places=2,
         validators=[MinValueValidator(0), MaxValueValidator(MAX_PRICE)],
     )
     price_max = models.DecimalField(
-        "Цена до", max_digits=12, decimal_places=2,
+        "Цена до",
+        max_digits=12,
+        decimal_places=2,
         validators=[MinValueValidator(0), MaxValueValidator(MAX_PRICE)],
     )
 
     payment_method = models.CharField(
-        "Желаемая форма оплаты", max_length=16, choices=PaymentMethod.choices,
+        "Желаемая форма оплаты",
+        max_length=16,
+        choices=PaymentMethod.choices,
         default=PaymentMethod.CASH,
     )
     contact = models.CharField("Контактный адрес/телефон", max_length=255)
     note = models.CharField("Примечание", max_length=500, blank=True)
 
     status = models.CharField(
-        "Статус", max_length=16, choices=RequestStatus.choices,
-        default=RequestStatus.MODERATION, db_index=True,
+        "Статус",
+        max_length=16,
+        choices=RequestStatus.choices,
+        default=RequestStatus.MODERATION,
+        db_index=True,
     )
     has_pending_complaint = models.BooleanField("Есть жалоба", default=False)
     created_at = models.DateTimeField("Дата создания", auto_now_add=True)
@@ -94,25 +110,26 @@ class BuyRequest(StatusTransitionMixin, models.Model):
             models.CheckConstraint(
                 check=models.Q(price_max__gte=models.F("price_min")),
                 name="buyrequest_price_max_gte_price_min",
-                violation_error_message='Поле «Приемлемая цена до» не может быть меньше «от».',
+                violation_error_message="Поле «Приемлемая цена до» не может быть меньше «от».",
             )
         ]
 
     def __str__(self):
-        return (
-            f"{self.product_name} — {self.price_min}–{self.price_max} руб."
-        )
+        return f"{self.product_name} — {self.price_min}–{self.price_max} руб."
 
     def activate(self):
         with transaction.atomic():
             self.status = RequestStatus.ACTIVE
             self.save(update_fields=["status", "updated_at"])
             from matching.services import find_matches_for_request
+
             find_matches_for_request(self)
 
 
 class FavoriteRequest(models.Model):
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="favorite_requests")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="favorite_requests"
+    )
     request = models.ForeignKey(BuyRequest, on_delete=models.CASCADE, related_name="favorited_by")
     created_at = models.DateTimeField(auto_now_add=True)
 

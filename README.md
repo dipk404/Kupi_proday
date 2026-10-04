@@ -273,6 +273,65 @@ EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
 (`OneToOneField`), а остатки считаются под блокировкой строк в одной
 транзакции.
 
+## Проверки качества и безопасности (CI)
+
+Локально и в GitHub Actions выполняются одинаковые проверки.
+
+### pre-commit
+
+```bash
+python -m pip install pre-commit
+pre-commit install          # хуки запускаются на каждый коммит
+pre-commit run --all-files  # прогон по всему репозиторию
+```
+
+Хуки (`.pre-commit-config.yaml`):
+
+- `ruff` и `ruff-format` — линт и форматирование по `ruff.toml`;
+- `bandit -ll` — только предупреждения уровня medium и high;
+- `gitleaks` — поиск закоммиченных секретов;
+- `check-added-large-files` (максимум 1 МБ), `detect-private-key`,
+  проверка YAML/TOML, конфликтов слияния, пробелов в конце строк и
+  переводов строк (миграции исключены, чтобы не трогать применённые файлы);
+- локальный хук `scripts/check_forbidden_files.py` — запрет добавлять `.env`,
+  `*.sql`, `*.log`, `*.dump`, `*.pem`, `*.key` и резервные копии
+  (исключение — `.env.example`).
+
+### Отдельные команды
+
+```bash
+python manage.py check
+python manage.py makemigrations --check --dry-run   # миграции не должны появляться молча
+python scripts/check_deploy.py                       # check --deploy без чтения .env
+python -m ruff check .
+python -m ruff format --check .
+python -m bandit -ll -r . --skip "*/migrations/*,*/tests.py"
+python -m pip_audit -r requirements.txt
+```
+
+### Тесты и покрытие
+
+```bash
+python -m coverage run --rcfile=.coveragerc manage.py test --noinput
+python -m coverage report --rcfile=.coveragerc   # порог fail_under = 70
+python -m coverage html --rcfile=.coveragerc     # отчёт в htmlcov/
+```
+
+Тесты не зависят от боевого `.env`: используется тестовая база, консольный
+email-backend и отдельный кэш.
+
+### GitHub Actions
+
+`.github/workflows/ci.yml` выполняет три job:
+
+- `quality` — установка зависимостей, `ruff check`, `ruff format --check`,
+  `bandit -ll`, `pip-audit`, `manage.py check --deploy`
+  (`DEBUG=False`, тестовый `SECRET_KEY`) и проверка отсутствия новых миграций;
+- `tests` — MySQL 8 сервисом, тесты с coverage и выгрузка `coverage.xml`;
+- `docker` — сборка образа и валидация `docker compose config`.
+
+Запуск вручную: вкладка Actions → `CI` → Run workflow.
+
 ## Известные ограничения (за рамками учебного задания)
 
 - Оплата и доставка не реализуются реально — это платформа для поиска

@@ -18,15 +18,15 @@ from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 from django_ratelimit.decorators import ratelimit
 
+from accounts.models import User
 from accounts.permissions import (
     AdminRequiredMixin,
-TraderRequiredMixin,
     NotBannedMixin,
     ObjectOwnerRequiredMixin,
+    TraderRequiredMixin,
     admin_required,
     object_owner_required,
 )
-from accounts.models import User
 from core.audit import log_action
 from core.models import Complaint
 from core.safety import safe_referer
@@ -67,8 +67,11 @@ class BuyRequestListView(FilterListView):
         ctx = super().get_context_data(**kwargs)
         if self.request.user.is_authenticated:
             from .models import FavoriteRequest
+
             ctx["favorite_request_ids"] = set(
-                FavoriteRequest.objects.filter(user=self.request.user).values_list("request_id", flat=True)
+                FavoriteRequest.objects.filter(user=self.request.user).values_list(
+                    "request_id", flat=True
+                )
             )
         else:
             ctx["favorite_request_ids"] = set()
@@ -90,6 +93,7 @@ class BuyRequestDetailView(DetailView):
 
     def get_context_data(self, **kwargs):
         from deals.models import Review
+
         ctx = super().get_context_data(**kwargs)
         buyer = self.object.buyer
         ctx["buyer_reviews_count"] = Review.objects.filter(target=buyer).count()
@@ -118,8 +122,7 @@ class BuyRequestCreateView(NotBannedMixin, TraderRequiredMixin, CreateView):
         ):
             messages.warning(
                 request,
-                "Чтобы разместить запрос, сначала укажите ваше имя "
-                "в настройках профиля.",
+                "Чтобы разместить запрос, сначала укажите ваше имя в настройках профиля.",
             )
             return redirect("accounts:settings")
         return response
@@ -265,16 +268,14 @@ def request_complain_view(request, pk):
             user=admin,
             notif_type=NotificationType.COMPLAINT_RECEIVED,
             buy_request=obj,
-            text=(
-                f"Жалоба от {request.user.username} на запрос "
-                f"«{obj.product_name}»: {reason}"
-            ),
+            text=(f"Жалоба от {request.user.username} на запрос «{obj.product_name}»: {reason}"),
         )
     messages.success(request, "Жалоба отправлена администратору.")
     return redirect("buyrequests:detail", pk=pk)
 
 
 # --- Модерация запросов (Администратор) -----------------------------------------
+
 
 @admin_required
 def request_admin_delete_view(request, pk):
@@ -294,9 +295,14 @@ def request_admin_delete_view(request, pk):
             text=f"Ваш запрос «{product_name}» удалён администратором. Причина: {reason}",
         )
         log_action(
-            request, "request.delete_by_admin", None,
-            target_type="buyrequests.buyrequest", target_id=obj_pk,
-            product_name=product_name, previous_status=status_before, reason=reason,
+            request,
+            "request.delete_by_admin",
+            None,
+            target_type="buyrequests.buyrequest",
+            target_id=obj_pk,
+            product_name=product_name,
+            previous_status=status_before,
+            reason=reason,
         )
         messages.success(request, "Запрос удалён, покупатель уведомлён.")
     return redirect("buyrequests:list")
@@ -348,8 +354,11 @@ def request_moderate_approve_view(request, pk):
             text=f"Ваш запрос «{obj.product_name}» одобрен администратором.",
         )
         log_action(
-            request, "request.publish", obj,
-            previous_status=previous_status, was_complaint=was_complaint,
+            request,
+            "request.publish",
+            obj,
+            previous_status=previous_status,
+            was_complaint=was_complaint,
         )
         messages.success(request, f"Запрос «{obj.product_name}» активирован.")
     else:
@@ -357,7 +366,10 @@ def request_moderate_approve_view(request, pk):
             obj.has_pending_complaint = False
             obj.save(update_fields=["has_pending_complaint"])
         log_action(
-            request, "request.complaint_dismissed", obj, status=previous_status,
+            request,
+            "request.complaint_dismissed",
+            obj,
+            status=previous_status,
         )
         messages.success(
             request,
@@ -386,8 +398,11 @@ def request_moderate_reject_view(request, pk):
         text=f"Ваш запрос «{obj.product_name}» отклонён. Причина: {reason}",
     )
     log_action(
-        request, "request.reject", obj,
-        previous_status=previous_status, reason=reason,
+        request,
+        "request.reject",
+        obj,
+        previous_status=previous_status,
+        reason=reason,
         was_complaint=was_complaint,
     )
     messages.info(request, f"Запрос «{obj.product_name}» отклонён.")
@@ -400,6 +415,7 @@ def request_toggle_favorite_view(request, pk):
         return redirect("buyrequests:list")
     obj = get_object_or_404(BuyRequest, pk=pk, status=RequestStatus.ACTIVE)
     from .models import FavoriteRequest
+
     fav, created = FavoriteRequest.objects.get_or_create(user=request.user, request=obj)
     if not created:
         fav.delete()
@@ -412,6 +428,7 @@ def request_toggle_favorite_view(request, pk):
 @login_required
 def favorites_view(request):
     from .models import FavoriteRequest
+
     favorites = FavoriteRequest.objects.filter(user=request.user).select_related("request")
     requests_list = [f.request for f in favorites]
     return render(request, "buyrequests/favorites.html", {"requests": requests_list})

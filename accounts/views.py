@@ -16,16 +16,16 @@ UserListView / user_block_view / user_delete_view / user_ban_view —
 фильтрами; суперпользователь остаётся недоступен обычному администратору.
 """
 
-from datetime import timedelta
 import logging
+from datetime import timedelta
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import EmailMultiAlternatives, send_mail
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
-from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
@@ -34,22 +34,23 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.encoding import force_bytes, force_str
-from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.views.decorators.http import require_POST
 from django.views.generic import ListView
 from django_ratelimit.decorators import ratelimit
 
-logger = logging.getLogger("accounts")
-
-from .forms import RegistrationForm, SellerProfileForm, UserProfileForm
-from .models import BannedContact, User
-from .permissions import AdminRequiredMixin, admin_required
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
 from core.audit import log_action
 from core.views import PageSizeMixin
 from deals.models import Review
 from notifications.models import Notification, NotificationType
+
+from .forms import RegistrationForm, SellerProfileForm, UserProfileForm
+from .models import BannedContact, User
+from .permissions import AdminRequiredMixin, admin_required
+
+logger = logging.getLogger("accounts")
 
 
 @ratelimit(key="ip", rate="5/h", method="POST", block=True)
@@ -74,12 +75,8 @@ def register_view(request):
                     "email": existing.email,
                     "login_url": login_url,
                 }
-                text_body = render_to_string(
-                    "accounts/email/already_registered.txt", context
-                )
-                html_body = render_to_string(
-                    "accounts/email/already_registered.html", context
-                )
+                text_body = render_to_string("accounts/email/already_registered.txt", context)
+                html_body = render_to_string("accounts/email/already_registered.html", context)
                 email_msg = EmailMultiAlternatives(
                     subject="Попытка регистрации — Купи-Продай",
                     body=text_body,
@@ -142,7 +139,7 @@ def register_view(request):
 def confirm_email_view(request, uidb64, token):
     try:
         uid = urlsafe_base64_decode(uidb64).decode()
-    except (TypeError, ValueError, OverflowError):
+    except TypeError, ValueError, OverflowError:
         uid = None
 
     user = User.objects.filter(pk=uid).first() if uid else None
@@ -187,12 +184,15 @@ def public_profile_view(request, pk):
             "requests_count": requests_count,
             "reviews_count": reviews_count,
             "viewer_is_admin": viewer_is_admin,
-            "reviews": Review.objects.filter(target=user).select_related("author").order_by("-created_at"),
+            "reviews": Review.objects.filter(target=user)
+            .select_related("author")
+            .order_by("-created_at"),
         },
     )
 
 
 # --- Управление учётными записями (Администратор) -------------------------------
+
 
 class UserListView(AdminRequiredMixin, PageSizeMixin, ListView):
     """
@@ -223,9 +223,7 @@ class UserListView(AdminRequiredMixin, PageSizeMixin, ListView):
 
         self.status = self.request.GET.get("status", "")
         if self.status == "active":
-            qs = qs.filter(
-                is_active=True, is_blocked=False, banned_until__isnull=True
-            )
+            qs = qs.filter(is_active=True, is_blocked=False, banned_until__isnull=True)
         elif self.status == "blocked":
             qs = qs.filter(is_blocked=True)
         elif self.status == "banned":
@@ -269,7 +267,8 @@ def user_block_view(request, pk):
         user=target,
         notif_type=(
             NotificationType.ACCOUNT_BLOCKED
-            if target.is_blocked else NotificationType.ACCOUNT_UNBLOCKED
+            if target.is_blocked
+            else NotificationType.ACCOUNT_UNBLOCKED
         ),
         text=(
             "Ваш аккаунт заблокирован администратором."
@@ -317,7 +316,9 @@ def user_delete_view(request, pk):
 @admin_required
 def user_promote_admin_view(request, pk):
     if not request.user.is_superuser:
-        messages.error(request, "Назначать и снимать права администратора может только суперпользователь.")
+        messages.error(
+            request, "Назначать и снимать права администратора может только суперпользователь."
+        )
         return redirect("accounts:user_list")
     target = get_object_or_404(User, pk=pk)
     if target.pk == request.user.pk:
@@ -362,7 +363,7 @@ def user_ban_view(request, pk):
         else:
             try:
                 days = int(request.POST.get("days", 0))
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 days = 0
             if days <= 0:
                 messages.error(request, "Укажите положительное число дней.")
@@ -376,17 +377,21 @@ def user_ban_view(request, pk):
             )
             logger.info(
                 "Админ %s забанил %s на %s дней",
-                request.user.username, target.username, days,
+                request.user.username,
+                target.username,
+                days,
             )
             log_action(
-                request, "user.ban", target,
-                email=target.email, days=days,
+                request,
+                "user.ban",
+                target,
+                email=target.email,
+                days=days,
                 banned_until=target.banned_until.isoformat(),
             )
             messages.success(
                 request,
-                f"«{target.username}» заблокирован до "
-                f"{target.banned_until:%d.%m.%Y %H:%M}.",
+                f"«{target.username}» заблокирован до {target.banned_until:%d.%m.%Y %H:%M}.",
             )
         return redirect("accounts:user_list")
 
@@ -439,18 +444,26 @@ def user_ban_delete_view(request, pk):
     if request.method == "POST":
         reason = request.POST.get("reason", "")
         BannedContact.objects.create(
-            email=target.email, phone=target.phone,
-            reason=reason, banned_by=request.user,
+            email=target.email,
+            phone=target.phone,
+            reason=reason,
+            banned_by=request.user,
         )
         username = target.username
         log_action(
-            request, "user.ban_delete", target,
-            email=target.email, phone=target.phone, reason=reason,
+            request,
+            "user.ban_delete",
+            target,
+            email=target.email,
+            phone=target.phone,
+            reason=reason,
         )
         target.delete()
         logger.info(
             "Админ %s забанил и удалил %s (причина: %s)",
-            request.user.username, username, reason,
+            request.user.username,
+            username,
+            reason,
         )
         messages.success(
             request,
@@ -475,8 +488,11 @@ def banned_contact_unban_view(request, pk):
     if request.method == "POST":
         identifier = contact.email or contact.phone
         log_action(
-            request, "banned_contact.delete", contact,
-            email=contact.email, phone=contact.phone,
+            request,
+            "banned_contact.delete",
+            contact,
+            email=contact.email,
+            phone=contact.phone,
         )
         contact.delete()
         messages.success(request, f"«{identifier}» удалён из чёрного списка.")
@@ -494,15 +510,14 @@ def settings_view(request):
     old_email = user.email
     old_phone = user.phone
 
-    user_form = UserProfileForm(
-        request.POST if request.method == "POST" else None, instance=user
-    )
+    user_form = UserProfileForm(request.POST if request.method == "POST" else None, instance=user)
     seller_form = (
         SellerProfileForm(
             request.POST if request.method == "POST" else None,
             instance=seller_profile,
         )
-        if seller_profile is not None else None
+        if seller_profile is not None
+        else None
     )
 
     if (
@@ -521,9 +536,7 @@ def settings_view(request):
             # Откатываем мутацию, произведённую формой, и рендерим ошибку.
             user.email = old_email
             user.phone = old_phone
-            messages.error(
-                request, "Для смены email или телефона введите текущий пароль."
-            )
+            messages.error(request, "Для смены email или телефона введите текущий пароль.")
         else:
             if email_changed:
                 # Email применяется только после клика по ссылке из письма,
@@ -578,7 +591,8 @@ def settings_view(request):
             "profiles": user.get_profiles(),
             "pending_applies_at": (
                 user.pending_change_requested_at + timedelta(days=3)
-                if user.pending_change_requested_at else None
+                if user.pending_change_requested_at
+                else None
             ),
             "ads_count": Ad.objects.filter(
                 seller=user, status__in=[AdStatus.PUBLISHED, AdStatus.ARCHIVED]
@@ -588,9 +602,7 @@ def settings_view(request):
             ).count(),
             "reviews_count": Review.objects.filter(target=user).count(),
             "reviews": (
-                Review.objects.filter(target=user)
-                .select_related("author")
-                .order_by("-created_at")
+                Review.objects.filter(target=user).select_related("author").order_by("-created_at")
             ),
         },
     )
@@ -658,14 +670,10 @@ def confirm_contact_change_view(request, payload):
         )
         user_pk, new_email = unsigned.rsplit("|", 1)
         user = User.objects.filter(pk=user_pk).first()
-    except (BadSignature, SignatureExpired, ValueError, TypeError, UnicodeDecodeError):
+    except BadSignature, SignatureExpired, ValueError, TypeError, UnicodeDecodeError:
         user = None
 
-    if (
-        user is None
-        or not user.pending_email
-        or user.pending_email.lower() != new_email.lower()
-    ):
+    if user is None or not user.pending_email or user.pending_email.lower() != new_email.lower():
         return render(request, "accounts/confirm_contact_invalid.html")
 
     old_email = user.email
@@ -689,6 +697,7 @@ def settings_password_view(request):
         if form.is_valid():
             form.save()
             from django.contrib.auth import update_session_auth_hash
+
             update_session_auth_hash(request, request.user)
             messages.success(request, "Пароль успешно изменён.")
             return redirect("accounts:settings_password")

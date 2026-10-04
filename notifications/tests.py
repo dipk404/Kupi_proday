@@ -16,6 +16,7 @@ from accounts.models import User
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
 from matching.models import Match
+
 from .models import Notification, NotificationType
 
 
@@ -51,28 +52,32 @@ class NotificationListAccessTests(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user(
-            username="user", email="user@test.local", password="UserPass123!",
+            username="user",
+            email="user@test.local",
+            password="UserPass123!",
             email_confirmed=True,
         )
         self.other = User.objects.create_user(
-            username="other", email="other@test.local", password="OtherPass123!",
+            username="other",
+            email="other@test.local",
+            password="OtherPass123!",
             email_confirmed=True,
         )
         self.url = reverse("notifications:list")
 
     def test_anonymous_is_redirected_to_login(self):
         resp = self.client.get(self.url)
-        self.assertRedirects(
-            resp, f"{reverse('accounts:login')}?next={self.url}"
-        )
+        self.assertRedirects(resp, f"{reverse('accounts:login')}?next={self.url}")
 
     def test_list_contains_only_own_notifications(self):
         Notification.objects.create(
-            user=self.user, text="Моё уведомление",
+            user=self.user,
+            text="Моё уведомление",
             notif_type=NotificationType.MATCH_FOUND,
         )
         Notification.objects.create(
-            user=self.other, text="Чужое уведомление",
+            user=self.other,
+            text="Чужое уведомление",
             notif_type=NotificationType.MATCH_FOUND,
         )
         self.client.force_login(self.user)
@@ -84,7 +89,8 @@ class NotificationListAccessTests(TestCase):
 
     def test_unread_badge_is_shown(self):
         Notification.objects.create(
-            user=self.user, text="Прочитать меня",
+            user=self.user,
+            text="Прочитать меня",
             notif_type=NotificationType.SYSTEM,
         )
         self.client.force_login(self.user)
@@ -101,30 +107,34 @@ class NotificationIdorTests(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user(
-            username="user", email="user@test.local", password="UserPass123!",
+            username="user",
+            email="user@test.local",
+            password="UserPass123!",
             email_confirmed=True,
         )
         self.other = User.objects.create_user(
-            username="other", email="other@test.local", password="OtherPass123!",
+            username="other",
+            email="other@test.local",
+            password="OtherPass123!",
             email_confirmed=True,
         )
         self.foreign = Notification.objects.create(
-            user=self.other, text="Чужое уведомление",
+            user=self.other,
+            text="Чужое уведомление",
             notif_type=NotificationType.SYSTEM,
         )
         self.client.force_login(self.user)
 
     def test_read_foreign_notification_returns_404(self):
-        resp = self.client.post(
-            reverse("notifications:read", args=[self.foreign.pk])
-        )
+        resp = self.client.post(reverse("notifications:read", args=[self.foreign.pk]))
         self.assertEqual(resp.status_code, 404)
         self.foreign.refresh_from_db()
         self.assertFalse(self.foreign.is_read)
 
     def test_bulk_delete_keeps_foreign_notifications(self):
         mine = Notification.objects.create(
-            user=self.user, text="Моё уведомление",
+            user=self.user,
+            text="Моё уведомление",
             notif_type=NotificationType.SYSTEM,
         )
         resp = self.client.post(
@@ -137,7 +147,8 @@ class NotificationIdorTests(TestCase):
 
     def test_bulk_delete_without_post_does_nothing(self):
         mine = Notification.objects.create(
-            user=self.user, text="Моё уведомление",
+            user=self.user,
+            text="Моё уведомление",
             notif_type=NotificationType.SYSTEM,
         )
         resp = self.client.get(reverse("notifications:bulk_delete"))
@@ -146,7 +157,8 @@ class NotificationIdorTests(TestCase):
 
     def test_read_all_does_not_touch_foreign_notifications(self):
         mine = Notification.objects.create(
-            user=self.user, text="Моё уведомление",
+            user=self.user,
+            text="Моё уведомление",
             notif_type=NotificationType.SYSTEM,
         )
         resp = self.client.post(reverse("notifications:read_all"))
@@ -158,7 +170,8 @@ class NotificationIdorTests(TestCase):
 
     def test_read_all_via_get_does_nothing(self):
         mine = Notification.objects.create(
-            user=self.user, text="Моё уведомление",
+            user=self.user,
+            text="Моё уведомление",
             notif_type=NotificationType.SYSTEM,
         )
         self.client.get(reverse("notifications:read_all"))
@@ -171,15 +184,21 @@ class NotificationRedirectTests(TestCase):
 
     def setUp(self):
         self.seller = User.objects.create_user(
-            username="seller", email="seller@test.local", password="SellerPass123!",
+            username="seller",
+            email="seller@test.local",
+            password="SellerPass123!",
             email_confirmed=True,
         )
         self.buyer = User.objects.create_user(
-            username="buyer", email="buyer@test.local", password="BuyerPass123!",
+            username="buyer",
+            email="buyer@test.local",
+            password="BuyerPass123!",
             email_confirmed=True,
         )
         self.admin = User.objects.create_user(
-            username="root", email="root@test.local", password="RootPass123!",
+            username="root",
+            email="root@test.local",
+            password="RootPass123!",
             email_confirmed=True,
         )
         self.admin.role = User.Role.ADMIN
@@ -194,8 +213,10 @@ class NotificationRedirectTests(TestCase):
 
     def test_new_ad_pending_goes_to_ads_moderation(self):
         notif = Notification.objects.create(
-            user=self.admin, notif_type=NotificationType.NEW_AD_PENDING,
-            ad=self.ad, text="Новое объявление",
+            user=self.admin,
+            notif_type=NotificationType.NEW_AD_PENDING,
+            ad=self.ad,
+            text="Новое объявление",
         )
         resp = self._read(notif, self.admin)
         self.assertRedirects(resp, reverse("ads:moderation"))
@@ -204,31 +225,38 @@ class NotificationRedirectTests(TestCase):
 
     def test_new_request_pending_goes_to_requests_moderation(self):
         notif = Notification.objects.create(
-            user=self.admin, notif_type=NotificationType.NEW_REQUEST_PENDING,
-            buy_request=self.req, text="Новый запрос",
+            user=self.admin,
+            notif_type=NotificationType.NEW_REQUEST_PENDING,
+            buy_request=self.req,
+            text="Новый запрос",
         )
         resp = self._read(notif, self.admin)
         self.assertRedirects(resp, reverse("buyrequests:moderation"))
 
     def test_complaint_on_ad_goes_to_ads_moderation(self):
         notif = Notification.objects.create(
-            user=self.admin, notif_type=NotificationType.COMPLAINT_RECEIVED,
-            ad=self.ad, text="Жалоба на объявление",
+            user=self.admin,
+            notif_type=NotificationType.COMPLAINT_RECEIVED,
+            ad=self.ad,
+            text="Жалоба на объявление",
         )
         resp = self._read(notif, self.admin)
         self.assertRedirects(resp, reverse("ads:moderation"))
 
     def test_complaint_on_request_goes_to_requests_moderation(self):
         notif = Notification.objects.create(
-            user=self.admin, notif_type=NotificationType.COMPLAINT_RECEIVED,
-            buy_request=self.req, text="Жалоба на запрос",
+            user=self.admin,
+            notif_type=NotificationType.COMPLAINT_RECEIVED,
+            buy_request=self.req,
+            text="Жалоба на запрос",
         )
         resp = self._read(notif, self.admin)
         self.assertRedirects(resp, reverse("buyrequests:moderation"))
 
     def test_complaint_without_object_stays_in_list(self):
         notif = Notification.objects.create(
-            user=self.admin, notif_type=NotificationType.COMPLAINT_RECEIVED,
+            user=self.admin,
+            notif_type=NotificationType.COMPLAINT_RECEIVED,
             text="Жалоба без объекта",
         )
         resp = self._read(notif, self.admin)
@@ -236,7 +264,8 @@ class NotificationRedirectTests(TestCase):
 
     def test_review_complaint_goes_to_reviews_moderation(self):
         notif = Notification.objects.create(
-            user=self.admin, notif_type=NotificationType.REVIEW_COMPLAINT_RECEIVED,
+            user=self.admin,
+            notif_type=NotificationType.REVIEW_COMPLAINT_RECEIVED,
             text="Жалоба на отзыв",
         )
         resp = self._read(notif, self.admin)
@@ -244,7 +273,8 @@ class NotificationRedirectTests(TestCase):
 
     def test_ad_deleted_by_admin_stays_in_list(self):
         notif = Notification.objects.create(
-            user=self.seller, notif_type=NotificationType.AD_DELETED_BY_ADMIN,
+            user=self.seller,
+            notif_type=NotificationType.AD_DELETED_BY_ADMIN,
             text="Объявление удалено",
         )
         resp = self._read(notif, self.seller)
@@ -252,7 +282,8 @@ class NotificationRedirectTests(TestCase):
 
     def test_request_deleted_by_admin_stays_in_list(self):
         notif = Notification.objects.create(
-            user=self.buyer, notif_type=NotificationType.REQUEST_DELETED_BY_ADMIN,
+            user=self.buyer,
+            notif_type=NotificationType.REQUEST_DELETED_BY_ADMIN,
             text="Запрос удалён",
         )
         resp = self._read(notif, self.buyer)
@@ -260,35 +291,39 @@ class NotificationRedirectTests(TestCase):
 
     def test_ad_notification_opens_ad_detail(self):
         notif = Notification.objects.create(
-            user=self.seller, notif_type=NotificationType.AD_APPROVED,
-            ad=self.ad, text="Объявление одобрено",
+            user=self.seller,
+            notif_type=NotificationType.AD_APPROVED,
+            ad=self.ad,
+            text="Объявление одобрено",
         )
         resp = self._read(notif, self.seller)
         self.assertRedirects(resp, reverse("ads:detail", args=[self.ad.pk]))
 
     def test_request_notification_opens_request_detail(self):
         notif = Notification.objects.create(
-            user=self.buyer, notif_type=NotificationType.REQUEST_APPROVED,
-            buy_request=self.req, text="Запрос одобрен",
+            user=self.buyer,
+            notif_type=NotificationType.REQUEST_APPROVED,
+            buy_request=self.req,
+            text="Запрос одобрен",
         )
         resp = self._read(notif, self.buyer)
-        self.assertRedirects(
-            resp, reverse("buyrequests:detail", args=[self.req.pk])
-        )
+        self.assertRedirects(resp, reverse("buyrequests:detail", args=[self.req.pk]))
 
     def test_match_notification_opens_match_detail(self):
         notif = Notification.objects.create(
-            user=self.seller, notif_type=NotificationType.MATCH_FOUND,
-            match=self.match, text="Найдено совпадение",
+            user=self.seller,
+            notif_type=NotificationType.MATCH_FOUND,
+            match=self.match,
+            text="Найдено совпадение",
         )
         resp = self._read(notif, self.seller)
-        self.assertRedirects(
-            resp, reverse("matching:detail", args=[self.match.pk])
-        )
+        self.assertRedirects(resp, reverse("matching:detail", args=[self.match.pk]))
 
     def test_system_notification_stays_in_list(self):
         notif = Notification.objects.create(
-            user=self.seller, notif_type=NotificationType.SYSTEM, text="Система",
+            user=self.seller,
+            notif_type=NotificationType.SYSTEM,
+            text="Система",
         )
         resp = self._read(notif, self.seller)
         self.assertRedirects(resp, reverse("notifications:list"))
@@ -297,8 +332,10 @@ class NotificationRedirectTests(TestCase):
 
     def test_get_does_not_mark_as_read(self):
         notif = Notification.objects.create(
-            user=self.seller, notif_type=NotificationType.AD_APPROVED,
-            ad=self.ad, text="Объявление одобрено",
+            user=self.seller,
+            notif_type=NotificationType.AD_APPROVED,
+            ad=self.ad,
+            text="Объявление одобрено",
         )
         self.client.force_login(self.seller)
         resp = self.client.get(reverse("notifications:read", args=[notif.pk]))

@@ -1,4 +1,4 @@
-﻿from unittest import mock
+from unittest import mock
 
 from django.core.cache import cache
 from django.db import IntegrityError
@@ -8,21 +8,22 @@ from django.urls import reverse
 from accounts.models import User
 from core.models import AuditLog, Category, Complaint
 from notifications.models import Notification, NotificationType
+
 from .forms import BuyRequestForm
 from .models import BuyRequest, RequestStatus
 
 
 def make_active_request(buyer, **kwargs):
-    defaults = dict(
-        product_name="Яблоки",
-        volume=300,
-        unit="kg",
-        price_min=70,
-        price_max=90,
-        payment_method="card",
-        contact="+375000000001",
-        status=RequestStatus.ACTIVE,
-    )
+    defaults = {
+        "product_name": "Яблоки",
+        "volume": 300,
+        "unit": "kg",
+        "price_min": 70,
+        "price_max": 90,
+        "payment_method": "card",
+        "contact": "+375000000001",
+        "status": RequestStatus.ACTIVE,
+    }
     defaults.update(kwargs)
     return BuyRequest.objects.create(buyer=buyer, **defaults)
 
@@ -54,45 +55,35 @@ class RequestModerationPostOnlyTests(TestCase):
 
     def test_get_approve_returns_405(self):
         self.client.force_login(self.superuser)
-        resp = self.client.get(
-            reverse("buyrequests:moderate_approve", args=[self.req.pk])
-        )
+        resp = self.client.get(reverse("buyrequests:moderate_approve", args=[self.req.pk]))
         self.assertEqual(resp.status_code, 405)
         self.req.refresh_from_db()
         self.assertEqual(self.req.status, RequestStatus.MODERATION)
 
     def test_get_reject_returns_405(self):
         self.client.force_login(self.superuser)
-        resp = self.client.get(
-            reverse("buyrequests:moderate_reject", args=[self.req.pk])
-        )
+        resp = self.client.get(reverse("buyrequests:moderate_reject", args=[self.req.pk]))
         self.assertEqual(resp.status_code, 405)
         self.req.refresh_from_db()
         self.assertEqual(self.req.status, RequestStatus.MODERATION)
 
     def test_post_approve_activates(self):
         self.client.force_login(self.superuser)
-        resp = self.client.post(
-            reverse("buyrequests:moderate_approve", args=[self.req.pk])
-        )
+        resp = self.client.post(reverse("buyrequests:moderate_approve", args=[self.req.pk]))
         self.assertRedirects(resp, reverse("buyrequests:moderation"))
         self.req.refresh_from_db()
         self.assertEqual(self.req.status, RequestStatus.ACTIVE)
 
     def test_post_reject_without_reason_does_not_change_status(self):
         self.client.force_login(self.superuser)
-        resp = self.client.post(
-            reverse("buyrequests:moderate_reject", args=[self.req.pk])
-        )
+        resp = self.client.post(reverse("buyrequests:moderate_reject", args=[self.req.pk]))
         self.assertRedirects(resp, reverse("buyrequests:moderation"))
         self.req.refresh_from_db()
         self.assertEqual(self.req.status, RequestStatus.MODERATION)
 
     def test_regular_user_has_no_access(self):
         self.client.force_login(self.casual)
-        resp = self.client.post(
-            reverse("buyrequests:moderate_approve", args=[self.req.pk])
-        )
+        resp = self.client.post(reverse("buyrequests:moderate_approve", args=[self.req.pk]))
         self.assertRedirects(resp, reverse("core:home"))
         self.req.refresh_from_db()
         self.assertEqual(self.req.status, RequestStatus.MODERATION)
@@ -130,7 +121,8 @@ class RequestComplaintTests(TestCase):
             username="buyer", email="buyer@test.local", password="BuyerPass123!"
         )
         self.complainant = User.objects.create_user(
-            username="complainant", email="complainant@test.local",
+            username="complainant",
+            email="complainant@test.local",
             password="ComplaintPass123!",
         )
         self.req = make_active_request(self.buyer)
@@ -218,14 +210,17 @@ class BuyRequestFieldValidatorTests(TestCase):
                 contact="+375000000001",
             )
 
+
 class RequestCategoryTests(TestCase):
     """Категория запроса: в форме — только листья, в фильтре — точное равенство."""
 
     @classmethod
     def setUpTestData(cls):
         cls.buyer = User.objects.create_user(
-            username="cat_buyer", email="cat_buyer@test.local",
-            password="BuyerPass123!", first_name="Покупатель",
+            username="cat_buyer",
+            email="cat_buyer@test.local",
+            password="BuyerPass123!",
+            first_name="Покупатель",
         )
         cls.root = Category.objects.create(name="Продукты")
         cls.apples = Category.objects.create(name="Яблоки", parent=cls.root)
@@ -236,9 +231,7 @@ class RequestCategoryTests(TestCase):
         cls.carrot_request = make_active_request(
             cls.buyer, product_name="Морковь отборная", category=cls.carrots
         )
-        cls.no_category_request = make_active_request(
-            cls.buyer, product_name="Картофель ранний"
-        )
+        cls.no_category_request = make_active_request(cls.buyer, product_name="Картофель ранний")
         cache.clear()
 
     def tearDown(self):
@@ -261,9 +254,7 @@ class RequestCategoryTests(TestCase):
 
     def test_list_filters_by_category(self):
         self.client.force_login(self.buyer)
-        resp = self.client.get(
-            reverse("buyrequests:list"), {"category": self.carrots.pk}
-        )
+        resp = self.client.get(reverse("buyrequests:list"), {"category": self.carrots.pk})
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Морковь отборная")
         self.assertNotContains(resp, "Яблоки Гала")
@@ -272,9 +263,7 @@ class RequestCategoryTests(TestCase):
         self.client.force_login(self.buyer)
         self.assertEqual(self.client.get(reverse("buyrequests:add")).status_code, 200)
         self.assertEqual(
-            self.client.get(
-                reverse("buyrequests:edit", args=[self.carrot_request.pk])
-            ).status_code,
+            self.client.get(reverse("buyrequests:edit", args=[self.carrot_request.pk])).status_code,
             200,
         )
         self.assertEqual(
@@ -283,9 +272,7 @@ class RequestCategoryTests(TestCase):
             ).status_code,
             200,
         )
-        self.assertEqual(
-            self.client.get(reverse("buyrequests:my_requests")).status_code, 200
-        )
+        self.assertEqual(self.client.get(reverse("buyrequests:my_requests")).status_code, 200)
 
 
 class RequestAdminActionTests(TestCase):
@@ -319,7 +306,9 @@ class RequestAdminActionTests(TestCase):
 
     def test_make_active_uses_activate_and_notifies(self):
         with mock.patch.object(
-            BuyRequest, "activate", autospec=True,
+            BuyRequest,
+            "activate",
+            autospec=True,
             side_effect=lambda obj: BuyRequest.objects.filter(pk=obj.pk).update(
                 status=RequestStatus.ACTIVE
             ),
@@ -363,17 +352,18 @@ class RequestAdminActionTests(TestCase):
             ).exists()
         )
 
+
 def test_already_active_request_is_not_touched(self):
-        self.buy_request.status = RequestStatus.ACTIVE
-        self.buy_request.save(update_fields=["status"])
-        self.client.force_login(self.superuser)
-        self._run_action("make_active")
-        self.assertFalse(
-            Notification.objects.filter(
-                user=self.buyer,
-                notif_type=NotificationType.REQUEST_APPROVED,
-            ).exists()
-        )
+    self.buy_request.status = RequestStatus.ACTIVE
+    self.buy_request.save(update_fields=["status"])
+    self.client.force_login(self.superuser)
+    self._run_action("make_active")
+    self.assertFalse(
+        Notification.objects.filter(
+            user=self.buyer,
+            notif_type=NotificationType.REQUEST_APPROVED,
+        ).exists()
+    )
 
 
 class RequestComplaintModerationTests(TestCase):
@@ -395,9 +385,7 @@ class RequestComplaintModerationTests(TestCase):
             self.buyer, status=RequestStatus.ARCHIVED, has_pending_complaint=True
         )
         self.client.force_login(self.superuser)
-        resp = self.client.post(
-            reverse("buyrequests:moderate_approve", args=[req.pk])
-        )
+        resp = self.client.post(reverse("buyrequests:moderate_approve", args=[req.pk]))
         self.assertRedirects(resp, reverse("buyrequests:moderation"))
         req.refresh_from_db()
         self.assertEqual(req.status, RequestStatus.ARCHIVED)
@@ -437,8 +425,10 @@ class RequestComplaintModerationTests(TestCase):
 
     def test_moderation_list_shows_complaint_labels(self):
         make_active_request(
-            self.buyer, product_name="Архивный запрос",
-            status=RequestStatus.ARCHIVED, has_pending_complaint=True,
+            self.buyer,
+            product_name="Архивный запрос",
+            status=RequestStatus.ARCHIVED,
+            has_pending_complaint=True,
         )
         self.client.force_login(self.superuser)
         resp = self.client.get(reverse("buyrequests:moderation"))
@@ -468,15 +458,21 @@ class RequestIdorAndOwnershipTests(TestCase):
 
     def setUp(self):
         self.buyer = User.objects.create_user(
-            username="buyer", email="buyer@test.local", password="BuyerPass123!",
+            username="buyer",
+            email="buyer@test.local",
+            password="BuyerPass123!",
             first_name="Покупатель",
         )
         self.stranger = User.objects.create_user(
-            username="stranger", email="stranger@test.local",
-            password="StrangerPass123!", first_name="Посторонний",
+            username="stranger",
+            email="stranger@test.local",
+            password="StrangerPass123!",
+            first_name="Посторонний",
         )
         self.admin = User.objects.create_user(
-            username="root", email="root@test.local", password="RootPass123!",
+            username="root",
+            email="root@test.local",
+            password="RootPass123!",
         )
         self.admin.role = User.Role.ADMIN
         self.admin.save(update_fields=["role"])

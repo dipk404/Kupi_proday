@@ -1,0 +1,57 @@
+# Единая конфигурация линтера и форматтера (Phase 5 CI).
+# Применяется одинаково локально, в pre-commit и в GitHub Actions.
+line-length = 100
+target-version = "py314"
+extend-exclude = [
+    ".venv",
+    "htmlcov",
+    "*/migrations/*",
+]
+
+[lint]
+select = [
+    "E4",   # imports / syntax
+    "E7",   # statements
+    "E9",   # syntax errors
+    "F",    # pyflakes
+    "W",    # warnings
+    "I",    # isort
+    "B",    # flake8-bugbear
+    "C4",   # comprehensions
+    "UP",   # pyupgrade
+    "DJ",   # flake8-django
+    "RUF",  # ruff-specific
+]
+ignore = [
+    # Русский текст в строках и комментариях путается с латиницей
+    # (кириллическая "р" != "p"), поэтому эти правила отключены.
+    "RUF001",
+    "RUF002",
+    "RUF003",
+    # Django-классы хранят изменяемые атрибуты (поля форм, списки правил) —
+    # это нормальная практика, а не баг.
+    "RUF012",
+    # @ratelimit/@require_POST применяются как декораторы dispatch.
+    "B008",
+    # null=True в phone/email нужен для UNIQUE-индекса (несколько пустых
+    # контактов не должны конфликтовать) — это осознанное решение модели.
+    "DJ001",
+    # Порядок объявления методов в моделях оставлен как в исходной модели.
+    "DJ012",
+    # Списки choices собираются конкатенацией, чтобы не плодить миграции
+    # при изменении подсказок фильтра.
+    "RUF005",
+]
+
+[lint.per-file-ignores]
+# Тесты могут быть длиннее строки формата, а фикстуры часто создаются
+# ради побочного эффекта, без распаковки имён.
+"*/tests.py" = ["E501", "RUF059"]
+# manage.py только импортирует настройки и запускает Django.
+"manage.py" = ["F401"]
+# PyMySQL устанавливается как драйвер MySQL до чтения настроек БД.
+"config/settings.py" = ["E402"]
+
+[format]
+quote-style = "double"
+indent-style = "space"

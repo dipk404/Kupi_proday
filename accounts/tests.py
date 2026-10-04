@@ -1,11 +1,11 @@
 import re
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.auth.tokens import (
     PasswordResetTokenGenerator,
     default_token_generator,
 )
-from django.conf import settings
 from django.core import mail
 from django.core.cache import cache
 from django.core.signing import Signer, b62_encode
@@ -23,9 +23,7 @@ from .models import BannedContact, User
 
 def _sanitized(html):
     """Убрать CSRF-токены, чтобы сравнивать ответы «байт в байт»."""
-    return re.sub(
-        r'name="csrfmiddlewaretoken" value="[^"]+"', "", html.decode("utf-8")
-    )
+    return re.sub(r'name="csrfmiddlewaretoken" value="[^"]+"', "", html.decode("utf-8"))
 
 
 def _neutralized(html, *values):
@@ -48,8 +46,10 @@ class RegistrationSecurityTests(TestCase):
 
     def setUp(self):
         self.alice = User.objects.create_user(
-            username="alice", email="alice@test.local",
-            password="AlicePass123!", phone="+375290000001",
+            username="alice",
+            email="alice@test.local",
+            password="AlicePass123!",
+            phone="+375290000001",
             email_confirmed=True,
         )
         self.register_url = reverse("accounts:register")
@@ -70,12 +70,8 @@ class RegistrationSecurityTests(TestCase):
         super().tearDown()
 
     def test_existing_email_response_equals_fresh_response(self):
-        existing_after = self._post(
-            "first", "alice@test.local", "+375290000002"
-        )
-        fresh_after = self._post(
-            "second", "brand-new@test.local", "+375290000003"
-        )
+        existing_after = self._post("first", "alice@test.local", "+375290000002")
+        fresh_after = self._post("second", "brand-new@test.local", "+375290000003")
         self.assertEqual(existing_after.status_code, 200)
         self.assertEqual(fresh_after.status_code, 200)
         self.assertEqual(
@@ -92,9 +88,7 @@ class RegistrationSecurityTests(TestCase):
         self.assertIn("Войти в аккаунт", msg.alternatives[0][0])
 
     def test_existing_phone_response_equals_fresh_response(self):
-        duplicate_phone = self._post(
-            "first", "another@test.local", "+375290000001"
-        )
+        duplicate_phone = self._post("first", "another@test.local", "+375290000001")
         self.assertEqual(duplicate_phone.status_code, 200)
         # Ответ идентичен свежей регистрации (кроме эхо email), писем
         # посторонним нет, аккаунт не создаётся.
@@ -129,8 +123,10 @@ class LoginSecurityTests(TestCase):
 
     def setUp(self):
         self.alice = User.objects.create_user(
-            username="alice", email="alice@test.local",
-            password="AlicePass123!", email_confirmed=True,
+            username="alice",
+            email="alice@test.local",
+            password="AlicePass123!",
+            email_confirmed=True,
         )
         self.login_url = reverse("accounts:login")
 
@@ -139,12 +135,20 @@ class LoginSecurityTests(TestCase):
         super().tearDown()
 
     def test_unknown_email_and_bad_password_give_same_response(self):
-        resp_known = self.client.post(self.login_url, {
-            "username": "alice@test.local", "password": "wrongpass",
-        })
-        resp_unknown = self.client.post(self.login_url, {
-            "username": "nobody@test.local", "password": "wrongpass",
-        })
+        resp_known = self.client.post(
+            self.login_url,
+            {
+                "username": "alice@test.local",
+                "password": "wrongpass",
+            },
+        )
+        resp_unknown = self.client.post(
+            self.login_url,
+            {
+                "username": "nobody@test.local",
+                "password": "wrongpass",
+            },
+        )
         self.assertEqual(resp_known.status_code, 200)
         self.assertEqual(resp_unknown.status_code, 200)
         self.assertEqual(
@@ -155,9 +159,13 @@ class LoginSecurityTests(TestCase):
     def test_blocked_user_cannot_login(self):
         self.alice.is_blocked = True
         self.alice.save(update_fields=["is_blocked"])
-        resp = self.client.post(self.login_url, {
-            "username": "alice@test.local", "password": "AlicePass123!",
-        })
+        resp = self.client.post(
+            self.login_url,
+            {
+                "username": "alice@test.local",
+                "password": "AlicePass123!",
+            },
+        )
         self.assertEqual(resp.status_code, 200)
         self.assertNotIn("_auth_user_id", self.client.session)
 
@@ -165,9 +173,13 @@ class LoginSecurityTests(TestCase):
         self.alice.is_active = False
         self.alice.email_confirmed = False
         self.alice.save(update_fields=["is_active", "email_confirmed"])
-        resp = self.client.post(self.login_url, {
-            "username": "alice@test.local", "password": "AlicePass123!",
-        })
+        resp = self.client.post(
+            self.login_url,
+            {
+                "username": "alice@test.local",
+                "password": "AlicePass123!",
+            },
+        )
         self.assertEqual(resp.status_code, 200)
         self.assertNotIn("_auth_user_id", self.client.session)
 
@@ -177,7 +189,9 @@ class ConfirmEmailTests(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user(
-            username="alice", email="alice@test.local", password="AlicePass123!",
+            username="alice",
+            email="alice@test.local",
+            password="AlicePass123!",
         )
         self.user.is_active = False
         self.user.email_confirmed = False
@@ -186,6 +200,7 @@ class ConfirmEmailTests(TestCase):
     def test_confirm_email_activates_and_marks_confirmed(self):
         uidb64 = urlsafe_base64_encode(force_bytes(self.user.pk))
         from django.contrib.auth.tokens import default_token_generator
+
         token = default_token_generator.make_token(self.user)
         resp = self.client.get(
             reverse("accounts:confirm_email", kwargs={"uidb64": uidb64, "token": token})
@@ -201,9 +216,12 @@ class ContactChangeTests(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user(
-            username="alice", email="alice@old.local",
-            password="AlicePass123!", first_name="Алиса",
-            phone="+375290000001", email_confirmed=True,
+            username="alice",
+            email="alice@old.local",
+            password="AlicePass123!",
+            first_name="Алиса",
+            phone="+375290000001",
+            email_confirmed=True,
         )
 
     def _post_settings(self, **overrides):
@@ -219,7 +237,8 @@ class ContactChangeTests(TestCase):
     def test_email_change_requires_current_password(self):
         self.client.force_login(self.user)
         resp = self._post_settings(
-            email="alice@new.local", password="wrongpassword",
+            email="alice@new.local",
+            password="wrongpassword",
         )
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Для смены email или телефона введите текущий пароль")
@@ -314,8 +333,10 @@ class PendingContactMiddlewareTests(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user(
-            username="alice", email="alice@old.local",
-            password="AlicePass123!", phone="+375290000001",
+            username="alice",
+            email="alice@old.local",
+            password="AlicePass123!",
+            phone="+375290000001",
             email_confirmed=True,
         )
 
@@ -348,8 +369,10 @@ class UserBlockIsBlockedTests(TestCase):
             username="root", email="root@test.local", password="RootPass123!"
         )
         self.target = User.objects.create_user(
-            username="target", email="target@test.local",
-            password="TargetPass123!", email_confirmed=True,
+            username="target",
+            email="target@test.local",
+            password="TargetPass123!",
+            email_confirmed=True,
         )
 
     def test_block_toggles_is_blocked_only(self):
@@ -376,8 +399,10 @@ class PublicProfileAccessTests(TestCase):
 
     def setUp(self):
         self.alice = User.objects.create_user(
-            username="alice", email="alice@test.local",
-            password="AlicePass123!", first_name="Алиса",
+            username="alice",
+            email="alice@test.local",
+            password="AlicePass123!",
+            first_name="Алиса",
         )
         self.bob = User.objects.create_user(
             username="bob", email="bob@test.local", password="BobPass123!"
@@ -505,9 +530,7 @@ class UserBanViewTests(TestCase):
 
     def test_post_ban_applies_ban(self):
         self.client.force_login(self.admin)
-        resp = self.client.post(
-            reverse("accounts:user_ban", args=[self.target.pk]), {"days": 3}
-        )
+        resp = self.client.post(reverse("accounts:user_ban", args=[self.target.pk]), {"days": 3})
         self.assertRedirects(resp, reverse("accounts:user_list"))
         self.target.refresh_from_db()
         self.assertTrue(self.target.is_currently_banned)
@@ -526,22 +549,29 @@ class UserPhoneUniqueTests(TestCase):
 
     def test_duplicate_phone_rejected_by_database(self):
         User.objects.create_user(
-            username="first", email="first@test.local",
-            password="FirstPass123!", phone="+375290000101",
+            username="first",
+            email="first@test.local",
+            password="FirstPass123!",
+            phone="+375290000101",
         )
         with self.assertRaises(IntegrityError):
             User.objects.create_user(
-                username="second", email="second@test.local",
-                password="SecondPass123!", phone="+375290000101",
+                username="second",
+                email="second@test.local",
+                password="SecondPass123!",
+                phone="+375290000101",
             )
 
     def test_empty_phone_stored_as_null_and_repeatable(self):
         u1 = User.objects.create_user(
-            username="first", email="first@test.local",
-            password="FirstPass123!", phone="",
+            username="first",
+            email="first@test.local",
+            password="FirstPass123!",
+            phone="",
         )
         u2 = User.objects.create_user(
-            username="second", email="second@test.local",
+            username="second",
+            email="second@test.local",
             password="SecondPass123!",
         )
         u1.refresh_from_db()
@@ -556,6 +586,7 @@ class UserPhoneUniqueTests(TestCase):
         user.save(update_fields=["phone"])
         user.refresh_from_db()
         self.assertIsNone(user.phone)
+
 
 class TokenLifetimeTests(TestCase):
     """Срок действия токена подтверждения email и ссылки сброса пароля — 1 сутки.
@@ -599,22 +630,32 @@ class TokenLifetimeTests(TestCase):
 
     def test_registration_letter_promises_one_day(self):
         expected = "1 сутки (24 часа)"
-        self.client.post(reverse("accounts:register"), {
-            "username": "newbie", "email": "newbie@test.local",
-            "phone": "+375290000123",
-            "password1": "S3cretPassw0rd!", "password2": "S3cretPassw0rd!",
-        })
+        self.client.post(
+            reverse("accounts:register"),
+            {
+                "username": "newbie",
+                "email": "newbie@test.local",
+                "phone": "+375290000123",
+                "password1": "S3cretPassw0rd!",
+                "password2": "S3cretPassw0rd!",
+            },
+        )
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn(expected, mail.outbox[0].body)
 
     def test_check_email_page_promises_one_day(self):
         # Страница «проверьте почту» рендерится и при регистрации нового email,
         # и при попытке занять уже существующий (ответ одинаковый).
-        resp = self.client.post(reverse("accounts:register"), {
-            "username": "second", "email": "alice@test.local",
-            "phone": "+375290000124",
-            "password1": "S3cretPassw0rd!", "password2": "S3cretPassw0rd!",
-        })
+        resp = self.client.post(
+            reverse("accounts:register"),
+            {
+                "username": "second",
+                "email": "alice@test.local",
+                "phone": "+375290000124",
+                "password1": "S3cretPassw0rd!",
+                "password2": "S3cretPassw0rd!",
+            },
+        )
         self.assertContains(resp, "1 сутки (24 часа)")
 
     def test_password_reset_letter_promises_one_day(self):
@@ -645,22 +686,29 @@ class UserListViewTests(TestCase):
         self.admin.save(update_fields=["role"])
 
         self.blocked = User.objects.create_user(
-            username="blocked", email="blocked@test.local",
-            password="BlockedPass123!", is_blocked=True,
+            username="blocked",
+            email="blocked@test.local",
+            password="BlockedPass123!",
+            is_blocked=True,
         )
         self.banned = User.objects.create_user(
-            username="banned", email="banned@test.local",
-            password="BannedPass123!", phone="+375291112233",
+            username="banned",
+            email="banned@test.local",
+            password="BannedPass123!",
+            phone="+375291112233",
             banned_until=timezone.now() + timedelta(days=3),
         )
         self.plain = User.objects.create_user(
-            username="plain", email="plain@test.local",
-            password="PlainPass123!", phone="+375294445566",
+            username="plain",
+            email="plain@test.local",
+            password="PlainPass123!",
+            phone="+375294445566",
         )
         # Хватает, чтобы список разбивался на страницы при page_size=10.
         for index in range(10):
             User.objects.create_user(
-                username=f"extra{index}", email=f"extra{index}@test.local",
+                username=f"extra{index}",
+                email=f"extra{index}@test.local",
                 password="ExtraPass123!",
             )
         self.url = reverse("accounts:user_list")
@@ -714,9 +762,7 @@ class UserListViewTests(TestCase):
     def test_filter_by_role(self):
         self.client.force_login(self.superuser)
         resp = self.client.get(self.url, {"role": User.Role.ADMIN, "page_size": 50})
-        self.assertEqual(
-            set(resp.context["users"]), {self.admin, self.other_superuser}
-        )
+        self.assertEqual(set(resp.context["users"]), {self.admin, self.other_superuser})
 
     def test_superuser_sees_other_superusers(self):
         self.client.force_login(self.superuser)
@@ -732,18 +778,14 @@ class UserListViewTests(TestCase):
 
     def test_ordinary_admin_cannot_block_superuser(self):
         self.client.force_login(self.admin)
-        resp = self.client.post(
-            reverse("accounts:user_block", args=[self.superuser.pk])
-        )
+        resp = self.client.post(reverse("accounts:user_block", args=[self.superuser.pk]))
         self.assertRedirects(resp, self.url)
         self.superuser.refresh_from_db()
         self.assertFalse(self.superuser.is_blocked)
 
     def test_ordinary_admin_cannot_delete_superuser(self):
         self.client.force_login(self.admin)
-        resp = self.client.post(
-            reverse("accounts:user_delete", args=[self.superuser.pk])
-        )
+        resp = self.client.post(reverse("accounts:user_delete", args=[self.superuser.pk]))
         self.assertRedirects(resp, self.url)
         self.assertTrue(User.objects.filter(pk=self.superuser.pk).exists())
 
@@ -776,8 +818,10 @@ class AxesLockoutTests(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user(
-            username="alice", email="alice@test.local",
-            password="AlicePass123!", email_confirmed=True,
+            username="alice",
+            email="alice@test.local",
+            password="AlicePass123!",
+            email_confirmed=True,
         )
         self.login_url = reverse("accounts:login")
         self.failure_limit = settings.AXES_FAILURE_LIMIT
@@ -788,48 +832,74 @@ class AxesLockoutTests(TestCase):
 
     def _fail(self, count):
         for _ in range(count):
-            self.client.post(self.login_url, {
-                "username": "alice@test.local", "password": "wrong-password",
-            })
+            self.client.post(
+                self.login_url,
+                {
+                    "username": "alice@test.local",
+                    "password": "wrong-password",
+                },
+            )
 
     def test_lockout_after_failure_limit(self):
         self._fail(self.failure_limit)
-        resp = self.client.post(self.login_url, {
-            "username": "alice@test.local", "password": "wrong-password",
-        })
+        resp = self.client.post(
+            self.login_url,
+            {
+                "username": "alice@test.local",
+                "password": "wrong-password",
+            },
+        )
         self.assertEqual(resp.status_code, 429)
 
     def test_correct_password_is_refused_while_locked_out(self):
         self._fail(self.failure_limit)
-        resp = self.client.post(self.login_url, {
-            "username": "alice@test.local", "password": "AlicePass123!",
-        })
+        resp = self.client.post(
+            self.login_url,
+            {
+                "username": "alice@test.local",
+                "password": "AlicePass123!",
+            },
+        )
         self.assertEqual(resp.status_code, 429)
         self.assertNotIn("_auth_user_id", self.client.session)
 
     def test_successful_login_resets_failure_counter(self):
         self._fail(self.failure_limit - 1)
-        resp = self.client.post(self.login_url, {
-            "username": "alice@test.local", "password": "AlicePass123!",
-        })
+        resp = self.client.post(
+            self.login_url,
+            {
+                "username": "alice@test.local",
+                "password": "AlicePass123!",
+            },
+        )
         self.assertEqual(resp.status_code, 302)
         self._fail(self.failure_limit - 1)
-        resp = self.client.post(self.login_url, {
-            "username": "alice@test.local", "password": "AlicePass123!",
-        })
+        resp = self.client.post(
+            self.login_url,
+            {
+                "username": "alice@test.local",
+                "password": "AlicePass123!",
+            },
+        )
         self.assertEqual(resp.status_code, 302)
 
     def test_lockout_is_bound_to_username_and_ip(self):
         self._fail(self.failure_limit)
         User.objects.create_user(
-            username="bob", email="bob@test.local", password="BobPass123!",
+            username="bob",
+            email="bob@test.local",
+            password="BobPass123!",
             email_confirmed=True,
         )
         # AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]] — блокировка
         # привязана к паре логин+IP, другой логин с того же IP не заблокирован.
-        resp = self.client.post(self.login_url, {
-            "username": "bob@test.local", "password": "BobPass123!",
-        })
+        resp = self.client.post(
+            self.login_url,
+            {
+                "username": "bob@test.local",
+                "password": "BobPass123!",
+            },
+        )
         self.assertEqual(resp.status_code, 302)
         self.assertIn("_auth_user_id", self.client.session)
 
@@ -872,7 +942,9 @@ class RegistrationRatelimitTests(TestCase):
 
     def test_authenticated_user_is_redirected_from_registration(self):
         user = User.objects.create_user(
-            username="alice", email="alice@test.local", password="AlicePass123!",
+            username="alice",
+            email="alice@test.local",
+            password="AlicePass123!",
             email_confirmed=True,
         )
         self.client.force_login(user)
@@ -889,8 +961,10 @@ class BanMiddlewareTests(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user(
-            username="banned", email="banned@test.local",
-            password="BannedPass123!", email_confirmed=True,
+            username="banned",
+            email="banned@test.local",
+            password="BannedPass123!",
+            email_confirmed=True,
         )
 
     ALLOWED = (
@@ -932,9 +1006,7 @@ class BanMiddlewareTests(TestCase):
 
     def test_blocked_user_is_restricted_too(self):
         self._blocked_user()
-        self.assertEqual(
-            self.client.get(reverse("core:home")).status_code, 200
-        )
+        self.assertEqual(self.client.get(reverse("core:home")).status_code, 200)
         resp = self.client.get(reverse("ads:list"))
         self.assertRedirects(resp, reverse("core:home"))
 
@@ -973,18 +1045,26 @@ class RoleAccessMatrixTests(TestCase):
 
     def setUp(self):
         self.admin = User.objects.create_user(
-            username="helper", email="helper@test.local", password="HelperPass123!",
+            username="helper",
+            email="helper@test.local",
+            password="HelperPass123!",
             email_confirmed=True,
         )
         self.admin.role = User.Role.ADMIN
         self.admin.save(update_fields=["role"])
         self.trader = User.objects.create_user(
-            username="trader", email="trader@test.local", password="TraderPass123!",
-            email_confirmed=True, first_name="Трейдер",
+            username="trader",
+            email="trader@test.local",
+            password="TraderPass123!",
+            email_confirmed=True,
+            first_name="Трейдер",
         )
         self.casual = User.objects.create_user(
-            username="casual", email="casual@test.local", password="CasualPass123!",
-            email_confirmed=True, first_name="Обычный",
+            username="casual",
+            email="casual@test.local",
+            password="CasualPass123!",
+            email_confirmed=True,
+            first_name="Обычный",
         )
 
     def test_regular_user_is_redirected_from_admin_sections(self):

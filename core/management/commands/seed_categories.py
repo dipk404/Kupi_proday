@@ -43,13 +43,13 @@ class Command(BaseCommand):
                 if child_created:
                     self.stdout.write(f"  создана категория: {child.label()}")
             if parent_created:
-                self.stdout.write(self.style.SUCCESS(
-                    f"  создана категория: {parent.label()}"
-                ))
-        self.stdout.write(self.style.SUCCESS(
-            f"\nГотово. Всего категорий в справочнике: {Category.objects.count()} "
-            f"(создано новых: {created_count})."
-        ))
+                self.stdout.write(self.style.SUCCESS(f"  создана категория: {parent.label()}"))
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"\nГотово. Всего категорий в справочнике: {Category.objects.count()} "
+                f"(создано новых: {created_count})."
+            )
+        )
 
     @staticmethod
     def _get_or_create(name, parent=None):

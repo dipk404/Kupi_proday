@@ -56,16 +56,12 @@ class User(AbstractUser):
             )
         ],
     )
-    role = models.CharField(
-        "Роль", max_length=16, choices=Role.choices, default=Role.USER
-    )
+    role = models.CharField("Роль", max_length=16, choices=Role.choices, default=Role.USER)
     banned_until = models.DateTimeField("Заблокирован до", null=True, blank=True)
     email_confirmed = models.BooleanField("Email подтверждён", default=False)
     is_blocked = models.BooleanField("Заблокирован администрацией", default=False)
     pending_email = models.EmailField("Ожидающий email", null=True, blank=True)
-    pending_phone = models.CharField(
-        "Ожидающий телефон", max_length=32, blank=True, null=True
-    )
+    pending_phone = models.CharField("Ожидающий телефон", max_length=32, blank=True, null=True)
     pending_change_requested_at = models.DateTimeField(
         "Запрос на смену контактов", null=True, blank=True
     )
@@ -117,9 +113,7 @@ class User(AbstractUser):
 class SellerProfile(models.Model):
     """Продавец (наследник Пользователя, ЛР16)."""
 
-    user = models.OneToOneField(
-        User, on_delete=models.CASCADE, related_name="seller_profile"
-    )
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="seller_profile")
     rating = models.FloatField("Рейтинг", default=0.0)
     deals_count = models.PositiveIntegerField("Количество сделок", default=0)
     company = models.CharField("Компания", max_length=255, blank=True)
@@ -135,9 +129,7 @@ class SellerProfile(models.Model):
 class BuyerProfile(models.Model):
     """Покупатель (наследник Пользователя, ЛР16)."""
 
-    user = models.OneToOneField(
-        User, on_delete=models.CASCADE, related_name="buyer_profile"
-    )
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="buyer_profile")
     rating = models.FloatField("Рейтинг", default=0.0)
     requests_count = models.PositiveIntegerField("Количество запросов", default=0)
 
@@ -156,12 +148,16 @@ class BannedContact(models.Model):
     удаление самого User (иначе освободившийся email/телефон снова
     можно было бы использовать для регистрации).
     """
+
     email = models.EmailField("Email", blank=True)
     phone = models.CharField("Телефон", max_length=32, blank=True)
     reason = models.CharField("Причина", max_length=255, blank=True)
     banned_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
-        null=True, blank=True, related_name="+",
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
         verbose_name="Кем заблокирован",
     )
     created_at = models.DateTimeField("Дата", auto_now_add=True)

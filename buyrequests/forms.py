@@ -18,8 +18,15 @@ class BuyRequestForm(forms.ModelForm):
     class Meta:
         model = BuyRequest
         fields = (
-            "category", "product_name", "volume", "unit", "price_min", "price_max",
-            "payment_method", "contact", "note",
+            "category",
+            "product_name",
+            "volume",
+            "unit",
+            "price_min",
+            "price_max",
+            "payment_method",
+            "contact",
+            "note",
         )
         labels = {
             "category": "Категория товара",
@@ -49,19 +56,23 @@ class BuyRequestFilterForm(forms.Form):
     category = CategoryLeafChoiceField()
 
     product = forms.CharField(
-        label="Товар", required=False,
+        label="Товар",
+        required=False,
         widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "Например, яблоки"}),
     )
     price_from = forms.DecimalField(
-        label="Цена от", required=False,
+        label="Цена от",
+        required=False,
         widget=forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
     )
     price_to = forms.DecimalField(
-        label="Цена до", required=False,
+        label="Цена до",
+        required=False,
         widget=forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
     )
     payment_method = forms.ChoiceField(
-        label="Форма оплаты", required=False,
+        label="Форма оплаты",
+        required=False,
         choices=[("", "Все")] + list(PaymentMethod.choices),
         widget=forms.Select(attrs={"class": "form-select"}),
     )
