@@ -312,6 +312,72 @@ docker compose up --build
 Проверка готовности: `curl http://127.0.0.1:8000/healthz/` вернёт
 `{"status": "ok", "database": "ok"}`.
 
+## Резервное копирование базы данных
+
+Скрипт `scripts/backup_db.sh` делает согласованный снимок MySQL
+(`mysqldump --single-transaction`), сжимает его gzip, шифрует и ротирует
+копии.
+
+Особенности:
+
+- пароль передаётся через временный файл `--defaults-extra-file`
+  (режим 600), поэтому не виден в `ps` и списке процессов; файл удаляется
+  через `trap` даже при ошибке;
+- промежуточные незашифрованные файлы (`shred -u` при наличии) удаляются;
+- каталог хранения по умолчанию `/var/backups/kupi_prodai` — **вне**
+  репозитория; если указать каталог внутри проекта, скрипт откажется работать;
+- шифрование: `BACKUP_ENCRYPT=age` (по умолчанию, нужен
+  `BACKUP_PUBLIC_KEY_FILE`), `gpg` (нужен `BACKUP_GPG_RECIPIENT`) либо `none`
+  только для локальной отладки;
+- ротация хранит последние `BACKUP_KEEP=14` копий, старые удаляются;
+- лог пишется в `LOG_FILE` и не содержит пароля.
+
+Переменные окружения: `DB_NAME`, `DB_USER`, `DB_HOST`, `DB_PORT`,
+`DB_PASSWORD`, `BACKUP_DIR`, `BACKUP_KEEP`, `BACKUP_ENCRYPT`,
+`BACKUP_PUBLIC_KEY_FILE`, `BACKUP_GPG_RECIPIENT`, `LOG_FILE`,
+`BACKUP_ENV_FILE`.
+
+### Запуск
+
+```bash
+DB_PASSWORD='...' ./scripts/backup_db.sh
+# или один файл с переменными (режим 600) вне репозитория:
+BACKUP_ENV_FILE=/etc/kupi_prodai/backup.env ./scripts/backup_db.sh
+./scripts/backup_db.sh --help
+```
+
+Пример `/etc/kupi_prodai/backup.env`:
+
+```bash
+DB_NAME=kupi_prodai
+DB_USER=kupi_backup
+DB_PASSWORD=change-me
+DB_HOST=127.0.0.1
+BACKUP_DIR=/var/backups/kupi_prodai
+BACKUP_KEEP=14
+BACKUP_ENCRYPT=age
+BACKUP_PUBLIC_KEY_FILE=/etc/kupi_prodai/backup-recipient.txt
+```
+
+### Проверка копии
+
+```bash
+age -d -i /path/to/backup.key \
+    /var/backups/kupi_prodai/kupi_prodai-20260101-030000.sql.gz.age \
+    > /tmp/restore.sql.gz
+gunzip -c /tmp/restore.sql.gz | head -20
+mysql --defaults-extra-file=/etc/kupi_prodai/backup.env kupi_prodai_restore < /tmp/restore.sql.gz
+```
+
+### cron
+
+```cron
+# Ежедневно в 03:15. Пароль не попадает в crontab: он читается из файла
+# с режимом 600 вне репозитория.
+15 3 * * * BACKUP_ENV_FILE=/etc/kupi_prodai/backup.env \
+        /opt/kupi_prodai/scripts/backup_db.sh >> /var/log/kupi_prodai/backup.log 2>&1
+```
+
 ## Проверки качества и безопасности (CI)
 
 Локально и в GitHub Actions выполняются одинаковые проверки.
