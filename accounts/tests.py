@@ -15,10 +15,41 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
+from django_otp.plugins.otp_static.models import StaticDevice
+from django_otp.plugins.otp_totp.models import TOTPDevice
 
+from core import testing as core_testing
 from core.models import AuditLog
+from core.testing import TwoFactorAdminTestMixin
 
 from .models import BannedContact, User
+
+
+def grant_admin_two_factor(user, confirmed=True):
+    """Выдать администратору подтверждённый TOTP и резервные коды, минуя
+    HTTP-форму настройки: в тестах прав доступа важна бизнес-логика, а не QR."""
+    return core_testing.grant_two_factor(user, confirmed=confirmed)
+
+
+def pass_two_factor(client, user):
+    """Войти и подтвердить второй фактор (как это делает браузер)."""
+    return core_testing.pass_two_factor(client, user)
+
+
+def current_totp_token(device):
+    """Действующий шестизначный код устройства (для POST-проверок)."""
+    return core_testing.current_totp_token(device)
+
+
+def next_totp_token(device):
+    """Код следующего шага: нужен, когда тот же код уже вводился —
+    django-otp не даёт использовать один код дважды."""
+    return core_testing.next_totp_token(device)
+
+
+def _form_errors(response):
+    """Ошибки формы для сообщения assert: у редиректа context пуст."""
+    return response.context["form"].errors if response.context else ""
 
 
 def _sanitized(html):
@@ -361,7 +392,7 @@ class PendingContactMiddlewareTests(TestCase):
         self.assertEqual(self.user.pending_phone, "")
 
 
-class UserBlockIsBlockedTests(TestCase):
+class UserBlockIsBlockedTests(TwoFactorAdminTestMixin, TestCase):
     """Блокировка переключает is_blocked, не трогая is_active."""
 
     def setUp(self):
@@ -434,7 +465,7 @@ class PublicProfileAccessTests(TestCase):
         self.assertContains(resp, "@alice")
 
 
-class PromoteAdminViewTests(TestCase):
+class PromoteAdminViewTests(TwoFactorAdminTestMixin, TestCase):
     """Смена прав администратора — только POST и только суперпользователь."""
 
     def setUp(self):
@@ -484,7 +515,7 @@ class PromoteAdminViewTests(TestCase):
         self.assertEqual(self.target.role, User.Role.USER)
 
 
-class QuickUnbanViewTests(TestCase):
+class QuickUnbanViewTests(TwoFactorAdminTestMixin, TestCase):
     """Разбан с профиля — только POST, состояние не меняется по GET."""
 
     def setUp(self):
@@ -512,7 +543,7 @@ class QuickUnbanViewTests(TestCase):
         self.assertIsNone(self.target.banned_until)
 
 
-class UserBanViewTests(TestCase):
+class UserBanViewTests(TwoFactorAdminTestMixin, TestCase):
     """user_ban_view: GET рендерит форму, POST банит, дублирующий код удалён."""
 
     def setUp(self):
@@ -666,7 +697,7 @@ class TokenLifetimeTests(TestCase):
         self.assertIn("1 сутки (24 часа)", message.alternatives[0][0])
 
 
-class UserListViewTests(TestCase):
+class UserListViewTests(TwoFactorAdminTestMixin, TestCase):
     """
     Список пользователей: пагинация, поиск, фильтры и неприкосновенность
     суперпользователя для обычного администратора.
@@ -1031,6 +1062,10 @@ class RoleAccessMatrixTests(TestCase):
     Матрица прав: обычный участник торговли, администратор и анонимный
     посетитель получают разный доступ к торговым и административным
     разделам. Админ — не участник торговли, поэтому ads:add ему закрыт.
+
+    Администратор сначала проходит обязательный второй фактор
+    (grant_admin_two_factor + pass_two_factor), иначе его перенаправит
+    на настройку 2FA.
     """
 
     ADMIN_URLS = (
@@ -1052,6 +1087,7 @@ class RoleAccessMatrixTests(TestCase):
         )
         self.admin.role = User.Role.ADMIN
         self.admin.save(update_fields=["role"])
+        grant_admin_two_factor(self.admin)
         self.trader = User.objects.create_user(
             username="trader",
             email="trader@test.local",
@@ -1084,7 +1120,7 @@ class RoleAccessMatrixTests(TestCase):
                 self.assertIn(resp.status_code, (302, 403))
 
     def test_admin_reaches_admin_sections(self):
-        self.client.force_login(self.admin)
+        pass_two_factor(self.client, self.admin)
         for name in self.ADMIN_URLS:
             with self.subTest(page=name):
                 self.assertEqual(self.client.get(reverse(name)).status_code, 200)
@@ -1113,3 +1149,244 @@ class RoleAccessMatrixTests(TestCase):
         self.assertFalse(self.trader.is_admin_role)
         self.assertFalse(self.casual.is_admin_role)
         self.assertTrue(self.casual.can_trade)
+
+
+class AdminTwoFactorTests(TestCase):
+    """Второй фактор для администраторов: без подтверждённого TOTP-устройства
+    и без кода, введённого в текущей сессии, административные маршруты
+    недоступны."""
+
+    ADMIN_URLS = (
+        "core:admin_dashboard",
+        "core:audit_log",
+        "accounts:user_list",
+        "accounts:banned_contacts",
+        "ads:moderation",
+        "buyrequests:moderation",
+        "deals:reported_reviews",
+    )
+
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username="boss",
+            email="boss@test.local",
+            password="BossPass123!",
+            email_confirmed=True,
+        )
+        self.admin.role = User.Role.ADMIN
+        self.admin.save(update_fields=["role"])
+        self.trader = User.objects.create_user(
+            username="plain",
+            email="plain@test.local",
+            password="PlainPass123!",
+            email_confirmed=True,
+        )
+        self.client.force_login(self.admin)
+
+    # --- Правило middleware -------------------------------------------------
+    def test_admin_without_device_is_sent_to_setup(self):
+        for name in self.ADMIN_URLS:
+            with self.subTest(page=name):
+                resp = self.client.get(reverse(name))
+                self.assertEqual(resp.status_code, 302)
+                self.assertEqual(resp["Location"], reverse("accounts:otp_setup"))
+
+    def test_django_admin_is_protected(self):
+        resp = self.client.get("/admin/")
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp["Location"], reverse("accounts:otp_setup"))
+
+    def test_unconfirmed_device_still_redirects_to_setup(self):
+        grant_admin_two_factor(self.admin, confirmed=False)
+        resp = self.client.get(reverse("core:admin_dashboard"))
+        self.assertEqual(resp["Location"], reverse("accounts:otp_setup"))
+
+    def test_confirmed_device_requires_code_in_session(self):
+        grant_admin_two_factor(self.admin)
+        for name in self.ADMIN_URLS:
+            with self.subTest(page=name):
+                resp = self.client.get(reverse(name))
+                self.assertEqual(resp.status_code, 302)
+                self.assertTrue(resp["Location"].startswith(reverse("accounts:otp_verify")))
+                self.assertIn("next=", resp["Location"])
+
+    def test_regular_user_is_not_affected_by_2fa_rule(self):
+        self.client.force_login(self.trader)
+        self.assertEqual(self.client.get(reverse("ads:list")).status_code, 200)
+
+    def test_otp_pages_stay_reachable_when_factor_is_missing(self):
+        for name in ("accounts:otp_setup", "accounts:otp_verify", "accounts:otp_codes"):
+            with self.subTest(page=name):
+                self.assertEqual(self.client.get(reverse(name)).status_code, 200)
+
+    def test_verified_session_passes_to_admin_pages(self):
+        device = grant_admin_two_factor(self.admin)
+        self.client.force_login(self.admin)
+        resp = self.client.post(
+            reverse("accounts:otp_verify"),
+            {"token": current_totp_token(device)},
+        )
+        self.assertEqual(resp.status_code, 302)
+        for name in self.ADMIN_URLS:
+            with self.subTest(page=name):
+                self.assertEqual(self.client.get(reverse(name)).status_code, 200)
+
+    def test_verify_redirects_back_to_requested_page(self):
+        device = grant_admin_two_factor(self.admin)
+        resp = self.client.post(
+            f"{reverse('accounts:otp_verify')}?next={reverse('core:audit_log')}",
+            {"token": current_totp_token(device)},
+        )
+        self.assertRedirects(resp, reverse("core:audit_log"))
+
+    def test_open_redirect_is_not_possible_via_next(self):
+        device = grant_admin_two_factor(self.admin)
+        resp = self.client.post(
+            f"{reverse('accounts:otp_verify')}?next=https://evil.example",
+            {"token": current_totp_token(device)},
+        )
+        self.assertRedirects(resp, reverse("core:admin_dashboard"))
+
+    # --- Настройка: QR, подтверждение, резервные коды -----------------------
+    def test_setup_page_shows_qr_and_secret(self):
+        resp = self.client.get(reverse("accounts:otp_setup"))
+        self.assertEqual(resp.status_code, 200)
+        device = TOTPDevice.objects.get(user=self.admin)
+        self.assertFalse(device.confirmed)
+        self.assertContains(resp, device.key)
+        self.assertContains(resp, "<svg")
+
+    def test_setup_confirms_device_and_creates_backup_codes(self):
+        self.client.get(reverse("accounts:otp_setup"))
+        device = TOTPDevice.objects.get(user=self.admin)
+        resp = self.client.post(
+            reverse("accounts:otp_setup"),
+            {"token": current_totp_token(device)},
+        )
+        self.assertRedirects(resp, reverse("accounts:otp_codes"))
+        device.refresh_from_db()
+        self.assertTrue(device.confirmed)
+        self.assertEqual(StaticDevice.objects.get(user=self.admin).token_set.count(), 10)
+
+    def test_setup_rejects_wrong_code(self):
+        self.client.get(reverse("accounts:otp_setup"))
+        resp = self.client.post(reverse("accounts:otp_setup"), {"token": "000000"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Неверный код")
+        self.assertFalse(TOTPDevice.objects.get(user=self.admin).confirmed)
+
+    def test_setup_requires_six_digits(self):
+        resp = self.client.post(reverse("accounts:otp_setup"), {"token": "12"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.context["form"].errors["token"])
+
+    def test_backup_codes_are_visible_after_setup(self):
+        self.client.get(reverse("accounts:otp_setup"))
+        device = TOTPDevice.objects.get(user=self.admin)
+        setup = self.client.post(
+            reverse("accounts:otp_setup"), {"token": current_totp_token(device)}
+        )
+        self.assertEqual(setup.status_code, 302, _form_errors(setup))
+        resp = self.client.get(reverse("accounts:otp_codes"))
+        for token in StaticDevice.objects.get(user=self.admin).token_set.all():
+            self.assertContains(resp, token.token)
+
+    def test_audit_log_records_2fa_events(self):
+        self.client.get(reverse("accounts:otp_setup"))
+        device = TOTPDevice.objects.get(user=self.admin)
+        setup = self.client.post(
+            reverse("accounts:otp_setup"), {"token": current_totp_token(device)}
+        )
+        self.assertEqual(setup.status_code, 302, _form_errors(setup))
+        self.client.logout()
+        self.client.force_login(self.admin)
+        device.refresh_from_db()
+        resp = self.client.post(
+            reverse("accounts:otp_verify"),
+            {"token": next_totp_token(device)},
+        )
+        self.assertEqual(resp.status_code, 302, _form_errors(resp))
+        actions = set(AuditLog.objects.values_list("action", flat=True))
+        self.assertIn("otp.setup", actions)
+        self.assertIn("otp.verify", actions)
+        entry = AuditLog.objects.get(action="otp.verify")
+        self.assertEqual(entry.details["device"], "otp_totp.totpdevice")
+
+    def test_used_token_cannot_be_replayed(self):
+        """Один и тот же код нельзя ввести дважды (защита от replay)."""
+        device = grant_admin_two_factor(self.admin)
+        token = current_totp_token(device)
+        self.assertEqual(
+            self.client.post(reverse("accounts:otp_verify"), {"token": token}).status_code,
+            302,
+        )
+        self.client.logout()
+        self.client.force_login(self.admin)
+        resp = self.client.post(reverse("accounts:otp_verify"), {"token": token})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Неверный код")
+
+    # --- Резервные коды и отключение ----------------------------------------
+    def test_backup_code_grants_access(self):
+        grant_admin_two_factor(self.admin)
+        code = StaticDevice.objects.get(user=self.admin).token_set.first().token
+        resp = self.client.post(reverse("accounts:otp_verify"), {"token": code})
+        self.assertRedirects(resp, reverse("core:admin_dashboard"))
+        self.assertEqual(self.client.get(reverse("core:admin_dashboard")).status_code, 200)
+
+    def test_backup_code_is_single_use(self):
+        grant_admin_two_factor(self.admin)
+        code = StaticDevice.objects.get(user=self.admin).token_set.first().token
+        self.client.post(reverse("accounts:otp_verify"), {"token": code})
+        self.client.logout()
+        self.client.force_login(self.admin)
+        resp = self.client.post(reverse("accounts:otp_verify"), {"token": code})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Неверный код")
+
+    def test_wrong_code_keeps_admin_out(self):
+        grant_admin_two_factor(self.admin)
+        resp = self.client.post(reverse("accounts:otp_verify"), {"token": "999999"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Неверный код")
+        redirect = self.client.get(reverse("core:admin_dashboard"))
+        self.assertTrue(redirect["Location"].startswith(reverse("accounts:otp_verify")))
+
+    def test_disable_requires_password_and_token(self):
+        device = grant_admin_two_factor(self.admin)
+        resp = self.client.post(
+            reverse("accounts:otp_disable"),
+            {"password": "wrong-pass", "token": current_totp_token(device)},
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(TOTPDevice.objects.filter(user=self.admin).exists())
+
+    def test_disable_removes_devices(self):
+        device = grant_admin_two_factor(self.admin)
+        resp = self.client.post(
+            reverse("accounts:otp_disable"),
+            {"password": "BossPass123!", "token": current_totp_token(device)},
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.assertFalse(TOTPDevice.objects.filter(user=self.admin).exists())
+        self.assertFalse(StaticDevice.objects.filter(user=self.admin).exists())
+
+    # --- Границы доступа к самим страницам 2FA ------------------------------
+    def test_2fa_pages_are_closed_for_regular_users(self):
+        self.client.force_login(self.trader)
+        for name in (
+            "accounts:otp_setup",
+            "accounts:otp_verify",
+            "accounts:otp_codes",
+            "accounts:otp_disable",
+        ):
+            with self.subTest(page=name):
+                resp = self.client.get(reverse(name))
+                self.assertEqual(resp.status_code, 302)
+                self.assertEqual(resp["Location"], reverse("core:home"))
+
+    def test_2fa_pages_require_login(self):
+        self.client.logout()
+        resp = self.client.get(reverse("accounts:otp_setup"))
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn(reverse("accounts:login"), resp["Location"])

@@ -15,6 +15,7 @@ from django.urls import reverse
 from accounts.models import User
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
+from core.testing import TwoFactorAdminTestMixin
 from matching.models import Match
 
 from .models import Notification, NotificationType
@@ -179,7 +180,7 @@ class NotificationIdorTests(TestCase):
         self.assertFalse(mine.is_read)
 
 
-class NotificationRedirectTests(TestCase):
+class NotificationRedirectTests(TwoFactorAdminTestMixin, TestCase):
     """Переход из уведомления зависит от типа и связанного объекта."""
 
     def setUp(self):

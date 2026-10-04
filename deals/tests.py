@@ -10,6 +10,7 @@ from accounts.models import User
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
 from core.models import AuditLog, Complaint
+from core.testing import TwoFactorAdminTestMixin
 from matching.models import Match, MatchStatus
 
 from .models import Deal, Review
@@ -231,7 +232,7 @@ class ReviewComplaintTests(TestCase):
         )
 
 
-class ReviewAdminPostOnlyTests(TestCase):
+class ReviewAdminPostOnlyTests(TwoFactorAdminTestMixin, TestCase):
     """Удаление отзывов и снятие жалоб — только POST."""
 
     def setUp(self):
@@ -437,7 +438,7 @@ class ReviewUniqueIndexTests(TestCase):
         self.assertEqual(Review.objects.filter(author=author, target=target).count(), 2)
 
 
-class ReviewOwnershipTests(TestCase):
+class ReviewOwnershipTests(TwoFactorAdminTestMixin, TestCase):
     """
     Чужой отзыв нельзя править, удалять или жаловаться на него; удаление
     администратором доступно только по POST; отзыв на профиль доступен

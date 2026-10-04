@@ -312,6 +312,41 @@ docker compose up --build
 Проверка готовности: `curl http://127.0.0.1:8000/healthz/` вернёт
 `{"status": "ok", "database": "ok"}`.
 
+## Двухфакторная аутентификация администраторов
+
+Для пользователей с ролью `ADMIN` и суперпользователей включён обязательный
+второй фактор на базе `django-otp` (TOTP, совместим с Google Authenticator,
+Яндекс.Ключ и другими приложениями).
+
+Как это работает:
+
+- `core.middleware.AdminTwoFactorEnforcementMiddleware` закрывает `/admin/` и
+  административные представления (`core:admin_dashboard`, `core:audit_log`,
+  `accounts:user_list`, `ads:moderation`, `buyrequests:moderation`,
+  `deals:reported_reviews` и другие);
+- если подтверждённого устройства нет — администратор попадает на настройку
+  с QR-кодом (страница `/accounts/settings/two-factor/`), пока не подтвердит
+  устройство кодом из приложения;
+- если устройство есть, но код в этой сессии не введён — редирект на
+  `/accounts/settings/two-factor/verify/?next=...`;
+- после успешного кода `request.user.otp_device` заполняется
+  `django_otp.middleware.OTPMiddleware`, и запрос проходит;
+- обычные пользователи и анонимы правилом не затрагиваются;
+- отключить 2FA можно на `/accounts/settings/two-factor/disable/`, указав пароль
+  и действующий код; действия записываются в `AuditLog`
+  (`otp.setup`, `otp.verify`, `otp.disable`).
+
+Резервные коды: при настройке создаются 10 одноразовых кодов
+(`/accounts/settings/two-factor/codes/`), каждый работает один раз.
+
+QR-код строится локально в SVG (`qrcode`), без внешних сервисов, поэтому CSP
+остаётся строгим. Имя сервиса в приложении задаётся переменной
+`OTP_TOTP_ISSUER` (по умолчанию «Купи-Продай»).
+
+Тесты, связанные со вторым фактором, лежат в `accounts.tests.AdminTwoFactorTests`.
+Для бизнес-тестов админки есть `core.testing.TwoFactorAdminTestMixin`: он сам
+выдаёт устройство и подтверждает фактор, чтобы тесты не повторяли форму входа.
+
 ## Резервное копирование базы данных
 
 Скрипт `scripts/backup_db.sh` делает согласованный снимок MySQL

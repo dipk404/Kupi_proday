@@ -42,7 +42,10 @@ jobs:
         run: python -m ruff format --check .
 
       - name: Bandit (medium и high)
-        run: python -m bandit -ll -r . --skip "*/migrations/*,*/tests.py"
+        run: >-
+          python -m bandit -ll -r
+          accounts ads buyrequests config core deals matching notifications scripts
+          --skip "*/migrations/*,*/tests.py"
 
       - name: Аудит зависимостей (pip-audit)
         run: python -m pip_audit -r requirements.txt

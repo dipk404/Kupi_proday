@@ -12,6 +12,11 @@
         <a href="{% url 'accounts:settings_password' %}" class="list-group-item list-group-item-action {% if active_section == 'password' %}active{% endif %}">
           Пароль
         </a>
+        {% if user.is_admin_role or user.is_superuser %}
+          <a href="{% url 'accounts:otp_setup' %}" class="list-group-item list-group-item-action {% if active_section == 'otp' %}active{% endif %}">
+            Двухфакторная вход
+          </a>
+        {% endif %}
       </div>
     </div>
   </div>

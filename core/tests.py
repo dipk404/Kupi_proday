@@ -23,6 +23,7 @@ from buyrequests.models import BuyRequest, RequestStatus
 from core.audit import log_action
 from core.forms import CategoryLeafChoiceField
 from core.models import AuditLog, Category
+from core.testing import TwoFactorAdminTestMixin, wrap_force_login
 from core.units import (
     are_compatible,
     convert_price,
@@ -115,7 +116,7 @@ class MatchesCountInMineListsTests(TestCase):
         self.assertEqual(next(o for o in objects if o.pk == second_ad.pk).matches_count, 0)
 
 
-class ListQueryCountTests(TestCase):
+class ListQueryCountTests(TwoFactorAdminTestMixin, TestCase):
     """Число SELECT-запросов на страницах-списках не растёт вместе с числом строк.
 
     Набор данных — 12 объявлений/запросов/совпадений/уведомлений: при N+1
@@ -179,10 +180,10 @@ class ListQueryCountTests(TestCase):
         super().tearDown()
 
     def _selects(self, path, user):
-        """Число SELECT-запросов на странице (без служебных SAVEPOINT/UPDATE сессии)."""
+        """Число SELECT-зазросов на странице (без служебных SAVEPOINT/UPDATE сессии)."""
         self.client.force_login(user)
         self.client.get(path)  # прогрев: логин, сессия и кэш уже загружены
-        client = self.client_class()
+        client = wrap_force_login(self.client_class())
         client.force_login(user)
         with CaptureQueriesContext(connection) as ctx:
             resp = client.get(path)
@@ -204,13 +205,16 @@ class ListQueryCountTests(TestCase):
         self.assertEqual(self._selects(reverse("notifications:list"), self.trader), 5)
 
     def test_ad_moderation_list_query_count(self):
-        self.assertEqual(self._selects(reverse("ads:moderation"), self.admin), 5)
+        # 6, а не 5: django_otp.middleware.OTPMiddleware дополнительно
+        # читает подтверждённое устройство из сессии администратора.
+        self.assertEqual(self._selects(reverse("ads:moderation"), self.admin), 6)
 
     def test_archive_query_count(self):
         self.assertEqual(self._selects(reverse("core:archive"), self.trader), 6)
 
     def test_user_list_query_count(self):
-        self.assertEqual(self._selects(reverse("accounts:user_list"), self.admin), 5)
+        # +1 SELECT: проверка второго фактора администратора (см. выше).
+        self.assertEqual(self._selects(reverse("accounts:user_list"), self.admin), 6)
 
 
 class UnitConversionTests(TestCase):
@@ -301,7 +305,7 @@ class SeedCategoriesCommandTests(TestCase):
         self.assertEqual(first, second)
 
 
-class AuditLogTests(TestCase):
+class AuditLogTests(TwoFactorAdminTestMixin, TestCase):
     """Журнал действий: запись создаётся, страница доступна администратору."""
 
     def setUp(self):
@@ -440,7 +444,7 @@ class AuditLogTests(TestCase):
         self.assertNotContains(change, 'name="action"')
 
 
-class BannedUserRestrictionMiddlewareTests(TestCase):
+class BannedUserRestrictionMiddlewareTests(TwoFactorAdminTestMixin, TestCase):
     """
     BannedUserRestrictionMiddleware: бан (banned_until) и блокировка
     (is_blocked) закрывают весь сайт, кроме главной, уведомлений и выхода,

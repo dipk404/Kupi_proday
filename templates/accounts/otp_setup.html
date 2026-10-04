@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Двухфакторная аутентификация — Купи-Продай{% endblock %}
+
+{% block content %}
+<div class="row">
+  <div class="col-md-3 mb-4">
+    <div class="card shadow-sm">
+      <div class="list-group list-group-flush">
+        <a href="{% url 'accounts:settings' %}" class="list-group-item list-group-item-action {% if active_section == 'profile' %}active{% endif %}">
+          Профиль
+        </a>
+        <a href="{% url 'accounts:settings_password' %}" class="list-group-item list-group-item-action {% if active_section == 'password' %}active{% endif %}">
+          Пароль
+        </a>
+        <a href="{% url 'accounts:otp_setup' %}" class="list-group-item list-group-item-action active">
+          Двухфакторная вход
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-9">
+    <div class="card shadow-sm">
+      <div class="card-body p-4">
+        <h1 class="h4 mb-3">Двухфакторная аутентификация</h1>
+        <p class="text-muted">
+          Доступ к админке доступен только после подтверждения входа кодом из
+          приложения-аутентификатора. Подойдёт любое приложение, поддерживающее TOTP.
+        </p>
+
+        {% if device.confirmed %}
+          <div class="alert alert-success">
+            Двухфакторная аутентификация включена для вашего аккаунта.
+          </div>
+          <a href="{% url 'accounts:otp_codes' %}" class="btn btn-outline-dark">Резервные коды</a>
+          <a href="{% url 'accounts:otp_disable' %}" class="btn btn-outline-danger">Отключить 2FA</a>
+        {% else %}
+          <ol class="mb-4">
+            <li class="mb-3">
+              Отсканируйте QR-код в приложении-аутентификаторе.
+              <div class="my-3 text-center">
+                <div style="display:inline-block;background:#fff;padding:12px;border:1px solid #dee2e6;border-radius:8px;width:220px;height:220px;overflow:hidden;">
+                  {{ qr_svg|safe }}
+                </div>
+              </div>
+              <p class="mb-1">
+                Если QR-код не сканируется, введите ключ вручную:
+              </p>
+              <p><code class="user-select-all">{{ device.key }}</code></p>
+            </li>
+            <li>Введите шестизначный код, который показывает приложение.</li>
+          </ol>
+
+          <form method="post" novalidate>
+            {% csrf_token %}
+            {% for field in form %}
+              {% include "partials/form_field.html" %}
+            {% endfor %}
+            <button type="submit" class="btn btn-dark">Подтвердить и включить</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

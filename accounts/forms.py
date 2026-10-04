@@ -209,3 +209,70 @@ class StyledSetPasswordForm(SetPasswordForm):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
             field.widget.attrs["class"] = "form-control"
+
+
+class TOTPSetupForm(forms.Form):
+    """Подтверждение нового TOTP-устройства шестизначным кодом."""
+
+    token = forms.CharField(
+        label="Код из приложения",
+        max_length=6,
+        min_length=6,
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control",
+                "inputmode": "numeric",
+                "autocomplete": "one-time-code",
+                "autofocus": True,
+                "placeholder": "123456",
+            }
+        ),
+        help_text="Введите код, который показывает приложение-аутентификатор.",
+    )
+
+
+class TOTPVerifyForm(forms.Form):
+    """Второй фактор при входе: код TOTP либо один из резервных кодов."""
+
+    token = forms.CharField(
+        label="Код подтверждения",
+        max_length=16,
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control",
+                "autocomplete": "one-time-code",
+                "autofocus": True,
+                "placeholder": "6 цифр или резервный код",
+            }
+        ),
+        help_text="Введите код из приложения-аутентификатора или один из резервных кодов.",
+    )
+
+
+class TOTPDisableForm(forms.Form):
+    """Отключение 2FA требует пароль от аккаунта и подтверждение кодом."""
+
+    password = forms.CharField(
+        label="Текущий пароль",
+        widget=forms.PasswordInput(attrs={"class": "form-control", "autofocus": True}),
+    )
+    token = forms.CharField(
+        label="Код из приложения",
+        max_length=16,
+        widget=forms.TextInput(
+            attrs={"class": "form-control", "placeholder": "6 цифр или резервный код"}
+        ),
+    )
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+        self.fields[
+            "token"
+        ].help_text = "Введите код из приложения-аутентификатора или один из резервных кодов."
+
+    def clean_password(self):
+        password = self.cleaned_data["password"]
+        if self.user is None or not self.user.check_password(password):
+            raise forms.ValidationError("Неверный пароль.")
+        return password

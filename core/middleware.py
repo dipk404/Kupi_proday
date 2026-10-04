@@ -6,14 +6,19 @@ BannedUserRestrictionMiddleware — при действующем бане (is_c
 профиль; на любой другой маршрут выполняется редирект на главную с
 понятным сообщением. Покрывает всю площадку разом, а не точечными
 миксинами на каждом представлении.
+
+AdminTwoFactorEnforcementMiddleware — второй фактор (TOTP) для
+администраторов: без подтверждённого устройства или без ввода кода в текущей
+сессии административные маршруты недоступны.
 """
 
 from datetime import timedelta
 
+import django_otp
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.shortcuts import redirect
-from django.urls import resolve
+from django.urls import resolve, reverse
 from django.utils import timezone
 
 from accounts.models import BannedContact
@@ -28,9 +33,53 @@ ALLOWED_VIEW_NAMES_WHILE_BANNED = {
     "accounts:logout",
 }
 
+# Административные маршруты проекта: те же представления, что закрыты
+# декораторами admin_required / AdminRequiredMixin. Список хранится явно,
+# чтобы правило двух факторов нельзя было случайно обойти новым
+# представлением.
+ADMIN_VIEW_NAMES = {
+    "core:admin_dashboard",
+    "core:audit_log",
+    "accounts:user_list",
+    "accounts:user_promote",
+    "accounts:user_block",
+    "accounts:user_delete",
+    "accounts:user_ban",
+    "accounts:user_quick_unban",
+    "accounts:user_ban_delete",
+    "accounts:banned_contacts",
+    "accounts:banned_contact_unban",
+    "ads:moderation",
+    "ads:admin_delete",
+    "buyrequests:moderation",
+    "buyrequests:admin_delete",
+    "deals:reported_reviews",
+}
+
+# Django admin по пути /admin/.
+DJANGO_ADMIN_PREFIX = "/admin/"
+
+# Эти маршруты должны оставаться доступными всегда, иначе администратор
+# без устройства не сможет выйти из тупика (не сможет настроить 2FA).
+TOTP_EXEMPT_VIEW_NAMES = {
+    "accounts:otp_setup",
+    "accounts:otp_verify",
+    "accounts:otp_codes",
+    "accounts:otp_disable",
+    "accounts:logout",
+    "accounts:settings",
+}
+
 PENDING_CONTACT_APPLY_DELAY = timedelta(days=3)
 
+OTP_VERIFY_URL_NAME = "accounts:otp_verify"
+
 UserModel = get_user_model()
+
+
+def _is_admin(user):
+    """Администратор площадки: роль ADMIN или суперпользователь Django."""
+    return bool(user.is_superuser or getattr(user, "is_admin_role", False))
 
 
 class ApplyPendingContactChangesMiddleware:
@@ -95,4 +144,49 @@ class BannedUserRestrictionMiddleware:
                     f"{message} Доступны только главная страница, уведомления и профиль.",
                 )
                 return redirect("core:home")
+        return self.get_response(request)
+
+
+class AdminTwoFactorEnforcementMiddleware:
+    """Обязательный второй фактор для администраторов.
+
+    Логика:
+      * обычные пользователи и анонимы проходят без изменений;
+      * администратор без подтверждённого TOTP-устройства при попытке
+        попасть в админку отправляется на настройку (QR-код);
+      * администратор с устройством, но без введённого в этой сессии кода,
+        отправляется на страницу подтверждения;
+      * после успешного кода request.user.otp_device заполняется
+        django_otp.middleware.OTPMiddleware, и запрос проходит.
+
+    Проверка фактора стоит до бизнес-логики, но после аутентификации,
+    поэтому к моменту вызова известен реальный пользователь.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        user = getattr(request, "user", None)
+        if user is not None and user.is_authenticated and _is_admin(user):
+            try:
+                view_name = resolve(request.path_info).view_name
+            except Exception:
+                view_name = None
+
+            is_protected = request.path_info.startswith(DJANGO_ADMIN_PREFIX) or (
+                view_name in ADMIN_VIEW_NAMES
+            )
+            if is_protected and view_name not in TOTP_EXEMPT_VIEW_NAMES:
+                # Устройство уже подтверждено в этой сессии — пропускаем.
+                if getattr(user, "otp_device", None) is not None:
+                    return self.get_response(request)
+                if not django_otp.user_has_device(user, confirmed=True):
+                    messages.info(
+                        request,
+                        "Для доступа к админке включите двухфакторную аутентификацию.",
+                    )
+                    return redirect("accounts:otp_setup")
+                messages.info(request, "Введите код подтверждения для доступа к админке.")
+                return redirect(f"{reverse(OTP_VERIFY_URL_NAME)}?next={request.get_full_path()}")
         return self.get_response(request)
