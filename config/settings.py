@@ -248,13 +248,18 @@ LOGGING = {
             "formatter": "verbose",
         },
     },
-    "loggers": {
-        "accounts": {
-            "handlers": ["console", "file"],
-            "level": "INFO",
-            "propagate": True,
+"loggers": {
+            "accounts": {
+                "handlers": ["console", "file"],
+                "level": "INFO",
+                "propagate": True,
+            },
+            "matching": {
+                "handlers": ["console", "file"],
+                "level": "INFO",
+                "propagate": True,
+            },
         },
-    },
 }
 
 # --- Content Security Policy --------------------------------------------------

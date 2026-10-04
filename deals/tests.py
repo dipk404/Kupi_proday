@@ -1,3 +1,7 @@
+from decimal import Decimal
+from importlib import import_module
+
+from django.apps import apps as global_apps
 from django.db import IntegrityError
 from django.test import TestCase
 from django.urls import reverse
@@ -8,6 +12,93 @@ from buyrequests.models import BuyRequest, RequestStatus
 from core.models import Complaint
 from matching.models import Match, MatchStatus
 from .models import Deal, Review
+
+backfill_deal_volume = import_module(
+    "deals.migrations.0007_deal_unit_deal_volume"
+).backfill_deal_volume
+
+
+class DealVolumeTests(TestCase):
+    """Сделка хранит объём и единицу; объём/единицы берутся у объявления."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.seller = User.objects.create_user(
+            username="vol_seller", email="vol_seller@test.local",
+            password="SellerPass123!",
+        )
+        cls.buyer = User.objects.create_user(
+            username="vol_buyer", email="vol_buyer@test.local",
+            password="BuyerPass123!",
+        )
+
+    def _pair(self, ad_volume=100, ad_unit="kg", req_volume=60, req_unit="kg"):
+        ad = Ad.objects.create(
+            seller=self.seller, product_name="Пшеница", volume=ad_volume,
+            unit=ad_unit, price=50, payment_method="cash",
+            contact="+375000000000", status=AdStatus.PUBLISHED,
+        )
+        req = BuyRequest.objects.create(
+            buyer=self.buyer, product_name="Пшеница", volume=req_volume,
+            unit=req_unit, price_min=40, price_max=60,
+            payment_method="cash", contact="+375000000001",
+            status=RequestStatus.ACTIVE,
+        )
+        match = Match.objects.create(
+            ad=ad, request=req, status=MatchStatus.CONFIRMED
+        )
+        return ad, req, match
+
+    def test_deal_has_no_archive_method(self):
+        # Архивирование теперь выполняется по правилам частичной сделки.
+        self.assertFalse(hasattr(Deal, "archive"))
+
+    def test_deal_str_contains_volume_unit_and_amount(self):
+        ad, req, match = self._pair()
+        deal = Deal.objects.create(
+            match=match, amount=3000, volume=60, unit="kg"
+        )
+        self.assertIn("60", str(deal))
+        self.assertIn("кг", str(deal))
+        self.assertIn("3000", str(deal))
+
+    def test_volume_and_unit_are_required(self):
+        ad, req, match = self._pair()
+        deal = Deal(match=match, amount=3000)
+        with self.assertRaises(IntegrityError):
+            deal.save()
+
+    def test_backfill_fills_min_volume_and_ad_unit(self):
+        ad, req, match = self._pair()
+        deal = Deal.objects.create(
+            match=match, amount=3000, volume=0, unit="kg"
+        )
+        Deal.objects.filter(pk=deal.pk).update(volume=0, unit="kg")
+
+        backfill_deal_volume(global_apps, None)
+
+        deal.refresh_from_db()
+        self.assertEqual(deal.volume, 60)
+        self.assertEqual(deal.unit, "kg")
+
+    def test_backfill_keeps_amount_unchanged(self):
+        ad, req, match = self._pair()
+        deal = Deal.objects.create(
+            match=match, amount=1234.56, volume=0, unit="kg"
+        )
+
+        backfill_deal_volume(global_apps, None)
+
+        deal.refresh_from_db()
+        self.assertEqual(deal.amount, Decimal("1234.56"))
+
+    def test_archive_page_shows_volume_and_unit(self):
+        ad, req, match = self._pair()
+        Deal.objects.create(match=match, amount=3000, volume=60, unit="kg")
+        self.client.force_login(self.seller)
+        resp = self.client.get(reverse("core:archive"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "60")
 
 
 class DealReviewsAccessTests(TestCase):
@@ -49,7 +140,7 @@ class DealReviewsAccessTests(TestCase):
             status=RequestStatus.ACTIVE,
         )
         match = Match.objects.create(ad=ad, request=req, status=MatchStatus.CONFIRMED)
-        cls.deal = Deal.objects.create(match=match, amount=3000)
+        cls.deal = Deal.objects.create(match=match, amount=3000, volume=60, unit="kg")
         cls.url = reverse("deals:deal_reviews", args=[cls.deal.pk])
 
     def test_participant_can_view(self):
@@ -238,7 +329,7 @@ def _make_confirmed_deal(seller, buyer):
         status=RequestStatus.ACTIVE,
     )
     match = Match.objects.create(ad=ad, request=req, status=MatchStatus.CONFIRMED)
-    return Deal.objects.create(match=match, amount=3000)
+    return Deal.objects.create(match=match, amount=3000, volume=60, unit="kg")
 
 
 class ProfileReviewParticipantTests(TestCase):

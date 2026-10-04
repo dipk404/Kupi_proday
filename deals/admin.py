@@ -5,8 +5,8 @@ from .models import Deal, Review
 
 @admin.register(Deal)
 class DealAdmin(admin.ModelAdmin):
-    list_display = ("id", "match", "amount", "status", "created_at")
-    list_filter = ("status",)
+    list_display = ("id", "match", "volume", "unit", "amount", "status", "created_at")
+    list_filter = ("status", "unit")
 
 
 @admin.register(Review)

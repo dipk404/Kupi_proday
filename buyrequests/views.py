@@ -50,6 +50,8 @@ class BuyRequestListView(FilterListView):
         self.filter_form = self.filter_form_class(self.request.GET or None)
         if self.filter_form.is_valid():
             data = self.filter_form.cleaned_data
+            if data.get("category"):
+                qs = qs.filter(category=data["category"])
             if data.get("product"):
                 qs = qs.filter(product_name__icontains=data["product"])
             if data.get("price_from") is not None:

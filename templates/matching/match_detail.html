@@ -35,8 +35,16 @@
             {% if "volume" in match.mismatches %}
               <span class="text-warning fw-bold">[!] Расхождение:</span>
               покупатель «{{ match.mismatches.volume.buyer }}», продавец «{{ match.mismatches.volume.seller }}»
+              {% if match.mismatches.volume.note %}
+                <span class="text-muted">({{ match.mismatches.volume.note }})</span>
+              {% endif %}
             {% else %}
               <span class="text-success fw-bold">[✓]</span> Предложение покрывает требуемый объём
+              {% if match.ad.unit != match.request.unit %}
+                <span class="text-muted">пересчитано: {{ match.ad.volume }} {{ match.ad.get_unit_display }}
+                = {{ converted.ad_volume_base }} {{ converted.base_unit }}
+                ({{ match.request.volume }} {{ match.request.get_unit_display }})</span>
+              {% endif %}
             {% endif %}
           </td>
         </tr>
@@ -47,8 +55,17 @@
             {% if "price" in match.mismatches %}
               <span class="text-warning fw-bold">[!] Расхождение:</span>
               покупатель «{{ match.mismatches.price.buyer }}», продавец «{{ match.mismatches.price.seller }}»
+              {% if match.mismatches.price.converted_seller %}
+                <span class="text-muted">(пересчитано: {{ match.mismatches.price.converted_seller }})</span>
+              {% elif match.mismatches.price.note %}
+                <span class="text-muted">({{ match.mismatches.price.note }})</span>
+              {% endif %}
             {% else %}
               <span class="text-success fw-bold">[✓]</span> В диапазоне покупателя
+              {% if match.ad.unit != match.request.unit %}
+                <span class="text-muted">пересчитано: {{ match.ad.price }} руб/{{ match.ad.get_unit_display }}
+                = {{ converted.ad_price_in_request_unit }} руб/{{ match.request.get_unit_display }}</span>
+              {% endif %}
             {% endif %}
           </td>
         </tr>

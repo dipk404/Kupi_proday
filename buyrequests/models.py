@@ -49,6 +49,10 @@ class BuyRequest(StatusTransitionMixin, models.Model):
         "Наименование товара", max_length=255,
         validators=[MinLengthValidator(3)],
     )
+    category = models.ForeignKey(
+        "core.Category", verbose_name="Категория", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="requests",
+    )
     volume = models.DecimalField(
         "Требуемый объём", max_digits=12, decimal_places=3,
         validators=[MinValueValidator(0.001), MaxValueValidator(MAX_VOLUME)],

@@ -7,18 +7,22 @@ buyrequests/forms.py — форма добавления/редактирова�
 from django import forms
 
 from core.choices import PaymentMethod
+from core.forms import CategoryLeafChoiceField
 
 from .models import BuyRequest
 
 
 class BuyRequestForm(forms.ModelForm):
+    category = CategoryLeafChoiceField()
+
     class Meta:
         model = BuyRequest
         fields = (
-            "product_name", "volume", "unit", "price_min", "price_max",
+            "category", "product_name", "volume", "unit", "price_min", "price_max",
             "payment_method", "contact", "note",
         )
         labels = {
+            "category": "Категория товара",
             "product_name": "Наименование товара",
             "volume": "Требуемый объём",
             "unit": "Единица измерения",
@@ -29,6 +33,7 @@ class BuyRequestForm(forms.ModelForm):
             "note": "Примечание",
         }
         widgets = {
+            "category": forms.Select(attrs={"class": "form-select"}),
             "product_name": forms.TextInput(attrs={"class": "form-control"}),
             "volume": forms.NumberInput(attrs={"class": "form-control", "step": "0.001"}),
             "unit": forms.Select(attrs={"class": "form-select"}),
@@ -41,6 +46,8 @@ class BuyRequestForm(forms.ModelForm):
 
 
 class BuyRequestFilterForm(forms.Form):
+    category = CategoryLeafChoiceField()
+
     product = forms.CharField(
         label="Товар", required=False,
         widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "Например, яблоки"}),

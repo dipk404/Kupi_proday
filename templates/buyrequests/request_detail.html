@@ -10,6 +10,7 @@
 
         <table class="table table-borderless mt-3">
           <tbody>
+            <tr><th class="detail-th">Категория</th><td>{{ req.category|default:"не указана" }}</td></tr>
             <tr><th class="detail-th">Объём партии</th><td>{{ req.volume }} {{ req.get_unit_display }}</td></tr>
             <tr><th>Приемлемая цена</th><td>{{ req.price_min }}&ndash;{{ req.price_max }} руб.</td></tr>
             <tr><th>Форма оплаты</th><td>{{ req.get_payment_method_display }}</td></tr>

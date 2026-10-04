@@ -13,14 +13,18 @@ from django import forms
 from django.db.models.fields.files import FieldFile
 
 from core.choices import PaymentMethod
+from core.forms import CategoryLeafChoiceField
 
 from .models import Ad, process_image
 
 
 class AdForm(forms.ModelForm):
+    category = CategoryLeafChoiceField()
+
     fieldsets = {
         "product": ("Данные о товаре", [
-            "product_name", "volume", "unit", "price", "shipping_conditions",
+            "category", "product_name", "volume", "unit", "price",
+            "shipping_conditions",
         ]),
         "commercial": ("Коммерческие условия и контакт", [
             "payment_method", "contact", "note", "image",
@@ -30,10 +34,11 @@ class AdForm(forms.ModelForm):
     class Meta:
         model = Ad
         fields = (
-            "product_name", "volume", "unit", "price", "shipping_conditions",
-            "payment_method", "contact", "note", "image",
+            "category", "product_name", "volume", "unit", "price",
+            "shipping_conditions", "payment_method", "contact", "note", "image",
         )
         labels = {
+            "category": "Категория товара",
             "product_name": "Наименование товара",
             "volume": "Объём партии",
             "unit": "Единица измерения",
@@ -45,6 +50,7 @@ class AdForm(forms.ModelForm):
             "image": "Фотография товара (необязательно)",
         }
         widgets = {
+            "category": forms.Select(attrs={"class": "form-select"}),
             "product_name": forms.TextInput(attrs={"class": "form-control"}),
             "volume": forms.NumberInput(attrs={"class": "form-control", "step": "0.001"}),
             "unit": forms.Select(attrs={"class": "form-select"}),
@@ -71,6 +77,8 @@ class AdForm(forms.ModelForm):
 
 class AdFilterForm(forms.Form):
     """Фильтры списка объявлений (Экран 3) и быстрый поиск (Экран 1)."""
+
+    category = CategoryLeafChoiceField()
 
     product = forms.CharField(
         label="Товар", required=False,

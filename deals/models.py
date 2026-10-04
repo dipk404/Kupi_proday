@@ -2,14 +2,21 @@
 deals/models.py
 
 Соответствует классу «Сделка» из диаграммы классов (ЛР16).
-Создаётся при завершении сделки (кнопка «Завершить сделку → Архив»
-на Экране 4, LABA_21.html) и переводит связанные объявление и запрос
-в архив (см. диаграмму состояний ЛР15: «Сделка завершена» -> «В архиве»).
+Создаётся при завершении сделки (кнопка «Подтвердить сделку»
+на Экране 4, LABA_21.html).
+
+Сделка бывает частичной: её объём — это минимум из остатков объявления
+и запроса, а остатки уменьшаются по правилам, заданным в
+matching.views.confirm_match_view (см. ТЗ: партия может быть продана
+не полностью). Поэтому модель хранит объём сделки и его единицу изме-
+рения, а архивирование объявления/запроса выполняется только по этим
+правилам — метод archive() у сделки намеренно отсутствует.
 """
 
 from django.conf import settings
-from django.db import models, transaction
+from django.db import models
 
+from core.choices import Unit
 from matching.models import Match
 
 
@@ -25,6 +32,10 @@ class Deal(models.Model):
         Match, on_delete=models.CASCADE, related_name="deal"
     )
     amount = models.DecimalField("Сумма сделки", max_digits=16, decimal_places=2)
+    volume = models.DecimalField("Объём сделки", max_digits=12, decimal_places=3)
+    unit = models.CharField(
+        "Единица измерения", max_length=8, choices=Unit.choices, default=Unit.KILOGRAM,
+    )
     status = models.CharField(
         "Статус", max_length=16, choices=DealStatus.choices,
         default=DealStatus.REGISTERED,
@@ -38,15 +49,7 @@ class Deal(models.Model):
 
     def __str__(self):
         pk = self.pk or "?"
-        return f"Сделка №{pk} на {self.amount} руб."
-
-    def archive(self):
-        """Перевод сделки и связанных объявления/запроса в архив."""
-        with transaction.atomic():
-            self.status = DealStatus.ARCHIVED
-            self.save(update_fields=["status"])
-            self.match.ad.archive()
-            self.match.request.archive()
+        return f"Сделка №{pk}: {self.volume} {self.get_unit_display()} на {self.amount} руб."
 
 
 class Review(models.Model):

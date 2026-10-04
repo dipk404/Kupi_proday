@@ -9,10 +9,10 @@ from .models import Ad, AdStatus
 @admin.register(Ad)
 class AdAdmin(admin.ModelAdmin):
     list_display = (
-        "product_name", "seller", "volume", "unit", "price",
+        "product_name", "category", "seller", "volume", "unit", "price",
         "payment_method", "status", "created_at",
     )
-    list_filter = ("status", "payment_method", "unit")
+    list_filter = ("status", "category", "payment_method", "unit")
     search_fields = ("product_name", "seller__username", "contact")
     actions = ["make_published", "make_rejected", "make_archived"]
 

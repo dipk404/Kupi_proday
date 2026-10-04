@@ -11,7 +11,7 @@ from django.urls import reverse
 from PIL import Image
 
 from accounts.models import User
-from core.models import Complaint
+from core.models import Category, Complaint
 from notifications.models import Notification, NotificationType
 from .forms import AdForm
 from .models import Ad, AdStatus
@@ -337,6 +337,79 @@ class AdFieldValidatorTests(TestCase):
     def test_zero_price_allowed(self):
         form = AdForm(data=_valid_ad_form_data(price="0"))
         self.assertTrue(form.is_valid(), form.errors)
+
+
+class AdCategoryTests(TestCase):
+    """Категория объявления: в форме — только листья, в фильтре — точное равенство."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.seller = User.objects.create_user(
+            username="cat_seller", email="cat_seller@test.local",
+            password="SellerPass123!", first_name="Продавец",
+        )
+        cls.root = Category.objects.create(name="Продукты")
+        cls.apples = Category.objects.create(name="Яблоки", parent=cls.root)
+        cls.pears = Category.objects.create(name="Груши", parent=cls.root)
+        cls.apple_ad = make_published_ad(cls.seller, product_name="Яблоки Гала", category=cls.apples)
+        cls.pear_ad = make_published_ad(cls.seller, product_name="Груша Витебская", category=cls.pears)
+        cls.no_category_ad = make_published_ad(cls.seller, product_name="Картофель")
+        cache.clear()
+
+    def tearDown(self):
+        cache.clear()
+
+    def test_form_accepts_leaf_category(self):
+        form = AdForm(data=_valid_ad_form_data(category=self.apples.pk))
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data["category"], self.apples)
+
+    def test_form_rejects_parent_category(self):
+        form = AdForm(data=_valid_ad_form_data(category=self.root.pk))
+        self.assertFalse(form.is_valid())
+        self.assertIn("category", form.errors)
+
+    def test_form_allows_empty_category(self):
+        form = AdForm(data=_valid_ad_form_data(category=""))
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertIsNone(form.cleaned_data["category"])
+
+    def test_form_choices_contain_leaves_only(self):
+        field = AdForm().fields["category"]
+        self.assertEqual(set(field.queryset), {self.apples, self.pears})
+
+    def test_list_filters_by_category(self):
+        self.client.force_login(self.seller)
+        resp = self.client.get(
+            reverse("ads:list"), {"category": self.apples.pk}
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Яблоки Гала")
+        self.assertNotContains(resp, "Груша Витебская")
+
+    def test_list_without_category_filter_shows_all(self):
+        self.client.force_login(self.seller)
+        resp = self.client.get(reverse("ads:list"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Яблоки Гала")
+        self.assertContains(resp, "Груша Витебская")
+        self.assertContains(resp, "Картофель")
+
+    def test_pages_with_category_field_render(self):
+        self.client.force_login(self.seller)
+        self.assertEqual(self.client.get(reverse("ads:add")).status_code, 200)
+        self.assertEqual(
+            self.client.get(reverse("ads:edit", args=[self.apple_ad.pk])).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(reverse("ads:detail", args=[self.apple_ad.pk])).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(reverse("ads:my_ads")).status_code, 200
+        )
+
 
 class AdAdminActionTests(TestCase):
     """Действие админки «Опубликовать» — переход publish() и уведомление автору."""

@@ -9,10 +9,10 @@ from .models import BuyRequest, RequestStatus
 @admin.register(BuyRequest)
 class BuyRequestAdmin(admin.ModelAdmin):
     list_display = (
-        "product_name", "buyer", "volume", "unit",
+        "product_name", "category", "buyer", "volume", "unit",
         "price_min", "price_max", "payment_method", "status", "created_at",
     )
-    list_filter = ("status", "payment_method", "unit")
+    list_filter = ("status", "category", "payment_method", "unit")
     search_fields = ("product_name", "buyer__username", "contact")
     actions = ["make_active", "make_rejected", "make_archived"]
 

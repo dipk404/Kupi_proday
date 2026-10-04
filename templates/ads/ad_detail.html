@@ -14,7 +14,8 @@
 
         <table class="table table-borderless mt-3">
           <tbody>
-            <tr><th class="detail-th">Объём партии</th><td>{{ ad.volume }} {{ ad.get_unit_display }}</td></tr>
+            <tr><th class="detail-th">Категория</th><td>{{ ad.category|default:"не указана" }}</td></tr>
+    <tr><th class="detail-th">Объём партии</th><td>{{ ad.volume }} {{ ad.get_unit_display }}</td></tr>
             <tr><th>Цена за единицу</th><td>{{ ad.price }} руб.</td></tr>
             <tr><th>Условия продажи-отгрузки</th><td>{{ ad.shipping_conditions|default:"—" }}</td></tr>
             <tr><th>Форма оплаты</th><td>{{ ad.get_payment_method_display }}</td></tr>

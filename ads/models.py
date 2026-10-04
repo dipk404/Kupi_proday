@@ -95,6 +95,10 @@ class Ad(StatusTransitionMixin, models.Model):
         "Наименование товара", max_length=MAX_PRODUCT_NAME_LENGTH,
         validators=[MinLengthValidator(3)],
     )
+    category = models.ForeignKey(
+        "core.Category", verbose_name="Категория", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="ads",
+    )
     volume = models.DecimalField(
         "Объём партии", max_digits=12, decimal_places=3,
         validators=[MinValueValidator(0.001), MaxValueValidator(MAX_VOLUME)],

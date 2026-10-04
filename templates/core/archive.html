@@ -57,7 +57,7 @@
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
       <thead class="table-light">
-        <tr><th>Товар</th><th>Продавец</th><th>Покупатель</th><th>Сумма</th><th>Дата</th></tr>
+        <tr><th>Товар</th><th>Продавец</th><th>Покупатель</th><th>Объём</th><th>Сумма</th><th>Дата</th></tr>
       </thead>
       <tbody>
         {% for deal in deals %}
@@ -65,11 +65,12 @@
           <td>{{ deal.match.ad.product_name }}</td>
           <td>{{ deal.match.ad.seller.email }}</td>
           <td>{{ deal.match.request.buyer.email }}</td>
+          <td>{{ deal.volume }} {{ deal.get_unit_display }}</td>
           <td>{{ deal.amount }} руб.</td>
           <td>{{ deal.created_at|date:"d.m.Y" }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="5" class="text-center text-muted py-4">Сделок пока нет.</td></tr>
+        <tr><td colspan="6" class="text-center text-muted py-4">Сделок пока нет.</td></tr>
         {% endfor %}
       </tbody>
     </table>

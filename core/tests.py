@@ -5,8 +5,11 @@ core/tests.py
 SQL-запросов на страницах со списками.
 """
 
+from decimal import Decimal
+
 from django.core.cache import cache
-from django.db import connection
+from django.core.management import call_command
+from django.db import IntegrityError, connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -14,6 +17,12 @@ from django.urls import reverse
 from accounts.models import User
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
+from core.forms import CategoryLeafChoiceField
+from core.models import Category
+from core.units import (
+    are_compatible, convert_price, convert_volume, format_price, format_volume,
+    to_base,
+)
 from deals.models import Deal
 from matching.models import Match, MatchStatus
 from notifications.models import Notification, NotificationType
@@ -145,7 +154,7 @@ class ListQueryCountTests(TestCase):
             )
             first_match = first_match or match
             if i % 4 == 0:
-                Deal.objects.create(match=match, amount=1000)
+                Deal.objects.create(match=match, amount=1000, volume=50, unit="kg")
         for i in range(12):
             Notification.objects.create(
                 user=cls.trader,
@@ -201,3 +210,91 @@ class ListQueryCountTests(TestCase):
 
     def test_user_list_query_count(self):
         self.assertEqual(self._selects(reverse("accounts:user_list"), self.admin), 4)
+
+
+class UnitConversionTests(TestCase):
+    """Перевод объёмов и цен: только кг ↔ т, остальные пары несопоставимы."""
+
+    def test_volume_kg_to_t_and_back(self):
+        self.assertEqual(convert_volume(Decimal("500"), "kg", "t"), Decimal("0.5"))
+        self.assertEqual(convert_volume(Decimal("0.3"), "t", "kg"), Decimal("300.000"))
+        self.assertEqual(
+            convert_volume(convert_volume(Decimal("0.3"), "t", "kg"), "kg", "t"),
+            Decimal("0.3"),
+        )
+
+    def test_volume_same_unit_is_identity(self):
+        self.assertEqual(convert_volume(Decimal("12.5"), "l", "l"), Decimal("12.5"))
+        self.assertEqual(convert_volume(Decimal("7"), "pcs", "pcs"), Decimal("7"))
+
+    def test_incompatible_units_raise(self):
+        with self.assertRaises(ValueError):
+            convert_volume(Decimal("1"), "kg", "l")
+        with self.assertRaises(ValueError):
+            convert_volume(Decimal("1"), "pcs", "kg")
+        with self.assertRaises(ValueError):
+            convert_volume(Decimal("1"), "t", "pcs")
+
+    def test_are_compatible(self):
+        self.assertTrue(are_compatible("kg", "t"))
+        self.assertTrue(are_compatible("t", "kg"))
+        self.assertTrue(are_compatible("l", "l"))
+        self.assertFalse(are_compatible("kg", "l"))
+        self.assertFalse(are_compatible("pcs", "t"))
+
+    def test_price_conversion_is_inverse_to_volume(self):
+        # 80 руб/кг = 80000 руб/т
+        self.assertEqual(convert_price(Decimal("80"), "kg", "t"), Decimal("80000.00"))
+        self.assertEqual(convert_price(Decimal("80000"), "t", "kg"), Decimal("80.00"))
+        # цена в т укладывается в коридор покупателя 70000–90000 руб/т
+        ad_price_in_t = convert_price(Decimal("80"), "kg", "t")
+        self.assertTrue(Decimal("70000") <= ad_price_in_t <= Decimal("90000"))
+
+    def test_price_incompatible_raises(self):
+        with self.assertRaises(ValueError):
+            convert_price(Decimal("80"), "kg", "l")
+
+    def test_to_base_and_formatting(self):
+        self.assertEqual(to_base(Decimal("0.3"), "t"), Decimal("300.000"))
+        self.assertIsNone(to_base(Decimal("10"), "l"))
+        self.assertEqual(format_volume(Decimal("0.3")), "0.3")
+        self.assertEqual(format_volume(Decimal("500")), "500")
+        self.assertEqual(format_price(convert_price(Decimal("80"), "kg", "t")), "80000.00")
+
+
+class CategoryModelTests(TestCase):
+    """Категории: автослаг, отступы в дереве и выбор только листьев."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.root = Category.objects.create(name="Продукты")
+        cls.child = Category.objects.create(name="Овощи", parent=cls.root)
+
+    def test_slug_and_labels_are_generated(self):
+        self.assertEqual(self.root.slug, "продукты")
+        self.assertEqual(self.root.label(), "Продукты")
+        self.assertEqual(self.child.label(), "— Овощи")
+
+    def test_same_name_is_rejected(self):
+        with self.assertRaises(IntegrityError):
+            Category.objects.create(name="Овощи")
+
+    def test_leaves_returns_only_childless_categories(self):
+        self.assertEqual(list(Category.objects.leaves()), [self.child])
+
+    def test_leaf_choice_field_offers_only_leaves(self):
+        field = CategoryLeafChoiceField()
+        self.assertEqual(list(field.queryset), [self.child])
+        self.assertEqual(field.label_from_instance(self.child), "— Овощи")
+
+
+class SeedCategoriesCommandTests(TestCase):
+    """Справочник категорий наполняется идемпотентно."""
+
+    def test_command_is_idempotent(self):
+        call_command("seed_categories", verbosity=0)
+        first = list(Category.objects.order_by("pk").values_list("pk", flat=True))
+        self.assertGreater(len(first), 1)
+        call_command("seed_categories", verbosity=0)
+        second = list(Category.objects.order_by("pk").values_list("pk", flat=True))
+        self.assertEqual(first, second)
