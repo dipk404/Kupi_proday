@@ -273,6 +273,45 @@ EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
 (`OneToOneField`), а остатки считаются под блокировкой строк в одной
 транзакции.
 
+## Docker и reverse proxy
+
+В репозитории лежат `Dockerfile`, `docker-compose.yml`, `docker/entrypoint.sh`
+и `nginx/nginx.conf`.
+
+```bash
+cp .env.example .env      # заполнить SECRET_KEY, DB_PASSWORD, DB_ROOT_PASSWORD
+docker compose up --build
+```
+
+Сервисы:
+
+- `web` — Python 3.14-slim, gunicorn (3 воркера), whitenoise, непривилегированный
+  пользователь `django` (uid 1001), healthcheck по `/healthz/`;
+- `db` — MySQL 8 с `utf8mb4` и строгим `sql-mode`, данные в томе `mysql_data`;
+- `redis` — кэш для `django-ratelimit` и `django-axes`
+  (`CACHE_BACKEND=django.core.cache.backends.redis.RedisCache`), без пароля,
+  наружу не публикуется;
+- `nginx` — единственная точка входа, наружу published на `HTTP_PORT` (по
+  умолчанию 8000).
+
+Особенности прокси и контейнеров:
+
+- `X-Forwarded-Proto` и `X-Forwarded-For` передаются в приложение, поэтому
+  `USE_PROXY=1` включает доверие к заголовку прокси и `CSRF_TRUSTED_ORIGINS`;
+- `/static/` отдаётся напрямую из тома, `/media/` — только как файлы:
+  исполняемые расширения (`php`, `py`, `sh`, `cgi` и другие) получают `403`,
+  скрытые файлы недоступны, у всех ответов `X-Content-Type-Options: nosniff`,
+  `autoindex off`;
+- `limit_req` ограничивает частоту обращений к `/accounts/login/` и страницам
+  сброса пароля;
+- тома `media_data` и `static_data` сохраняют загруженные фото между
+  пересозданиями контейнера;
+- `docker/entrypoint.sh` ждёт готовности MySQL, применяет миграции, собирает
+  статику и только затем запускает gunicorn.
+
+Проверка готовности: `curl http://127.0.0.1:8000/healthz/` вернёт
+`{"status": "ok", "database": "ok"}`.
+
 ## Проверки качества и безопасности (CI)
 
 Локально и в GitHub Actions выполняются одинаковые проверки.

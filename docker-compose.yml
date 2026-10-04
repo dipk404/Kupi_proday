@@ -1,0 +1,112 @@
+# Docker Compose для проекта «Купи-Продай».
+#
+# Сервисы: web (gunicorn + whitenoise), db (MySQL 8), redis (кэш и очереди),
+# nginx (reverse proxy, статика и media с запретом исполнения).
+#
+# Запуск:  docker compose up --build
+# Проверка: docker compose config -q && docker compose exec web python manage.py check
+#
+# Секреты не хранятся в репозитории: положите их в .env рядом с compose
+# (шаблон — .env.example) либо передайте через окружение CI.
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: kupi-prodai:latest
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # Внутри compose адреса сервисов фиксированы и не берутся из .env.
+      DB_HOST: db
+      DB_PORT: "3306"
+      REDIS_URL: redis://redis:6379/1
+      CACHE_BACKEND: django.core.cache.backends.redis.RedisCache
+      CACHE_LOCATION: redis://redis:6379/1
+      USE_PROXY: "1"
+      DJANGO_SETTINGS_MODULE: config.settings
+    volumes:
+      # Медиа и собранная статика живут в именованных томах, чтобы
+      # пересоздание контейнера не теряло загруженные фотографии.
+      - media_data:/app/media
+      - static_data:/app/staticfiles
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz/', timeout=4).status == 200 else 1)"
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    # gunicorn не публикуем наружу: наружу смотрит только nginx.
+    expose:
+      - "8000"
+
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    command: >
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_unicode_ci
+      --sql-mode=STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?укажите DB_ROOT_PASSWORD в .env}
+      MYSQL_DATABASE: ${DB_NAME:-kupi_prodai}
+      MYSQL_USER: ${DB_USER:-kupi}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?укажите DB_PASSWORD в .env}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${DB_ROOT_PASSWORD}"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    expose:
+      - "3306"
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # Только лёгкий кэш: сохранять его на диске не нужно, поэтому пароль
+    # не требуется — сервис не публикуется наружу.
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    expose:
+      - "6379"
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    ports:
+      - "${HTTP_PORT:-8000}:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - static_data:/var/www/static:ro
+      - media_data:/var/www/media:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1/healthz/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  mysql_data:
+  media_data:
+  static_data:

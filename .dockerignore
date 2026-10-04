@@ -1,0 +1,40 @@
+# Копии и кэш Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+
+# Виртуальное окружение и секреты
+.env
+.env.*
+!.env.example
+
+# Логи, дампы и бэкапы — в образ не попадают
+*.log
+logs/
+*.sql
+*.sql.gz
+*.dump
+backups/
+
+# Медиа и собранная статика (в контейнере это тома)
+media/
+staticfiles/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+
+# Служебные файлы
+.idea/
+.vscode/
+opencode-state/
+.git/
+.gitattributes
+.gitignore
+.github/
+*.md

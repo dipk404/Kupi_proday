@@ -83,6 +83,9 @@ AUTHENTICATION_BACKENDS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # WhiteNoise раздаёт собранную статику (staticfiles) даже без nginx,
+    # чтобы контейнер был самодостаточным. nginx предпочтительнее.
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "csp.middleware.CSPMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -133,7 +136,9 @@ DATABASES = {
     }
 }
 
-# --- Кэш (django-ratelimit, ограничение частоты) ------------------------------
+# --- Кэш (django-ratelimit, django-axes, ограничение частоты) -------------------
+# В Docker и на бою используется Redis (CACHE_BACKEND=django.core.cache.backends.redis.RedisCache,
+# CACHE_LOCATION=redis://redis:6379/1). Без него остаётся локальная БД.
 CACHES = {
     "default": {
         "BACKEND": config(
@@ -144,7 +149,7 @@ CACHES = {
     }
 }
 if "test" in sys.argv:
-    # Тесты должны работать без таблицы кэша в тестовой БД — locmem подходит.
+    # Тесты должны работать без таблицы кэша и без Redis — locmem подходит.
     CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 
 # --- Кастомная модель пользователя --------------------------------------------
@@ -205,6 +210,11 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# WhiteNoise сжимает и кэширует собранную статику; манифест включён,
+# чтобы collectstatic всегда пересобирал файлы при изменении содержимого.
+WHITENOISE_AUTOREFRESH = DEBUG
+WHITENOISE_USE_ETAGS = True
+WHITENOISE_MAX_AGE = 0 if DEBUG else 31536000
 
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"

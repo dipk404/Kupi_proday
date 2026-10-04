@@ -8,3 +8,7 @@ django-ratelimit==4.1.0
 django-csp==4.0
 django-cleanup==9.0.0
 rapidfuzz==3.14.6
+# Docker и боевой запуск: WSGI-сервер, статика без nginx, кэш Redis.
+gunicorn==23.0.0
+whitenoise==6.11.0
+redis==6.4.0

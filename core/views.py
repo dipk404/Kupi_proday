@@ -12,18 +12,23 @@ admin_dashboard_view — единая панель администратора:
                   объявлений/запросов и управление учётными записями
                   (ТЗ ЛР2-3, п.1.1.1 «для администратора»).
 AuditLogListView — «Журнал действий»: кто, что и с каким объектом сделал
-                  (только для чтения, записи создаёт core.audit.log_action).
+                   (только для чтения, записи создаёт core.audit.log_action).
+healthz_view  — healthcheck для Docker и балансировщика: приложение живо,
+                база отвечает.
 """
 
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.db import DatabaseError, connection
 from django.db.models import Count, Q
+from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.utils.http import urlencode
 from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET
 from django.views.generic import ListView
 
 from accounts.models import BannedContact, User
@@ -128,6 +133,22 @@ def home_view(request):
         "payment_methods": PaymentMethod.choices,
     }
     return render(request, "core/home.html", context)
+
+
+@require_GET
+def healthz_view(request):
+    """
+    Healthcheck для Docker и балансировщика: приложение отвечает и база доступна.
+    Ответ не содержит данных о версии и настройках.
+    """
+    db_ok = True
+    try:
+        connection.ensure_connection()
+    except DatabaseError:
+        db_ok = False
+    if not db_ok:
+        return JsonResponse({"status": "error", "database": "unavailable"}, status=503)
+    return JsonResponse({"status": "ok", "database": "ok"})
 
 
 @login_required

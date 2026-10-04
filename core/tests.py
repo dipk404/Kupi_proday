@@ -11,7 +11,7 @@ from unittest import mock
 
 from django.core.cache import cache
 from django.core.management import call_command
-from django.db import IntegrityError, connection
+from django.db import DatabaseError, IntegrityError, connection
 from django.test import RequestFactory, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -525,3 +525,29 @@ class BannedUserRestrictionMiddlewareTests(TestCase):
         resp = self.client.get(reverse("ads:list"))
         self.assertEqual(resp.status_code, 302)
         self.assertIn(reverse("accounts:login"), resp["Location"])
+
+
+class HealthzTests(TestCase):
+    """Healthcheck для Docker: 200 и JSON, когда база доступна; 503 — когда нет."""
+
+    def test_healthz_is_public_and_json(self):
+        resp = self.client.get(reverse("core:healthz"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp["Content-Type"], "application/json")
+        self.assertEqual(resp.json(), {"status": "ok", "database": "ok"})
+
+    def test_healthz_requires_get_only(self):
+        self.assertEqual(self.client.post(reverse("core:healthz")).status_code, 405)
+
+    def test_healthz_reports_unavailable_database(self):
+        with mock.patch(
+            "core.views.connection.ensure_connection", side_effect=DatabaseError("down")
+        ):
+            resp = self.client.get(reverse("core:healthz"))
+        self.assertEqual(resp.status_code, 503)
+        self.assertEqual(resp.json()["database"], "unavailable")
+
+    def test_healthz_does_not_leak_details(self):
+        body = self.client.get(reverse("core:healthz")).content.decode()
+        self.assertNotIn("mysql", body.lower())
+        self.assertNotIn("password", body.lower())
