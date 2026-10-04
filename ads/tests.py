@@ -14,7 +14,7 @@ from accounts.models import User
 from core.models import AuditLog, Category, Complaint
 from notifications.models import Notification, NotificationType
 from .forms import AdForm
-from .models import Ad, AdStatus
+from .models import Ad, AdStatus, FavoriteAd
 
 
 def make_published_ad(seller, **kwargs):
@@ -606,3 +606,152 @@ class AdComplaintModerationTests(TestCase):
         self.assertEqual(entry.details["reason"], "спам")
         self.assertEqual(entry.details["previous_status"], AdStatus.PUBLISHED)
         self.assertFalse(Ad.objects.filter(pk=ad_pk).exists())
+
+
+class AdIdorAndOwnershipTests(TestCase):
+    """
+    Чужое объявление нельзя править и удалить, архивировать и добавлять
+    в избранное можно только по POST, а «мои объявления» показывают
+    только собственные записи.
+    """
+
+    def setUp(self):
+        self.seller = User.objects.create_user(
+            username="seller", email="seller@test.local", password="SellerPass123!",
+            first_name="Продавец",
+        )
+        self.stranger = User.objects.create_user(
+            username="stranger", email="stranger@test.local",
+            password="StrangerPass123!", first_name="Посторонний",
+        )
+        self.admin = User.objects.create_user(
+            username="root", email="root@test.local", password="RootPass123!",
+        )
+        self.admin.role = User.Role.ADMIN
+        self.admin.save(update_fields=["role"])
+        self.ad = make_published_ad(self.seller)
+        cache.clear()
+
+    def tearDown(self):
+        cache.clear()
+        super().tearDown()
+
+    def _edit_payload(self, **overrides):
+        payload = {
+            "product_name": "Яблоки Фуджи новый урожай",
+            "volume": 500,
+            "unit": "kg",
+            "price": 90,
+            "shipping_conditions": "Самовывоз",
+            "payment_method": "cash",
+            "contact": "+375000000000",
+        }
+        payload.update(overrides)
+        return payload
+
+    def test_stranger_cannot_open_edit_form(self):
+        self.client.force_login(self.stranger)
+        resp = self.client.get(reverse("ads:edit", args=[self.ad.pk]))
+        self.assertEqual(resp.status_code, 403)
+
+    def test_stranger_cannot_edit_by_post(self):
+        self.client.force_login(self.stranger)
+        resp = self.client.post(
+            reverse("ads:edit", args=[self.ad.pk]), self._edit_payload()
+        )
+        self.assertEqual(resp.status_code, 403)
+        self.ad.refresh_from_db()
+        self.assertEqual(self.ad.product_name, "Яблоки сорт Фуджи")
+
+    def test_owner_can_open_edit_form(self):
+        self.client.force_login(self.seller)
+        self.assertEqual(
+            self.client.get(reverse("ads:edit", args=[self.ad.pk])).status_code, 200
+        )
+
+    def test_owner_post_edit_resets_status_to_moderation(self):
+        self.client.force_login(self.seller)
+        resp = self.client.post(
+            reverse("ads:edit", args=[self.ad.pk]), self._edit_payload()
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.ad.refresh_from_db()
+        self.assertEqual(self.ad.status, AdStatus.MODERATION)
+        self.assertEqual(self.ad.product_name, "Яблоки Фуджи новый урожай")
+
+    def test_anonymous_cannot_edit(self):
+        # ObjectOwnerRequiredMixin поднимает PermissionDenied и для анонимов.
+        resp = self.client.get(reverse("ads:edit", args=[self.ad.pk]))
+        self.assertEqual(resp.status_code, 403)
+
+    def test_stranger_cannot_delete(self):
+        self.client.force_login(self.stranger)
+        resp = self.client.post(reverse("ads:delete", args=[self.ad.pk]))
+        self.assertEqual(resp.status_code, 403)
+        self.assertTrue(Ad.objects.filter(pk=self.ad.pk).exists())
+
+    def test_delete_get_shows_confirm_page_and_post_deletes(self):
+        self.client.force_login(self.seller)
+        get_resp = self.client.get(reverse("ads:delete", args=[self.ad.pk]))
+        self.assertEqual(get_resp.status_code, 200)
+        self.assertTrue(Ad.objects.filter(pk=self.ad.pk).exists())
+        post_resp = self.client.post(reverse("ads:delete", args=[self.ad.pk]))
+        self.assertEqual(post_resp.status_code, 302)
+        self.assertFalse(Ad.objects.filter(pk=self.ad.pk).exists())
+
+    def test_admin_may_delete_foreign_ad(self):
+        self.client.force_login(self.admin)
+        resp = self.client.post(reverse("ads:delete", args=[self.ad.pk]))
+        self.assertEqual(resp.status_code, 302)
+        self.assertFalse(Ad.objects.filter(pk=self.ad.pk).exists())
+
+    def test_archive_requires_post(self):
+        self.client.force_login(self.seller)
+        get_resp = self.client.get(reverse("ads:archive", args=[self.ad.pk]))
+        self.assertEqual(get_resp.status_code, 302)
+        self.ad.refresh_from_db()
+        self.assertEqual(self.ad.status, AdStatus.PUBLISHED)
+        post_resp = self.client.post(reverse("ads:archive", args=[self.ad.pk]))
+        self.assertEqual(post_resp.status_code, 302)
+        self.ad.refresh_from_db()
+        self.assertEqual(self.ad.status, AdStatus.ARCHIVED)
+
+    def test_any_authenticated_user_may_favorite_own_list(self):
+        self.client.force_login(self.stranger)
+        resp = self.client.post(reverse("ads:toggle_favorite", args=[self.ad.pk]))
+        self.assertEqual(resp.status_code, 302)
+        self.assertTrue(FavoriteAd.objects.filter(
+            user=self.stranger, ad=self.ad
+        ).exists())
+        favorites = self.client.get(reverse("ads:favorites"))
+        self.assertContains(favorites, self.ad.product_name)
+
+    def test_owner_can_toggle_favorite_twice(self):
+        self.client.force_login(self.seller)
+        self.client.post(reverse("ads:toggle_favorite", args=[self.ad.pk]))
+        self.assertTrue(FavoriteAd.objects.filter(
+            user=self.seller, ad=self.ad
+        ).exists())
+        self.client.post(reverse("ads:toggle_favorite", args=[self.ad.pk]))
+        self.assertFalse(FavoriteAd.objects.filter(
+            user=self.seller, ad=self.ad
+        ).exists())
+
+    def test_my_ads_only_lists_own_objects(self):
+        other_ad = make_published_ad(
+            self.stranger, product_name="Груши свежие"
+        )
+        self.client.force_login(self.seller)
+        resp = self.client.get(reverse("ads:my_ads"))
+        self.assertContains(resp, self.ad.product_name)
+        self.assertNotContains(resp, other_ad.product_name)
+
+    def test_complain_requires_authentication(self):
+        self.assertEqual(
+            self.client.get(reverse("ads:detail", args=[self.ad.pk])).status_code, 200
+        )
+        resp = self.client.post(reverse("ads:complain", args=[self.ad.pk]), {
+            "reason": "спам",
+        })
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn(reverse("accounts:login"), resp["Location"])

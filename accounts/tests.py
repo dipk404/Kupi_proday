@@ -766,3 +766,270 @@ class UserListViewTests(TestCase):
         self.assertIsNotNone(entry)
         self.assertEqual(entry.actor, self.admin)
         self.assertEqual(entry.details["email"], self.plain.email)
+
+
+class AxesLockoutTests(TestCase):
+    """
+    django-axes: после AXES_FAILURE_LIMIT неудачных попыток вход блокируется,
+    успешный вход сбрасывает счётчик (AXES_RESET_ON_SUCCESS).
+    """
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="alice", email="alice@test.local",
+            password="AlicePass123!", email_confirmed=True,
+        )
+        self.login_url = reverse("accounts:login")
+        self.failure_limit = settings.AXES_FAILURE_LIMIT
+
+    def tearDown(self):
+        cache.clear()
+        super().tearDown()
+
+    def _fail(self, count):
+        for _ in range(count):
+            self.client.post(self.login_url, {
+                "username": "alice@test.local", "password": "wrong-password",
+            })
+
+    def test_lockout_after_failure_limit(self):
+        self._fail(self.failure_limit)
+        resp = self.client.post(self.login_url, {
+            "username": "alice@test.local", "password": "wrong-password",
+        })
+        self.assertEqual(resp.status_code, 429)
+
+    def test_correct_password_is_refused_while_locked_out(self):
+        self._fail(self.failure_limit)
+        resp = self.client.post(self.login_url, {
+            "username": "alice@test.local", "password": "AlicePass123!",
+        })
+        self.assertEqual(resp.status_code, 429)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_successful_login_resets_failure_counter(self):
+        self._fail(self.failure_limit - 1)
+        resp = self.client.post(self.login_url, {
+            "username": "alice@test.local", "password": "AlicePass123!",
+        })
+        self.assertEqual(resp.status_code, 302)
+        self._fail(self.failure_limit - 1)
+        resp = self.client.post(self.login_url, {
+            "username": "alice@test.local", "password": "AlicePass123!",
+        })
+        self.assertEqual(resp.status_code, 302)
+
+    def test_lockout_is_bound_to_username_and_ip(self):
+        self._fail(self.failure_limit)
+        User.objects.create_user(
+            username="bob", email="bob@test.local", password="BobPass123!",
+            email_confirmed=True,
+        )
+        # AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]] — блокировка
+        # привязана к паре логин+IP, другой логин с того же IP не заблокирован.
+        resp = self.client.post(self.login_url, {
+            "username": "bob@test.local", "password": "BobPass123!",
+        })
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("_auth_user_id", self.client.session)
+
+
+class RegistrationRatelimitTests(TestCase):
+    """
+    django-ratelimit: регистрация ограничена пятью POST в час с одного IP
+    (RATELIMIT_VIEW = 'register_view'). Тест использует отдельный locmem-кэш,
+    поэтому не зависит ни от .env, ни от состояния боевой БД.
+    """
+
+    def setUp(self):
+        cache.clear()
+        self.url = reverse("accounts:register")
+        self.payload = {
+            "username": "newbie",
+            "email": "newbie@test.local",
+            "phone": "+375290000555",
+            "password1": "S3cretPassw0rd!",
+            "password2": "S3cretPassw0rd!",
+        }
+
+    def tearDown(self):
+        cache.clear()
+        super().tearDown()
+
+    def test_sixth_registration_post_is_blocked(self):
+        for _ in range(5):
+            resp = self.client.post(self.url, self.payload)
+            self.assertEqual(resp.status_code, 200)
+        blocked = self.client.post(self.url, self.payload)
+        self.assertEqual(blocked.status_code, 403)
+
+    def test_get_requests_are_not_counted(self):
+        for _ in range(10):
+            self.assertEqual(self.client.get(self.url).status_code, 200)
+        resp = self.client.post(self.url, self.payload)
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(User.objects.filter(email="newbie@test.local").exists())
+
+    def test_authenticated_user_is_redirected_from_registration(self):
+        user = User.objects.create_user(
+            username="alice", email="alice@test.local", password="AlicePass123!",
+            email_confirmed=True,
+        )
+        self.client.force_login(user)
+        resp = self.client.get(self.url)
+        self.assertRedirects(resp, reverse("core:home"))
+
+
+class BanMiddlewareTests(TestCase):
+    """
+    BannedUserRestrictionMiddleware: при действующем бане доступны только
+    главная, уведомления и профиль; при блокировке администрацией — те же
+    правила, но с другим сообщением.
+    """
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="banned", email="banned@test.local",
+            password="BannedPass123!", email_confirmed=True,
+        )
+
+    ALLOWED = (
+        "core:home",
+        "notifications:list",
+    )
+
+    BLOCKED = (
+        ("ads:list", None),
+        ("ads:add", None),
+        ("buyrequests:list", None),
+        ("matching:list", None),
+        ("accounts:settings", None),
+    )
+
+    def _banned_user(self):
+        self.user.banned_until = timezone.now() + timedelta(days=2)
+        self.user.save(update_fields=["banned_until"])
+        self.client.force_login(self.user)
+
+    def _blocked_user(self):
+        self.user.is_blocked = True
+        self.user.save(update_fields=["is_blocked"])
+        self.client.force_login(self.user)
+
+    def test_allowed_pages_work_while_banned(self):
+        self._banned_user()
+        for name in self.ALLOWED:
+            with self.subTest(page=name):
+                resp = self.client.get(reverse(name))
+                self.assertEqual(resp.status_code, 200)
+
+    def test_other_pages_redirect_home_while_banned(self):
+        self._banned_user()
+        for name, args in self.BLOCKED:
+            with self.subTest(page=name):
+                resp = self.client.get(reverse(name, args=args) if args else reverse(name))
+                self.assertRedirects(resp, reverse("core:home"))
+
+    def test_blocked_user_is_restricted_too(self):
+        self._blocked_user()
+        self.assertEqual(
+            self.client.get(reverse("core:home")).status_code, 200
+        )
+        resp = self.client.get(reverse("ads:list"))
+        self.assertRedirects(resp, reverse("core:home"))
+
+    def test_message_mentions_reason(self):
+        self._banned_user()
+        resp = self.client.get(reverse("ads:list"), follow=True)
+        messages = [str(m) for m in resp.context["messages"]]
+        self.assertTrue(any("временно заблокированы" in m for m in messages))
+
+    def test_expired_ban_does_not_restrict(self):
+        self.user.banned_until = timezone.now() - timedelta(hours=1)
+        self.user.save(update_fields=["banned_until"])
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(reverse("ads:list")).status_code, 200)
+
+    def test_anonymous_requests_are_not_blocked(self):
+        self.assertEqual(self.client.get(reverse("core:home")).status_code, 200)
+
+
+class RoleAccessMatrixTests(TestCase):
+    """
+    Матрица прав: обычный участник торговли, администратор и анонимный
+    посетитель получают разный доступ к торговым и административным
+    разделам. Админ — не участник торговли, поэтому ads:add ему закрыт.
+    """
+
+    ADMIN_URLS = (
+        "accounts:user_list",
+        "accounts:banned_contacts",
+        "ads:moderation",
+        "buyrequests:moderation",
+        "deals:reported_reviews",
+        "core:admin_dashboard",
+        "core:audit_log",
+    )
+
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username="helper", email="helper@test.local", password="HelperPass123!",
+            email_confirmed=True,
+        )
+        self.admin.role = User.Role.ADMIN
+        self.admin.save(update_fields=["role"])
+        self.trader = User.objects.create_user(
+            username="trader", email="trader@test.local", password="TraderPass123!",
+            email_confirmed=True, first_name="Трейдер",
+        )
+        self.casual = User.objects.create_user(
+            username="casual", email="casual@test.local", password="CasualPass123!",
+            email_confirmed=True, first_name="Обычный",
+        )
+
+    def test_regular_user_is_redirected_from_admin_sections(self):
+        self.client.force_login(self.casual)
+        for name in self.ADMIN_URLS:
+            with self.subTest(page=name):
+                resp = self.client.get(reverse(name))
+                self.assertIn(resp.status_code, (302, 403))
+                if resp.status_code == 302:
+                    self.assertEqual(resp["Location"], reverse("core:home"))
+
+    def test_trader_is_redirected_from_admin_sections(self):
+        self.client.force_login(self.trader)
+        for name in self.ADMIN_URLS:
+            with self.subTest(page=name):
+                resp = self.client.get(reverse(name))
+                self.assertIn(resp.status_code, (302, 403))
+
+    def test_admin_reaches_admin_sections(self):
+        self.client.force_login(self.admin)
+        for name in self.ADMIN_URLS:
+            with self.subTest(page=name):
+                self.assertEqual(self.client.get(reverse(name)).status_code, 200)
+
+    def test_anonymous_reaches_nothing(self):
+        for name in self.ADMIN_URLS:
+            with self.subTest(page=name):
+                resp = self.client.get(reverse(name))
+                self.assertIn(resp.status_code, (302, 403))
+                if resp.status_code == 302:
+                    self.assertIn(reverse("accounts:login"), resp["Location"])
+
+    def test_trader_can_create_ads(self):
+        self.client.force_login(self.trader)
+        self.assertEqual(self.client.get(reverse("ads:add")).status_code, 200)
+
+    def test_admin_role_does_not_allow_trading(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("ads:add"))
+        self.assertEqual(resp.status_code, 403)
+
+    def test_role_matrix(self):
+        self.assertTrue(self.admin.is_admin_role)
+        self.assertFalse(self.admin.can_trade)
+        self.assertTrue(self.trader.can_trade)
+        self.assertFalse(self.trader.is_admin_role)
+        self.assertFalse(self.casual.is_admin_role)
+        self.assertTrue(self.casual.can_trade)

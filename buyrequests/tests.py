@@ -457,3 +457,127 @@ class RequestComplaintModerationTests(TestCase):
         self.assertIsNotNone(entry)
         self.assertEqual(entry.actor, self.superuser)
         self.assertEqual(entry.target_type, "buyrequests.buyrequest")
+
+
+class RequestIdorAndOwnershipTests(TestCase):
+    """
+    Запрос на закупку: правка, удаление и архивирование доступны только
+    владельцу (или админу), опасные действия — только по POST, а жалоба
+    требует аутентификации.
+    """
+
+    def setUp(self):
+        self.buyer = User.objects.create_user(
+            username="buyer", email="buyer@test.local", password="BuyerPass123!",
+            first_name="Покупатель",
+        )
+        self.stranger = User.objects.create_user(
+            username="stranger", email="stranger@test.local",
+            password="StrangerPass123!", first_name="Посторонний",
+        )
+        self.admin = User.objects.create_user(
+            username="root", email="root@test.local", password="RootPass123!",
+        )
+        self.admin.role = User.Role.ADMIN
+        self.admin.save(update_fields=["role"])
+        self.req = make_active_request(self.buyer)
+        cache.clear()
+
+    def tearDown(self):
+        cache.clear()
+        super().tearDown()
+
+    def _edit_payload(self, **overrides):
+        payload = {
+            "product_name": "Яблоки оптом",
+            "volume": 400,
+            "unit": "kg",
+            "price_min": 60,
+            "price_max": 100,
+            "payment_method": "card",
+            "contact": "+375000000001",
+        }
+        payload.update(overrides)
+        return payload
+
+    def test_stranger_cannot_open_edit_form(self):
+        self.client.force_login(self.stranger)
+        resp = self.client.get(reverse("buyrequests:edit", args=[self.req.pk]))
+        self.assertEqual(resp.status_code, 403)
+
+    def test_stranger_cannot_edit_by_post(self):
+        self.client.force_login(self.stranger)
+        resp = self.client.post(
+            reverse("buyrequests:edit", args=[self.req.pk]), self._edit_payload()
+        )
+        self.assertEqual(resp.status_code, 403)
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.product_name, "Яблоки")
+
+    def test_owner_can_edit_and_status_returns_to_moderation(self):
+        self.client.force_login(self.buyer)
+        resp = self.client.post(
+            reverse("buyrequests:edit", args=[self.req.pk]), self._edit_payload()
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.product_name, "Яблоки оптом")
+        self.assertEqual(self.req.status, RequestStatus.MODERATION)
+
+    def test_stranger_cannot_delete(self):
+        self.client.force_login(self.stranger)
+        resp = self.client.post(reverse("buyrequests:delete", args=[self.req.pk]))
+        self.assertEqual(resp.status_code, 403)
+        self.assertTrue(BuyRequest.objects.filter(pk=self.req.pk).exists())
+
+    def test_delete_get_shows_confirm_page_and_post_deletes(self):
+        self.client.force_login(self.buyer)
+        get_resp = self.client.get(reverse("buyrequests:delete", args=[self.req.pk]))
+        self.assertEqual(get_resp.status_code, 200)
+        self.assertTrue(BuyRequest.objects.filter(pk=self.req.pk).exists())
+        post_resp = self.client.post(reverse("buyrequests:delete", args=[self.req.pk]))
+        self.assertEqual(post_resp.status_code, 302)
+        self.assertFalse(BuyRequest.objects.filter(pk=self.req.pk).exists())
+
+    def test_admin_may_delete_foreign_request(self):
+        self.client.force_login(self.admin)
+        resp = self.client.post(reverse("buyrequests:delete", args=[self.req.pk]))
+        self.assertEqual(resp.status_code, 302)
+        self.assertFalse(BuyRequest.objects.filter(pk=self.req.pk).exists())
+
+    def test_archive_requires_post(self):
+        self.client.force_login(self.buyer)
+        get_resp = self.client.get(reverse("buyrequests:archive", args=[self.req.pk]))
+        self.assertEqual(get_resp.status_code, 302)
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.status, RequestStatus.ACTIVE)
+        post_resp = self.client.post(reverse("buyrequests:archive", args=[self.req.pk]))
+        self.assertEqual(post_resp.status_code, 302)
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.status, RequestStatus.ARCHIVED)
+
+    def test_my_requests_only_lists_own_objects(self):
+        other = make_active_request(self.stranger, product_name="Груши оптом")
+        self.client.force_login(self.buyer)
+        resp = self.client.get(reverse("buyrequests:my_requests"))
+        self.assertContains(resp, self.req.product_name)
+        self.assertNotContains(resp, other.product_name)
+
+    def test_complain_requires_authentication(self):
+        self.assertEqual(
+            self.client.get(reverse("buyrequests:detail", args=[self.req.pk])).status_code,
+            200,
+        )
+        resp = self.client.post(
+            reverse("buyrequests:complain", args=[self.req.pk]), {"reason": "спам"}
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn(reverse("accounts:login"), resp["Location"])
+
+    def test_owner_cannot_complain_about_own_request(self):
+        self.client.force_login(self.buyer)
+        resp = self.client.post(
+            reverse("buyrequests:complain", args=[self.req.pk]), {"reason": "спам"}
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.assertFalse(Complaint.objects.filter(object_id=self.req.pk).exists())

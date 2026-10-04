@@ -448,3 +448,185 @@ class ReviewUniqueIndexTests(TestCase):
         Review.objects.create(author=author, target=target, rating=4, comment="Первый")
         Review.objects.create(author=author, target=target, rating=3, comment="Второй")
         self.assertEqual(Review.objects.filter(author=author, target=target).count(), 2)
+
+
+class ReviewOwnershipTests(TestCase):
+    """
+    Чужой отзыв нельзя править, удалять или жаловаться на него; удаление
+    администратором доступно только по POST; отзыв на профиль доступен
+    только участнику подтверждённой сделки.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.seller = User.objects.create_user(
+            username="rev_seller", email="rev_seller@test.local",
+            password="SellerPass123!", first_name="Продавец",
+        )
+        cls.buyer = User.objects.create_user(
+            username="rev_buyer", email="rev_buyer@test.local",
+            password="BuyerPass123!", first_name="Покупатель",
+        )
+        cls.stranger = User.objects.create_user(
+            username="rev_stranger", email="rev_stranger@test.local",
+            password="StrangerPass123!", first_name="Посторонний",
+        )
+        cls.admin = User.objects.create_user(
+            username="rev_admin", email="rev_admin@test.local", password="AdminPass123!",
+        )
+        cls.admin.role = User.Role.ADMIN
+        cls.admin.save(update_fields=["role"])
+
+        cls.ad = Ad.objects.create(
+            seller=cls.seller, product_name="Яблоки", volume=100, unit="kg",
+            price=100, shipping_conditions="Самовывоз", payment_method="cash",
+            status=AdStatus.PUBLISHED,
+        )
+        cls.req = BuyRequest.objects.create(
+            buyer=cls.buyer, product_name="Яблоки", volume=100, unit="kg",
+            price_min=80, price_max=120, payment_method="cash",
+            status=RequestStatus.ACTIVE,
+        )
+        cls.match = Match.objects.create(
+            ad=cls.ad, request=cls.req, status=MatchStatus.CONFIRMED,
+            seller_confirmed=True, buyer_confirmed=True,
+        )
+        cls.deal = Deal.objects.create(
+            match=cls.match, amount=Decimal("100.00"), volume=Decimal("100"), unit="kg"
+        )
+
+    def _review(self):
+        return Review.objects.create(
+            author=self.buyer, target=self.seller, rating=5, comment="Отлично"
+        )
+
+    def test_reviewer_updates_own_review(self):
+        review = self._review()
+        self.client.force_login(self.buyer)
+        resp = self.client.post(reverse("deals:review_update", args=[review.pk]), {
+            "rating": 4, "comment": "Хорошо",
+        })
+        self.assertRedirects(
+            resp, reverse("accounts:public_profile", args=[self.seller.pk])
+        )
+        review.refresh_from_db()
+        self.assertEqual(review.rating, 4)
+        self.assertEqual(review.comment, "Хорошо")
+
+    def test_stranger_cannot_update_foreign_review(self):
+        review = self._review()
+        self.client.force_login(self.stranger)
+        resp = self.client.post(reverse("deals:review_update", args=[review.pk]), {
+            "rating": 1, "comment": "Взлом",
+        })
+        self.assertEqual(resp.status_code, 403)
+        review.refresh_from_db()
+        self.assertEqual(review.rating, 5)
+
+    def test_stranger_cannot_delete_foreign_review(self):
+        review = self._review()
+        self.client.force_login(self.stranger)
+        resp = self.client.post(reverse("deals:review_delete_own", args=[review.pk]))
+        self.assertEqual(resp.status_code, 403)
+        self.assertTrue(Review.objects.filter(pk=review.pk).exists())
+
+    def test_author_deletes_own_review_by_post_only(self):
+        review = self._review()
+        self.client.force_login(self.buyer)
+        get_resp = self.client.get(
+            reverse("deals:review_delete_own", args=[review.pk])
+        )
+        self.assertEqual(get_resp.status_code, 405)
+        self.assertTrue(Review.objects.filter(pk=review.pk).exists())
+        post_resp = self.client.post(
+            reverse("deals:review_delete_own", args=[review.pk])
+        )
+        self.assertEqual(post_resp.status_code, 302)
+        self.assertFalse(Review.objects.filter(pk=review.pk).exists())
+
+    def test_admin_delete_requires_post_and_is_logged(self):
+        review = self._review()
+        self.client.force_login(self.admin)
+        get_resp = self.client.get(reverse("deals:review_delete", args=[review.pk]))
+        self.assertEqual(get_resp.status_code, 405)
+        post_resp = self.client.post(reverse("deals:review_delete", args=[review.pk]))
+        self.assertEqual(post_resp.status_code, 302)
+        self.assertFalse(Review.objects.filter(pk=review.pk).exists())
+        entry = AuditLog.objects.filter(
+            action="review.delete_by_admin", target_id=review.pk
+        ).first()
+        self.assertIsNotNone(entry)
+        self.assertEqual(entry.actor, self.admin)
+
+    def test_regular_user_cannot_admin_delete_review(self):
+        review = self._review()
+        self.client.force_login(self.stranger)
+        resp = self.client.post(reverse("deals:review_delete", args=[review.pk]))
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp["Location"], reverse("core:home"))
+        self.assertTrue(Review.objects.filter(pk=review.pk).exists())
+
+    def test_only_review_target_may_report(self):
+        review = self._review()
+        self.client.force_login(self.stranger)
+        resp = self.client.post(
+            reverse("deals:review_report", args=[review.pk]), {"reason": "спам"}
+        )
+        self.assertEqual(resp.status_code, 403)
+        review.refresh_from_db()
+        self.assertFalse(review.reported)
+
+    def test_target_reports_review_and_admin_is_notified(self):
+        review = self._review()
+        self.client.force_login(self.seller)
+        resp = self.client.post(
+            reverse("deals:review_report", args=[review.pk]), {"reason": "оскорбление"}
+        )
+        self.assertEqual(resp.status_code, 302)
+        review.refresh_from_db()
+        self.assertTrue(review.reported)
+        self.assertEqual(review.report_reason, "оскорбление")
+        self.assertTrue(
+            Complaint.objects.filter(object_id=review.pk).exists()
+        )
+
+    def test_anonymous_cannot_create_profile_review(self):
+        resp = self.client.post(
+            reverse("deals:profile_review_create", args=[self.seller.pk]),
+            {"rating": 5, "comment": "аноним"},
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn(reverse("accounts:login"), resp["Location"])
+
+    def test_user_without_deal_cannot_leave_review(self):
+        self.client.force_login(self.stranger)
+        resp = self.client.post(
+            reverse("deals:profile_review_create", args=[self.seller.pk]),
+            {"rating": 1, "comment": "не по сделке"},
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.assertFalse(Review.objects.filter(author=self.stranger).exists())
+
+    def test_deal_participants_can_leave_review(self):
+        self.client.force_login(self.seller)
+        resp = self.client.post(
+            reverse("deals:profile_review_create", args=[self.buyer.pk]),
+            {"rating": 5, "comment": "Приятный покупатель"},
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.assertTrue(
+            Review.objects.filter(author=self.seller, target=self.buyer).exists()
+        )
+
+    def test_reported_reviews_list_is_admin_only(self):
+        review = self._review()
+        review.reported = True
+        review.save(update_fields=["reported"])
+        self.client.force_login(self.seller)
+        self.assertEqual(
+            self.client.get(reverse("deals:reported_reviews")).status_code, 403
+        )
+        self.client.force_login(self.admin)
+        self.assertEqual(
+            self.client.get(reverse("deals:reported_reviews")).status_code, 200
+        )

@@ -607,3 +607,100 @@ class MatchDetailContextTests(TestCase):
         self.client.force_login(self.ad.seller)
         resp = self.client.get(self.url)
         self.assertEqual(resp.context["converted"], {})
+
+
+class MatchIdorTests(TestCase):
+    """
+    Сопоставление видно только его участникам (продавцу объявления или
+    покупателю запроса); посторонний получает редирект, аноним — 403 от
+    require_POST-обёрток или редирект на логин.
+    """
+
+    def setUp(self):
+        self.seller = User.objects.create_user(
+            username="m_seller", email="m_seller@test.local",
+            password="SellerPass123!", first_name="Продавец",
+        )
+        self.buyer = User.objects.create_user(
+            username="m_buyer", email="m_buyer@test.local",
+            password="BuyerPass123!", first_name="Покупатель",
+        )
+        self.stranger = User.objects.create_user(
+            username="m_stranger", email="m_stranger@test.local",
+            password="StrangerPass123!", first_name="Посторонний",
+        )
+        self.ad = Ad.objects.create(
+            seller=self.seller, product_name="Яблоки", volume=100, unit="kg",
+            price=100, shipping_conditions="Самовывоз", payment_method="cash",
+            status=AdStatus.PUBLISHED,
+        )
+        self.req = BuyRequest.objects.create(
+            buyer=self.buyer, product_name="Яблоки", volume=100, unit="kg",
+            price_min=80, price_max=120, payment_method="cash",
+            status=RequestStatus.ACTIVE,
+        )
+        self.match = Match.objects.create(
+            ad=self.ad, request=self.req, status=MatchStatus.NOTIFIED
+        )
+
+    def test_seller_and_buyer_see_detail(self):
+        for user in (self.seller, self.buyer):
+            with self.subTest(user=user.username):
+                self.client.force_login(user)
+                resp = self.client.get(reverse("matching:detail", args=[self.match.pk]))
+                self.assertEqual(resp.status_code, 200)
+
+    def test_stranger_is_redirected_from_detail(self):
+        self.client.force_login(self.stranger)
+        resp = self.client.get(reverse("matching:detail", args=[self.match.pk]))
+        self.assertRedirects(resp, reverse("matching:list"))
+
+    def test_stranger_cannot_confirm_match(self):
+        self.client.force_login(self.stranger)
+        resp = self.client.post(reverse("matching:confirm", args=[self.match.pk]))
+        self.assertRedirects(resp, reverse("matching:list"))
+        self.match.refresh_from_db()
+        self.assertEqual(self.match.status, MatchStatus.NOTIFIED)
+        self.assertFalse(self.match.seller_confirmed)
+
+    def test_stranger_cannot_decline_match(self):
+        self.client.force_login(self.stranger)
+        resp = self.client.post(reverse("matching:decline", args=[self.match.pk]))
+        self.assertRedirects(resp, reverse("matching:list"))
+        self.match.refresh_from_db()
+        self.assertEqual(self.match.status, MatchStatus.NOTIFIED)
+
+    def test_anonymous_cannot_confirm_match(self):
+        resp = self.client.post(reverse("matching:confirm", args=[self.match.pk]))
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn(reverse("accounts:login"), resp["Location"])
+        self.match.refresh_from_db()
+        self.assertEqual(self.match.status, MatchStatus.NOTIFIED)
+
+    def test_list_shows_only_own_matches(self):
+        other_ad = Ad.objects.create(
+            seller=self.stranger, product_name="Груши", volume=100, unit="kg",
+            price=100, shipping_conditions="Самовывоз", payment_method="cash",
+            status=AdStatus.PUBLISHED,
+        )
+        other_req = BuyRequest.objects.create(
+            buyer=self.stranger, product_name="Груши", volume=100, unit="kg",
+            price_min=80, price_max=120, payment_method="cash",
+            status=RequestStatus.ACTIVE,
+        )
+        Match.objects.create(ad=other_ad, request=other_req, status=MatchStatus.NOTIFIED)
+        self.client.force_login(self.seller)
+        resp = self.client.get(reverse("matching:list"))
+        self.assertEqual(list(resp.context["matches"]), [self.match])
+
+    def test_list_requires_login(self):
+        resp = self.client.get(reverse("matching:list"))
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn(reverse("accounts:login"), resp["Location"])
+
+    def test_confirm_requires_post(self):
+        self.client.force_login(self.seller)
+        get_resp = self.client.get(reverse("matching:confirm", args=[self.match.pk]))
+        self.assertEqual(get_resp.status_code, 405)
+        self.match.refresh_from_db()
+        self.assertFalse(self.match.seller_confirmed)

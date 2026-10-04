@@ -30,3 +30,10 @@ __pycache__/
 
 # Служебное состояние инструментов
 opencode-state/
+
+# Отчёты о покрытии кода
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+report/

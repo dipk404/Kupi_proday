@@ -241,6 +241,7 @@ def ad_archive_toggle_view(request, pk, obj):
 
 @ratelimit(key="user", rate="10/h", method="POST", block=True)
 @require_POST
+@login_required
 def ad_complain_view(request, pk):
     ad = get_object_or_404(Ad, pk=pk)
     if request.user == ad.seller:

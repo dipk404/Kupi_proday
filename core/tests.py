@@ -6,6 +6,7 @@ SQL-запросов на страницах со списками.
 """
 
 from decimal import Decimal
+from datetime import timedelta
 from unittest import mock
 
 from django.core.cache import cache
@@ -14,6 +15,7 @@ from django.db import IntegrityError, connection
 from django.test import RequestFactory, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import User
 from ads.models import Ad, AdStatus
@@ -441,3 +443,94 @@ class AuditLogTests(TestCase):
         )
         self.assertEqual(change.status_code, 200)
         self.assertNotContains(change, 'name="action"')
+
+
+class BannedUserRestrictionMiddlewareTests(TestCase):
+    """
+    BannedUserRestrictionMiddleware: бан (banned_until) и блокировка
+    (is_blocked) закрывают весь сайт, кроме главной, уведомлений и выхода,
+    но не затрагивают анонимных посетителей.
+    """
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="restricted", email="restricted@test.local",
+            password="RestrictedPass123!", first_name="Ограниченный",
+        )
+        self.superuser = User.objects.create_superuser(
+            username="root", email="root@test.local", password="RootPass123!"
+        )
+
+    def _ban(self, days=3):
+        self.user.banned_until = timezone.now() + timedelta(days=days)
+        self.user.save(update_fields=["banned_until"])
+
+    def _block(self):
+        self.user.is_blocked = True
+        self.user.save(update_fields=["is_blocked"])
+
+    def test_home_and_notifications_stay_available_while_banned(self):
+        self._ban()
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(reverse("core:home")).status_code, 200)
+        self.assertEqual(
+            self.client.get(reverse("notifications:list")).status_code, 200
+        )
+
+    def test_ads_list_redirects_while_banned(self):
+        self._ban()
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("ads:list"))
+        self.assertRedirects(resp, reverse("core:home"))
+
+    def test_ads_create_redirects_while_banned(self):
+        self._ban()
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("ads:add"))
+        self.assertRedirects(resp, reverse("core:home"))
+
+    def test_not_banned_mixin_blocks_new_objects(self):
+        self._ban()
+        self.client.force_login(self.user)
+        resp = self.client.post(reverse("ads:add"), {})
+        self.assertRedirects(resp, reverse("core:home"))
+
+    def test_blocked_user_is_redirected_too(self):
+        self._block()
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("buyrequests:list"))
+        self.assertRedirects(resp, reverse("core:home"))
+
+    def test_expired_ban_lifts_restrictions(self):
+        self._ban(days=-1)
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(reverse("ads:list")).status_code, 200)
+
+    def test_admin_can_still_moderate_while_user_is_banned(self):
+        self._ban()
+        admin = User.objects.create_user(
+            username="helper", email="helper@test.local", password="HelperPass123!"
+        )
+        admin.role = User.Role.ADMIN
+        admin.save(update_fields=["role"])
+        self.client.force_login(admin)
+        self.assertEqual(
+            self.client.get(reverse("ads:moderation")).status_code, 200
+        )
+
+    def test_logout_available_while_banned(self):
+        self._ban()
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.post(reverse("accounts:logout")).status_code, 302)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_anonymous_not_restricted(self):
+        self.assertEqual(self.client.get(reverse("core:home")).status_code, 200)
+        self.assertEqual(
+            self.client.get(reverse("accounts:login")).status_code, 200
+        )
+        # Списки объявлений для анонимов отдают обычный редирект на вход,
+        # а не сообщение о блокировке.
+        resp = self.client.get(reverse("ads:list"))
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn(reverse("accounts:login"), resp["Location"])

@@ -1,0 +1,35 @@
+[run]
+branch = True
+source =
+    accounts
+    ads
+    buyrequests
+    matching
+    notifications
+    deals
+    core
+    config
+omit =
+    */migrations/*
+    */tests.py
+    */admin.py
+    manage.py
+    config/wsgi.py
+    config/asgi.py
+    config/urls.py
+    */apps.py
+
+[report]
+skip_empty = True
+skip_covered = False
+precision = 1
+fail_under = 70
+exclude_lines =
+    pragma: no cover
+    if TYPE_CHECKING:
+    raise NotImplementedError
+    if __name__ == .__main__.:
+show_missing = True
+
+[html]
+directory = htmlcov
