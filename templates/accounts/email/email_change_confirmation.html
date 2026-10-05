@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head><meta charset="UTF-8"></head>
+<body style="font-family: sans-serif; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
+  <h2 style="color: #555;">Подтверждение нового email</h2>
+  <p>Здравствуйте, {{ username }}!</p>
+  <p>Текущий email: {{ current_email }}<br>Новый email: {{ new_email }}</p>
+  <p><a href="{{ confirm_url }}" style="display:inline-block; padding:10px 20px; background:#333; color:#fff; text-decoration:none; border-radius:4px;">Подтвердить новый email</a></p>
+  <p style="color:#888; font-size:0.9em;">Ссылка действительна сутки. Если это были не вы — просто проигнорируйте письмо, email останется прежним.</p>
+  <hr style="border:none; border-top:1px solid #eee; margin:24px 0;">
+  <p style="color:#999; font-size:0.85em;">Это письмо отправлено автоматически, отвечать на него не нужно.</p>
+</body>
+</html>

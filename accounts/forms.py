@@ -203,6 +203,37 @@ class StyledPasswordResetForm(PasswordResetForm):
         ),
     )
 
+    def save(self, request, **kwargs):
+        """Собрать письмо так же, как Django, но отправку отдать в очередь.
+
+        Штатный PasswordResetForm.save() пишет письмо сам и падает, если
+        SMTP недоступен, — из-за этого форма сброса пароля переставала бы
+        работать при временной проблеме с почтой.
+        """
+        from django.contrib.auth.tokens import default_token_generator
+        from django.urls import reverse
+        from django.utils.encoding import force_bytes
+        from django.utils.http import urlsafe_base64_encode
+
+        from .tasks import send_password_reset
+
+        email = self.cleaned_data["email"]
+        reset_url = None
+        for user in self.get_users(email):
+            uid = urlsafe_base64_encode(force_bytes(user.pk))
+            token = default_token_generator.make_token(user)
+            reset_url = request.build_absolute_uri(
+                reverse("accounts:password_reset_confirm", kwargs={"uidb64": uid, "token": token})
+            )
+            # По одной задаче на пользователя: get_users() может вернуть
+            # несколько аккаунтов с одинаковым email.
+            send_password_reset.delay(
+                user_id=user.pk,
+                reset_url=reset_url,
+                token=token,
+            )
+        return reset_url
+
 
 class StyledSetPasswordForm(SetPasswordForm):
     def __init__(self, *args, **kwargs):

@@ -311,3 +311,36 @@ CONTENT_SECURITY_POLICY = {
 # Authenticator, Яндекс.Ключ и т.п.). Задаётся здесь, чтобы не зависеть от
 # имени проекта на диске.
 OTP_TOTP_ISSUER = config("OTP_TOTP_ISSUER", default="Купи-Продай")
+
+# --- Celery: отправка писем и фоновая очистка ---------------------------------
+# Брокер и хранилище результатов — Redis из docker-compose. Письма вынесены
+# из view, поэтому недоступность SMTP не ломает регистрацию и сброс пароля:
+# задача повторяется с backoff, а её падение попадает в логи.
+CELERY_BROKER_URL = config("CELERY_BROKER_URL", default="redis://redis:6379/0")
+CELERY_RESULT_BACKEND = config("CELERY_RESULT_BACKEND", default="redis://redis:6379/0")
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_TASK_TRACK_STARTED = True
+CELERY_TASK_ACKS_LATE = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+# Регион и домен для ссылок в письмах — celery их не вычисляет сам.
+CELERY_RESET_DOMAIN = config("CELERY_RESET_DOMAIN", default="localhost:8000")
+CELERY_NOTIFICATIONS_URL = config(
+    "CELERY_NOTIFICATIONS_URL", default="http://localhost:8000/accounts/notifications/"
+)
+# Неподтверждённые аккаунты удаляются beat-задачей раз в сутки.
+CELERY_BEAT_SCHEDULE = {
+    "cleanup-unconfirmed-accounts": {
+        "task": "accounts.tasks.cleanup_unconfirmed_accounts",
+        "schedule": 60 * 60 * 24,
+        "args": (2,),
+    },
+}
+if "test" in sys.argv:
+    # В тестах брокера нет: задачи выполняются синхронно, в этом же процессе.
+    CELERY_TASK_ALWAYS_EAGER = True
+    CELERY_TASK_EAGER_PROPAGATES = True
+    CELERY_BROKER_URL = "memory://"
+    CELERY_RESULT_BACKEND = "cache+memory://"

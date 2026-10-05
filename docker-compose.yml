@@ -1,7 +1,8 @@
 # Docker Compose для проекта «Купи-Продай».
 #
 # Сервисы: web (gunicorn + whitenoise), db (MySQL 8), redis (кэш и очереди),
-# nginx (reverse proxy, статика и media с запретом исполнения).
+# nginx (reverse proxy, статика и media с запретом исполнения),
+# worker и beat (очередь писем и фоновая очистка неподтверждённых аккаунтов).
 #
 # Запуск:  docker compose up --build
 # Проверка: docker compose config -q && docker compose exec web python manage.py check
@@ -51,6 +52,69 @@ services:
     expose:
       - "8000"
 
+  # Воркер очереди писем. Запускается в том же образе, поэтому зависимости
+  # и миграции не расходятся с web.
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: kupi-prodai:latest
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      CACHE_BACKEND: django.core.cache.backends.redis.RedisCache
+      CACHE_LOCATION: redis://redis:6379/1
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      USE_PROXY: "1"
+      DJANGO_SETTINGS_MODULE: config.settings
+    command: ["celery", "-A", "config", "worker", "-l", "info"]
+    volumes:
+      - media_data:/app/media
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # Воркер жив, если в его процессе есть child, готовый брать задачи.
+      test:
+        - CMD-SHELL
+        - >-
+          celery -A config inspect ping --timeout 5 -d
+          celery@$$HOSTNAME > /dev/null 2>&1 || exit 1
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      start_period: 30s
+
+  # Планировщик: раз в сутки удаляет неподтверждённые аккаунты старше двух суток.
+  beat:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: kupi-prodai:latest
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      CACHE_BACKEND: django.core.cache.backends.redis.RedisCache
+      CACHE_LOCATION: redis://redis:6379/1
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      DJANGO_SETTINGS_MODULE: config.settings
+    command: ["celery", "-A", "config", "beat", "-l", "info", "--schedule", "/tmp/celerybeat-schedule"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   db:
     image: mysql:8.0
     restart: unless-stopped
@@ -77,8 +141,8 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    # Только лёгкий кэш: сохранять его на диске не нужно, поэтому пароль
-    # не требуется — сервис не публикуется наружу.
+    # Кэш сайта плюс очередь Celery (база 1, брокер и результаты — база 0).
+    # Сохранять на диск нечего: пароль не требуется, наружу сервис не выставлен.
     command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]

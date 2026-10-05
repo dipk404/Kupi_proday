@@ -1,0 +1,7 @@
+Здравствуйте, {{ username }}!
+
+{{ notification_text }}
+
+Тип уведомления: {{ notification_type }}
+
+Подробности смотрите в личном кабинете: {{ notifications_url }}

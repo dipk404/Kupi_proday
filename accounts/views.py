@@ -19,18 +19,15 @@ UserListView / user_block_view / user_delete_view / user_ban_view —
 import logging
 from datetime import timedelta
 
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.tokens import default_token_generator
-from django.core.mail import EmailMultiAlternatives, send_mail
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
-from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.encoding import force_bytes, force_str
@@ -50,6 +47,7 @@ from core.views import PageSizeMixin
 from deals.models import Review
 from notifications.models import Notification, NotificationType
 
+from . import tasks
 from .forms import (
     RegistrationForm,
     SellerProfileForm,
@@ -79,27 +77,14 @@ def register_view(request):
 
             if existing is not None:
                 # Не подтверждаем и не опровергаем существование аккаунта:
-                # шлём письмо владельцу и показываем тот же «пустой» экран,
-                # что и при успешной регистрации.
+                # письмо владельцу уходит в очередь, а пользователь видит тот
+                # же «пустой» экран, что и при успешной регистрации.
                 login_url = request.build_absolute_uri(reverse("accounts:login"))
-                context = {
-                    "username": existing.username,
-                    "email": existing.email,
-                    "login_url": login_url,
-                }
-                text_body = render_to_string("accounts/email/already_registered.txt", context)
-                html_body = render_to_string("accounts/email/already_registered.html", context)
-                email_msg = EmailMultiAlternatives(
-                    subject="Попытка регистрации — Купи-Продай",
-                    body=text_body,
-                    from_email=settings.DEFAULT_FROM_EMAIL,
-                    to=[email],
+                tasks.send_already_registered_notice.delay(
+                    email=existing.email,
+                    username=existing.username,
+                    login_url=login_url,
                 )
-                email_msg.attach_alternative(html_body, "text/html")
-                try:
-                    email_msg.send(fail_silently=False)
-                except Exception:
-                    logger.exception("Не удалось отправить письмо о повторной регистрации")
                 return render(request, "accounts/check_email.html", {"email": email})
 
             if User.objects.filter(phone=phone).exists():
@@ -118,20 +103,16 @@ def register_view(request):
                     confirm_url = request.build_absolute_uri(
                         reverse("accounts:confirm_email", kwargs={"uidb64": uidb64, "token": token})
                     )
-                    send_mail(
-                        subject="Подтверждение регистрации на Купи-Продай",
-                        message=(
-                            f"Здравствуйте, {user.username}!\n\n"
-                            f"Для завершения регистрации перейдите по ссылке:\n"
-                            f"{confirm_url}\n\n"
-                            f"Ссылка действительна 1 сутки (24 часа).\n\n"
-                            f"Если вы не регистрировались на нашем сайте, просто "
-                            f"игнорируйте это письмо."
-                        ),
-                        from_email=settings.DEFAULT_FROM_EMAIL,
-                        recipient_list=[user.email],
-                        fail_silently=False,
+                # Письмо уходит в очередь уже после коммита транзакции:
+                # недоступность очереди или почты не должна откатывать
+                # регистрацию — пользователь всё равно увидит «проверьте почту»
+                # и сможет запросить письмо повторно.
+                try:
+                    tasks.send_registration_confirmation.delay(
+                        user_id=user.pk, confirm_url=confirm_url
                     )
+                except Exception:
+                    logger.exception("Не удалось поставить письмо о регистрации в очередь")
                 return render(request, "accounts/check_email.html", {"email": user.email})
             except Exception:
                 logger.exception("Ошибка при регистрации пользователя")
@@ -625,50 +606,22 @@ _contact_change_signer = TimestampSigner()
 
 
 def _send_email_change_confirmation(request, user, new_email):
-    """Отправить письмо с ссылкой подтверждения на новый email."""
+    """Поставить в очередь письмо со ссылкой подтверждения нового email."""
     signed = _contact_change_signer.sign(f"{user.pk}|{new_email}")
     payload = urlsafe_base64_encode(force_bytes(signed))
     confirm_url = request.build_absolute_uri(
         reverse("accounts:confirm_contact_change", kwargs={"payload": payload})
     )
-    send_mail(
-        subject="Подтвердите новый email — Купи-Продай",
-        message=(
-            f"Здравствуйте, {user.username}!\n\n"
-            f"Вы запросили смену email аккаунта на «Купи-Продай».\n\n"
-            f"Текущий email: {user.email}\n"
-            f"Новый email: {new_email}\n\n"
-            f"Чтобы подтвердить новый адрес, перейдите по ссылке:\n"
-            f"{confirm_url}\n\n"
-            f"Ссылка действительна на протяжении суток. "
-            f"Если это были не вы — просто игнорируйте письмо, "
-            f"email останется прежним."
-        ),
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[new_email],
-        fail_silently=False,
+    tasks.send_email_change_confirmation.delay(
+        user_id=user.pk, new_email=new_email, confirm_url=confirm_url
     )
 
 
 def _notify_old_email_changed(request, user, old_email):
-    """Уведомить старый адрес после успешной смены email."""
-    try:
-        send_mail(
-            subject="Email изменён — Купи-Продай",
-            message=(
-                f"Здравствуйте!\n\n"
-                f"Email для вашего аккаунта на «Купи-Продай» изменён:\n"
-                f"{old_email} -> {user.email}\n\n"
-                f"Если это сделали не вы — как можно скорее свяжитесь "
-                f"с поддержкой и восстановите доступ.\n"
-                f"Если это были вы — ничего делать не нужно."
-            ),
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[old_email],
-            fail_silently=False,
-        )
-    except Exception:
-        logger.exception("Не удалось отправить уведомление о смене email")
+    """Поставить в очередь уведомление старому адресу о смене email."""
+    tasks.send_email_changed_notice.delay(
+        old_email=old_email, new_email=user.email, username=user.username
+    )
 
 
 def confirm_contact_change_view(request, payload):

@@ -362,6 +362,55 @@ QR-код строится локально в SVG (`qrcode`), без внешн
 `AuditLog` как `account.logout_other_sessions` с числом завершённых сессий.
 Записи об истёкших сессиях вычищаются при открытии страницы.
 
+## Письма через очередь (Celery)
+
+Отправка писем вынесена из представлений в задачи Celery: недоступность
+SMTP больше не ломает регистрацию и сброс пароля. Брокер и хранилище
+результатов — Redis (`CELERY_BROKER_URL`, по умолчанию `redis://redis:6379/0`
+внутри compose).
+
+Задачи в `accounts/tasks.py`:
+
+| Задача | Письмо |
+| --- | --- |
+| `send_registration_confirmation` | подтверждение регистрации |
+| `send_already_registered_notice` | попытка занять уже занятый email |
+| `send_password_reset` | сброс пароля |
+| `send_email_change_confirmation` | подтверждение нового email |
+| `send_email_changed_notice` | уведомление старому адресу о смене email |
+| `send_notification_email` | письмо-дубль уведомления (совпадение, модерация) |
+| `cleanup_unconfirmed_accounts` | удаление аккаунтов без подтверждения старше 2 суток |
+
+Письма о совпадениях и решениях модерации ставятся в очередь автоматически:
+сигнал `post_save` на `notifications.Notification`
+(`notifications/signals.py`) берёт готовый текст уведомления, поэтому в местах,
+где создаются уведомления, ничего менять не пришлось.
+
+Как это устроено технически:
+
+- каждая почтовая задача объявлена с `autoretry_for`, `retry_backoff=5`
+  (примерно 5 → 15 → 45 → 135 секунд), `retry_jitter` и `max_retries=4`;
+  после исчерпания попыток ошибка пишется в лог `accounts.tasks`;
+- задачи принимают только id и строки — в Redis не попадают объекты Django;
+- постановка в очередь обёрнута в `try/except`: недоступность брокера
+  регистрацию не отменяет;
+- `cleanup_unconfirmed_accounts` запускается beat-расписанием раз в сутки
+  и удаляет только записи с `is_active=False` и `email_confirmed=False`.
+
+Запуск в Docker (сервисы уже описаны в `docker-compose.yml`):
+
+```bash
+docker compose up -d web worker beat
+docker compose logs -f worker
+```
+
+Локально без Redis: `CELERY_TASK_ALWAYS_EAGER=1` выполнит задачи в том же
+процессе (в тестах это включено автоматически). Проверка:
+
+```bash
+celery -A config call config.celery.debug_task
+```
+
 ## Резервное копирование базы данных
 
 Скрипт `scripts/backup_db.sh` делает согласованный снимок MySQL
