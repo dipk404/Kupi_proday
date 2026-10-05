@@ -1,0 +1,7 @@
+{% comment %}
+Виджет капчи Cloudflare Turnstile. Скрипт подключается только здесь,
+остальные директивы CSP остаются как были: в script-src и frame-src
+добавлен только challenges.cloudflare.com.
+{% endcomment %}
+<div class="cf-turnstile my-3" data-sitekey="{{ widget.sitekey }}" data-theme="light"></div>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>

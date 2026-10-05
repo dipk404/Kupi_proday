@@ -1,5 +1,8 @@
+import json
 import re
 from datetime import timedelta
+from unittest import mock
+from urllib.error import URLError
 
 from django.conf import settings
 from django.contrib.auth.tokens import (
@@ -11,7 +14,7 @@ from django.core import mail
 from django.core.cache import cache
 from django.core.signing import Signer, b62_encode
 from django.db import IntegrityError
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.encoding import force_bytes
@@ -23,6 +26,8 @@ from core import testing as core_testing
 from core.models import AuditLog
 from core.testing import TwoFactorAdminTestMixin
 
+from . import captcha
+from . import forms as accounts_forms
 from .models import BannedContact, User, UserSession
 
 
@@ -1577,3 +1582,242 @@ class UserSessionTests(TestCase):
         resp = self.client.post(self.logout_others_url, follow=True)
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(len(resp.context["messages"]), 0)
+
+
+class TurnstileEnabledMixin:
+    """Включает капчу в тестах.
+
+    accounts.captcha выключает проверку, если в sys.argv есть "test",
+    поэтому для этих тестов аргументы подменяются, а ключи задаются
+    через override_settings. Боевое окружение так изменить нельзя.
+    """
+
+    def enable_captcha(self, site_key="0x4site", secret_key="0x4secret"):
+        import sys
+
+        argv_patch = mock.patch.object(sys, "argv", ["manage.py", "runserver"])
+        argv_patch.start()
+        self.addCleanup(argv_patch.stop)
+        return override_settings(
+            DEBUG=False,
+            TURNSTILE_ENABLED=True,
+            TURNSTILE_SITE_KEY=site_key,
+            TURNSTILE_SECRET_KEY=secret_key,
+        )
+
+
+class CaptchaSettingsTests(TestCase):
+    """Капча включается только при заданном секрете и вне DEBUG."""
+
+    def test_disabled_in_tests(self):
+        # Обычный режим автотестов: внешний сервис не нужен.
+        self.assertFalse(captcha.captcha_enabled())
+
+    def test_disabled_without_secret(self):
+        with override_settings(DEBUG=False, TURNSTILE_ENABLED=True, TURNSTILE_SECRET_KEY=""):
+            self.assertFalse(captcha.captcha_enabled())
+
+    def test_disabled_when_switched_off(self):
+        with override_settings(DEBUG=False, TURNSTILE_ENABLED=False, TURNSTILE_SECRET_KEY="s"):
+            self.assertFalse(captcha.captcha_enabled())
+
+    def test_disabled_in_debug(self):
+        with override_settings(DEBUG=True, TURNSTILE_ENABLED=True, TURNSTILE_SECRET_KEY="s"):
+            self.assertFalse(captcha.captcha_enabled())
+
+
+class CaptchaVerificationTests(TurnstileEnabledMixin, TestCase):
+    """Серверная проверка токена Turnstile."""
+
+    def setUp(self):
+        self.captcha_ctx = self.enable_captcha()
+        self.captcha_ctx.enable()
+        self.addCleanup(self.captcha_ctx.disable)
+
+    def _response(self, payload):
+        return mock.MagicMock(
+            __enter__=lambda self: self,
+            __exit__=lambda *args: None,
+            read=lambda: json.dumps(payload).encode("utf-8"),
+        )
+
+    def test_success_response_passes(self):
+        with mock.patch("accounts.captcha.urlopen", return_value=self._response({"success": True})):
+            self.assertTrue(captcha.verify_turnstile("token"))
+
+    def test_failure_response_is_rejected(self):
+        with mock.patch(
+            "accounts.captcha.urlopen",
+            return_value=self._response({"success": False, "error-codes": ["invalid-input"]}),
+        ):
+            self.assertFalse(captcha.verify_turnstile("token"))
+
+    def test_empty_token_is_rejected_without_network_call(self):
+        with mock.patch("accounts.captcha.urlopen") as urlopen:
+            self.assertFalse(captcha.verify_turnstile(""))
+            urlopen.assert_not_called()
+
+    def test_secret_and_ip_are_sent(self):
+        request = mock.Mock(
+            META={"HTTP_X_FORWARDED_FOR": "203.0.113.7, 10.0.0.1", "REMOTE_ADDR": "10.0.0.1"}
+        )
+        with mock.patch(
+            "accounts.captcha.urlopen", return_value=self._response({"success": True})
+        ) as urlopen:
+            self.assertTrue(captcha.verify_turnstile("token", request))
+        sent = urlopen.call_args.args[0].data.decode("utf-8")
+        self.assertIn("secret=0x4secret", sent)
+        self.assertIn("response=token", sent)
+        self.assertIn("remoteip=203.0.113.7", sent)
+
+    def test_verify_url_is_official_turnstile_endpoint(self):
+        self.assertEqual(
+            captcha.VERIFY_URL,
+            "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+        )
+
+    def test_network_failure_fails_closed(self):
+        # Недоступность Cloudflare не должна превращаться в обход капчи.
+        with mock.patch("accounts.captcha.urlopen", side_effect=URLError("no network")):
+            self.assertFalse(captcha.verify_turnstile("token"))
+
+    def test_malformed_response_fails_closed(self):
+        broken = mock.MagicMock(
+            __enter__=lambda self: self,
+            __exit__=lambda *args: None,
+            read=lambda: b"not json",
+        )
+        with mock.patch("accounts.captcha.urlopen", return_value=broken):
+            self.assertFalse(captcha.verify_turnstile("token"))
+
+
+class CaptchaFormIntegrationTests(TurnstileEnabledMixin, TestCase):
+    """Регистрация и сброс пароля требуют капчу, когда она включена."""
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.register_url = reverse("accounts:register")
+        self.reset_url = reverse("accounts:password_reset")
+        self.payload = {
+            "username": "captchauser",
+            "email": "captcha@test.local",
+            "phone": "+375290000123",
+            "password1": "S3cretPassw0rd!",
+            "password2": "S3cretPassw0rd!",
+        }
+
+    def test_register_page_renders_widget_and_script(self):
+        with self.enable_captcha():
+            response = self.client.get(self.register_url)
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode("utf-8")
+        self.assertIn("cf-turnstile", html)
+        self.assertIn('data-sitekey="0x4site"', html)
+        self.assertIn("https://challenges.cloudflare.com/turnstile/v0/api.js", html)
+
+    def test_registration_blocked_without_token(self):
+        with self.enable_captcha(), mock.patch.object(accounts_forms, "verify_turnstile") as verify:
+            response = self.client.post(self.register_url, self.payload)
+        verify.assert_not_called()
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("captcha", _form_errors(response))
+        self.assertFalse(User.objects.filter(username="captchauser").exists())
+
+    def test_registration_blocked_when_verification_fails(self):
+        with (
+            self.enable_captcha(),
+            mock.patch.object(accounts_forms, "verify_turnstile", return_value=False) as verify,
+        ):
+            response = self.client.post(
+                self.register_url, {**self.payload, "cf-turnstile-response": "bad"}
+            )
+        verify.assert_called_once()
+        self.assertIn("captcha", _form_errors(response))
+        self.assertFalse(User.objects.filter(username="captchauser").exists())
+
+    def test_registration_succeeds_with_valid_token(self):
+        with (
+            self.enable_captcha(),
+            mock.patch.object(accounts_forms, "verify_turnstile", return_value=True) as verify,
+        ):
+            response = self.client.post(
+                self.register_url, {**self.payload, "cf-turnstile-response": "good"}
+            )
+        verify.assert_called_once()
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "accounts/check_email.html")
+        self.assertTrue(User.objects.filter(username="captchauser").exists())
+
+    def test_password_reset_page_renders_widget(self):
+        with self.enable_captcha():
+            html = self.client.get(self.reset_url).content.decode("utf-8")
+        self.assertIn("cf-turnstile", html)
+
+    def test_password_reset_blocked_without_token(self):
+        user = User.objects.create_user(
+            username="resetme", email="resetme@test.local", password="Passw0rd123!"
+        )
+        with self.enable_captcha(), mock.patch.object(captcha, "verify_turnstile") as verify:
+            response = self.client.post(self.reset_url, {"email": user.email})
+        verify.assert_not_called()
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("captcha", _form_errors(response))
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_password_reset_sends_letter_with_valid_token(self):
+        user = User.objects.create_user(
+            username="resetme", email="resetme@test.local", password="Passw0rd123!"
+        )
+        with (
+            self.enable_captcha(),
+            mock.patch.object(accounts_forms, "verify_turnstile", return_value=True),
+        ):
+            response = self.client.post(
+                self.reset_url, {"email": user.email, "cf-turnstile-response": "good"}
+            )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_widget_absent_when_captcha_disabled(self):
+        # Без секрета проверка выключена — лишнего виджета и скрипта нет.
+        html = self.client.get(self.register_url).content.decode("utf-8")
+        self.assertNotIn("cf-turnstile", html)
+        self.assertNotIn("challenges.cloudflare.com", html)
+
+    def test_forms_work_without_captcha_in_tests(self):
+        # Обычный сценарий автотестов: капча выключена, регистрация идёт.
+        response = self.client.post(self.register_url, self.payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(User.objects.filter(username="captchauser").exists())
+
+
+class CaptchaContentSecurityPolicyTests(TestCase):
+    """CSP ослаблен только для challenges.cloudflare.com."""
+
+    def setUp(self):
+        self.directives = settings.CONTENT_SECURITY_POLICY["DIRECTIVES"]
+
+    def test_turnstile_allowed_in_script_and_frame(self):
+        origin = settings.TURNSTILE_ORIGIN
+        self.assertIn(origin, self.directives["script-src"])
+        self.assertIn(origin, self.directives["frame-src"])
+
+    def test_other_directives_not_weakened(self):
+        # Остальные директивы остались ровно такими же, как были до капчи.
+        self.assertEqual(self.directives["default-src"], ("'self'",))
+        self.assertEqual(self.directives["object-src"], ("'none'",))
+        self.assertEqual(self.directives["frame-ancestors"], ("'none'",))
+        self.assertEqual(self.directives["form-action"], ("'self'",))
+        self.assertEqual(self.directives["base-uri"], ("'self'",))
+        self.assertEqual(self.directives["style-src"], ("'self'", "cdn.jsdelivr.net"))
+        self.assertEqual(self.directives["img-src"], ("'self'", "data:"))
+        self.assertEqual(self.directives["connect-src"], ("'self'", "cdn.jsdelivr.net"))
+        self.assertEqual(self.directives["font-src"], ("'self'", "cdn.jsdelivr.net"))
+
+    def test_wildcards_not_introduced(self):
+        # '*' и 'unsafe-inline' в капча-зависимых директивах не появлялись.
+        for directive in ("script-src", "frame-src", "connect-src"):
+            for value in self.directives[directive]:
+                self.assertNotEqual(value, "*")
+                self.assertNotIn("unsafe-inline", value)

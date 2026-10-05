@@ -536,6 +536,39 @@ email-backend и отдельный кэш.
 
 Запуск вручную: вкладка Actions → `CI` → Run workflow.
 
+## Капча на регистрации и сбросе пароля (Cloudflare Turnstile)
+
+Боты не должны ни регистрировать аккаунты пачками, ни перебирать email в
+форме восстановления пароля, поэтому обе формы защищены капчей Turnstile.
+
+Как это работает:
+
+- клиент получает токен виджета `cf-turnstile`, браузер кладёт его в поле
+  `cf-turnstile-response`;
+- сервер (`accounts/captcha.py`) отправляет POST на
+  `https://challenges.cloudflare.com/turnstile/v0/siteverify` с секретом,
+  токеном и IP посетителя и принимает форму только при `"success": true`;
+- при сетевой ошибке проверка **не** пропускается (fail closed): иначе
+  недоступность Cloudflare была бы способом обойти капчу;
+- дополнительно обе формы уже ограничены `django-ratelimit`
+  (5 обращений в час с одного IP).
+
+Проверка включается только когда задан секрет и выключен `DEBUG`:
+
+```env
+TURNSTILE_ENABLED=True
+TURNSTILE_SITE_KEY=0x4AAAAAAA_site_key
+TURNSTILE_SECRET_KEY=0x4AAAAAAA_secret_key
+```
+
+Пока `TURNSTILE_SECRET_KEY` пуст (или включён `DEBUG`), поля капчи в формах
+нет — сайт работает как раньше. Автотесты капчу тоже не вызывают: она всегда
+выключена при запуске `manage.py test`.
+
+CSP: в `script-src` и `frame-src` добавлен только
+`https://challenges.cloudflare.com`, остальные директивы не тронуты
+(это проверяет `CaptchaContentSecurityPolicyTests`).
+
 ## Известные ограничения (за рамками учебного задания)
 
 - Оплата и доставка не реализуются реально — это платформа для поиска

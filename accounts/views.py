@@ -69,7 +69,7 @@ def register_view(request):
         return redirect("core:home")
 
     if request.method == "POST":
-        form = RegistrationForm(request.POST)
+        form = RegistrationForm(request.POST, request=request)
         if form.is_valid():
             email = form.cleaned_data["email"]
             phone = form.cleaned_data["phone"]
@@ -123,7 +123,7 @@ def register_view(request):
                     "Попробуйте зарегистрироваться ещё раз.",
                 )
     else:
-        form = RegistrationForm()
+        form = RegistrationForm(request=request)
 
     return render(request, "accounts/register.html", {"form": form})
 

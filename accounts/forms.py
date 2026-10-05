@@ -23,6 +23,7 @@ from django.contrib.auth.forms import (
     UserCreationForm,
 )
 
+from .captcha import TurnstileField, captcha_enabled, verify_turnstile
 from .models import BannedContact, SellerProfile, User
 
 PHONE_TAKEN_MSG = "Пользователь с таким номером телефона уже зарегистрирован."
@@ -102,9 +103,20 @@ class RegistrationForm(UserCreationForm):
         fields = ("username", "email", "phone")
 
     def __init__(self, *args, **kwargs):
+        self.request = kwargs.pop("request", None)
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
             field.widget.attrs["class"] = "form-control"
+        # Капча Turnstile: поле нужно только при фактическом ответе сервера,
+        # в DEBUG и тестах форма работает как раньше.
+        if captcha_enabled():
+            self.fields["captcha"] = TurnstileField()
+
+    def clean_captcha(self):
+        token = self.cleaned_data.get("captcha", "")
+        if not verify_turnstile(token, self.request):
+            raise forms.ValidationError("Подтвердите, что вы не робот.")
+        return token
 
     def validate_unique(self):
         # Email/телефон проверяются отдельно во view, чтобы ответ для
@@ -202,6 +214,22 @@ class StyledPasswordResetForm(PasswordResetForm):
             }
         ),
     )
+
+    def __init__(self, *args, **kwargs):
+        self.request = kwargs.pop("request", None)
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs.setdefault("class", "form-control")
+        # Сброс пароля тоже защищён капчей: иначе бот перебирает email и
+        # заваливает почту письмами.
+        if captcha_enabled():
+            self.fields["captcha"] = TurnstileField()
+
+    def clean_captcha(self):
+        token = self.cleaned_data.get("captcha", "")
+        if not verify_turnstile(token, self.request):
+            raise forms.ValidationError("Подтвердите, что вы не робот.")
+        return token
 
     def save(self, request, **kwargs):
         """Собрать письмо так же, как Django, но отправку отдать в очередь.

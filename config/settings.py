@@ -291,11 +291,15 @@ LOGGING = {
 }
 
 # --- Content Security Policy --------------------------------------------------
+# script-src и frame-src дополнены только challenges.cloudflare.com —
+# ради виджета капчи Turnstile; остальные директивы не ослаблены.
+TURNSTILE_ORIGIN = "https://challenges.cloudflare.com"
 CONTENT_SECURITY_POLICY = {
     "DIRECTIVES": {
         "default-src": ("'self'",),
         "style-src": ("'self'", "cdn.jsdelivr.net"),
-        "script-src": ("'self'", "cdn.jsdelivr.net"),
+        "script-src": ("'self'", "cdn.jsdelivr.net", TURNSTILE_ORIGIN),
+        "frame-src": ("'self'", TURNSTILE_ORIGIN),
         "img-src": ("'self'", "data:"),
         "font-src": ("'self'", "cdn.jsdelivr.net"),
         "connect-src": ("'self'", "cdn.jsdelivr.net"),
@@ -305,6 +309,13 @@ CONTENT_SECURITY_POLICY = {
         "object-src": ("'none'",),
     }
 }
+
+# --- Капча Cloudflare Turnstile (регистрация и сброс пароля) ------------------
+# Ключи из окружения. Проверка включается только когда секрет задан и
+# выключен DEBUG; в тестах она отключена всегда (см. accounts.captcha).
+TURNSTILE_ENABLED = config("TURNSTILE_ENABLED", default=True, cast=bool)
+TURNSTILE_SITE_KEY = config("TURNSTILE_SITE_KEY", default="")
+TURNSTILE_SECRET_KEY = config("TURNSTILE_SECRET_KEY", default="")
 
 # --- Двухфакторная аутентификация (django-otp) --------------------------------
 # Имя сервиса, которое показывает приложение-аутентификатор (Google
