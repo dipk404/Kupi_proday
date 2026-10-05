@@ -168,3 +168,33 @@ class BannedContact(models.Model):
 
     def __str__(self):
         return self.email or self.phone or f"BannedContact#{self.pk}"
+
+
+class UserSession(models.Model):
+    """Активная сессия пользователя: ключ сессии Django, IP и User-Agent.
+
+    Заполняется сигналом user_logged_in, поэтому список виден на странице
+    «Активные сессии» без изменений в коде входа. Ключ хранится так же, как
+    в самой django.contrib.sessions: без него нельзя завершить сессию
+    другого устройства (по отпечатку ключ обратно не восстановить).
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="sessions_log",
+        verbose_name="Пользователь",
+    )
+    session_key = models.CharField("Ключ сессии", max_length=40, unique=True, db_index=True)
+    ip_address = models.GenericIPAddressField("IP-адрес", null=True, blank=True)
+    user_agent = models.TextField("User-Agent", blank=True)
+    created_at = models.DateTimeField("Вход", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Сессия"
+        verbose_name_plural = "Сессии"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["user", "-created_at"], name="user_session_created_idx")]
+
+    def __str__(self):
+        return f"{self.user} @ {self.ip_address or 'unknown IP'}"

@@ -6,11 +6,12 @@ from django.contrib.auth.tokens import (
     PasswordResetTokenGenerator,
     default_token_generator,
 )
+from django.contrib.sessions.models import Session
 from django.core import mail
 from django.core.cache import cache
 from django.core.signing import Signer, b62_encode
 from django.db import IntegrityError
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.encoding import force_bytes
@@ -22,7 +23,7 @@ from core import testing as core_testing
 from core.models import AuditLog
 from core.testing import TwoFactorAdminTestMixin
 
-from .models import BannedContact, User
+from .models import BannedContact, User, UserSession
 
 
 def grant_admin_two_factor(user, confirmed=True):
@@ -1390,3 +1391,189 @@ class AdminTwoFactorTests(TestCase):
         resp = self.client.get(reverse("accounts:otp_setup"))
         self.assertEqual(resp.status_code, 302)
         self.assertIn(reverse("accounts:login"), resp["Location"])
+
+
+class UserSessionTests(TestCase):
+    """«Активные сессии»: учёт входов и выход со всех устройств."""
+
+    def setUp(self):
+        self.password = "AlicePass123!"
+        self.alice = User.objects.create_user(
+            username="alice@test.local",
+            email="alice@test.local",
+            password=self.password,
+            email_confirmed=True,
+        )
+        self.bob = User.objects.create_user(
+            username="bob@test.local",
+            email="bob@test.local",
+            password=self.password,
+            email_confirmed=True,
+        )
+        self.login_url = reverse("accounts:login")
+        self.sessions_url = reverse("accounts:sessions")
+        self.logout_others_url = reverse("accounts:logout_other_sessions")
+
+    def _login(self, client, user, ip="203.0.113.10", user_agent="Mozilla/5.0 (Windows NT 10.0)"):
+        return client.post(
+            self.login_url,
+            {"username": user.username, "password": self.password},
+            REMOTE_ADDR=ip,
+            HTTP_USER_AGENT=user_agent,
+        )
+
+    def _protected_url(self):
+        return reverse("accounts:settings")
+
+    def test_login_is_tracked_with_ip_and_user_agent(self):
+        self._login(self.client, self.alice, ip="198.51.100.7", user_agent="Firefox/140")
+        row = UserSession.objects.get(user=self.alice)
+        self.assertEqual(row.ip_address, "198.51.100.7")
+        self.assertEqual(row.user_agent, "Firefox/140")
+
+    def test_x_forwarded_for_wins_over_remote_addr(self):
+        # За nginx реальный IP приходит в X-Forwarded-For.
+        self.client.post(
+            self.login_url,
+            {"username": self.alice.username, "password": self.password},
+            REMOTE_ADDR="10.0.0.1",
+            HTTP_X_FORWARDED_FOR="198.51.100.9, 10.0.0.1",
+        )
+        self.assertEqual(UserSession.objects.get(user=self.alice).ip_address, "198.51.100.9")
+
+    def test_session_row_links_to_the_django_session(self):
+        self._login(self.client, self.alice)
+        row = UserSession.objects.get(user=self.alice)
+        # Ключ нужен, чтобы завершить сессию другого устройства, поэтому
+        # хранится он так же, как в самой django.contrib.sessions.
+        self.assertEqual(row.session_key, self.client.session.session_key)
+        self.assertTrue(Session.objects.filter(session_key=row.session_key).exists())
+
+    def test_two_clients_create_two_rows(self):
+        self._login(self.client, self.alice)
+        other = Client()
+        self._login(other, self.alice, ip="198.51.100.55", user_agent="iPhone")
+        self.assertEqual(UserSession.objects.filter(user=self.alice).count(), 2)
+
+    def test_logout_removes_only_its_own_row(self):
+        self._login(self.client, self.alice)
+        other = Client()
+        self._login(other, self.alice)
+        current_key = self.client.session.session_key
+        other_key = other.session.session_key
+
+        self.client.post(reverse("accounts:logout"))
+
+        keys = set(
+            UserSession.objects.filter(user=self.alice).values_list("session_key", flat=True)
+        )
+        self.assertNotIn(current_key, keys)
+        self.assertIn(other_key, keys)
+        self.assertEqual(len(keys), 1)
+
+    def test_sessions_page_requires_login(self):
+        resp = self.client.get(self.sessions_url)
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn(self.login_url, resp["Location"])
+
+    def test_sessions_page_lists_sessions_and_marks_current(self):
+        self._login(self.client, self.alice, user_agent="Текущий браузер")
+        other = Client()
+        self._login(other, self.alice, ip="198.51.100.55", user_agent="Другой телефон")
+
+        resp = self.client.get(self.sessions_url)
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Текущий браузер")
+        self.assertContains(resp, "Другой телефон")
+        self.assertContains(resp, "198.51.100.55")
+        self.assertContains(resp, "Текущая")
+        # Ключ сессии в HTML не попадает.
+        self.assertNotContains(resp, other.session.session_key)
+        self.assertNotContains(resp, self.client.session.session_key)
+
+    def test_sessions_page_available_to_regular_users(self):
+        self._login(self.client, self.alice)
+        self.assertFalse(self.alice.is_admin_role)
+        self.assertEqual(self.client.get(self.sessions_url).status_code, 200)
+
+    def test_logout_others_requires_post(self):
+        self._login(self.client, self.alice)
+        resp = self.client.get(self.logout_others_url)
+        self.assertEqual(resp.status_code, 405)
+
+    def test_logout_others_kills_other_sessions_but_keeps_current(self):
+        self._login(self.client, self.alice)
+        other = Client()
+        self._login(other, self.alice)
+
+        resp = self.client.post(self.logout_others_url)
+
+        self.assertEqual(resp.status_code, 302)
+        # Текущая сессия жива.
+        self.assertEqual(self.client.get(self.sessions_url).status_code, 200)
+        # Сессия другого устройства больше не авторизует.
+        self.assertEqual(other.get(self._protected_url()).status_code, 302)
+        self.assertNotIn("_auth_user_id", other.session)
+        # И исчезла из списка.
+        self.assertEqual(UserSession.objects.filter(user=self.alice).count(), 1)
+
+    def test_logout_others_is_written_to_audit_log(self):
+        self._login(self.client, self.alice)
+        other = Client()
+        self._login(other, self.alice)
+
+        self.client.post(self.logout_others_url)
+
+        entry = AuditLog.objects.filter(action="account.logout_other_sessions").latest("created_at")
+        self.assertEqual(entry.actor, self.alice)
+        self.assertEqual(entry.details.get("sessions_terminated"), 1)
+
+    def test_logout_everywhere_including_current_device(self):
+        self._login(self.client, self.alice)
+        other = Client()
+        self._login(other, self.alice)
+
+        resp = self.client.post(self.logout_others_url, {"logout_key": "current"})
+
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(UserSession.objects.filter(user=self.alice).count(), 0)
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertNotIn("_auth_user_id", other.session)
+
+    def test_cannot_kill_sessions_of_other_user(self):
+        self._login(self.client, self.alice)
+        bob_client = Client()
+        self._login(bob_client, self.bob)
+        bob_key = bob_client.session.session_key
+        self.assertTrue(Session.objects.filter(session_key=bob_key).exists())
+
+        self.client.post(self.logout_others_url)
+
+        self.assertTrue(Session.objects.filter(session_key=bob_key).exists())
+        self.assertEqual(UserSession.objects.filter(user=self.bob).count(), 1)
+        self.assertEqual(bob_client.get(self._protected_url()).status_code, 200)
+
+    def test_stale_row_is_purged_from_the_list(self):
+        # Запись о сессии, которой уже нет в django.contrib.sessions
+        # (например, база почищена вручную или сессия истекла), не должна
+        # висеть в списке как живая.
+        UserSession.objects.create(
+            user=self.alice,
+            session_key="S" * 40,
+            ip_address="198.51.100.1",
+        )
+        self._login(self.client, self.alice)
+
+        self.client.get(self.sessions_url)
+
+        keys = list(
+            UserSession.objects.filter(user=self.alice).values_list("session_key", flat=True)
+        )
+        self.assertNotIn("S" * 40, keys)
+
+    def test_no_message_when_nothing_to_terminate(self):
+        self._login(self.client, self.alice)
+        resp = self.client.post(self.logout_others_url, follow=True)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.context["messages"]), 0)

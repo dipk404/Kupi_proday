@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Активные сессии — Купи-Продай{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-9">
+    <div class="card shadow-sm">
+      <div class="card-body p-4">
+        <h1 class="h4 mb-3">Активные сессии</h1>
+        <p class="text-muted">
+          Здесь показаны все устройства, с которых выполнен вход в аккаунт.
+          Если устройства не узнаёте — завершите его сессию: пароль и вход
+          на этом устройстве больше не будут работать.
+        </p>
+
+        {% if other_sessions %}
+          <form method="post" action="{% url 'accounts:logout_other_sessions' %}" class="mb-4">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-danger">
+              Выйти на всех других устройствах ({{ other_sessions|length }})
+            </button>
+          </form>
+        {% endif %}
+
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead>
+              <tr>
+                <th scope="col">Устройство</th>
+                <th scope="col">IP-адрес</th>
+                <th scope="col">Вход</th>
+                <th scope="col"><span class="visually-hidden">Статус</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in sessions %}
+                <tr{% if row.is_current %} class="table-active"{% endif %}>
+                  <td>
+                    {{ row.user_agent|default:"Неизвестное устройство"|truncatechars:80 }}
+                    {% if row.is_current %}
+                      <span class="badge bg-success ms-1">Текущая</span>
+                    {% endif %}
+                  </td>
+                  <td>{{ row.ip_address|default:"—" }}</td>
+                  <td>{{ row.created_at|date:"d.m.Y H:i" }}</td>
+                  <td class="text-end">
+                    {% if not row.is_current %}
+                      <form method="post" action="{% url 'accounts:logout_other_sessions' %}">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm btn-outline-secondary">
+                          Завершить
+                        </button>
+                      </form>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="4" class="text-center text-muted py-4">
+                    Активных сессий не найдено.
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <hr>
+
+        <h2 class="h6">Завершить сессии на всех устройствах, включая текущее</h2>
+        <p class="text-muted small">
+          После этого потребуется войти заново на этом устройстве.
+        </p>
+        <form method="post" action="{% url 'accounts:logout_other_sessions' %}">
+          {% csrf_token %}
+          <input type="hidden" name="logout_key" value="current">
+          <button type="submit" class="btn btn-outline-danger">
+            Выйти на всех устройствах
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

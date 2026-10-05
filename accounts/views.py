@@ -58,8 +58,9 @@ from .forms import (
     TOTPVerifyForm,
     UserProfileForm,
 )
-from .models import BannedContact, User
+from .models import BannedContact, User, UserSession
 from .permissions import AdminRequiredMixin, admin_required
+from .sessions import current_session_key, drop_sessions, prune_dead_sessions
 
 logger = logging.getLogger("accounts")
 
@@ -873,3 +874,78 @@ def otp_disable_view(request):
         "accounts/otp_disable.html",
         {"form": form, "device_count": device_count},
     )
+
+
+@login_required
+def sessions_view(request):
+    """«Активные сессии»: где пользователь сейчас залогинен.
+
+    Список формируется сигналом user_logged_in, поэтому здесь только
+    чтение. Перед показом подчищаются записи об истёкших сессиях.
+    """
+    current = current_session_key(request)
+    sessions = UserSession.objects.filter(user=request.user)
+    prune_dead_sessions(sessions)
+    rows = [
+        {
+            "is_current": row.session_key == current,
+            "user_agent": row.user_agent,
+            "ip_address": row.ip_address,
+            "created_at": row.created_at,
+        }
+        for row in sessions
+    ]
+    return render(
+        request,
+        "accounts/sessions.html",
+        {
+            "sessions": rows,
+            "other_sessions": [row for row in rows if not row["is_current"]],
+            "current_fingerprint": current,
+        },
+    )
+
+
+@login_required
+@require_POST
+def logout_other_sessions_view(request):
+    """Выход со всех устройств, кроме текущего.
+
+    Текущая сессия по умолчанию сохраняется: иначе после нажатия кнопки
+    пользователь терял бы доступ к сайту до повторного входа. Чтобы
+    разлогинить и текущее устройство, на странице есть отдельная форма
+    (logout_key=current).
+    """
+    logout_everywhere = request.POST.get("logout_key") == "current"
+    user = request.user
+    others = UserSession.objects.filter(user=user).exclude(session_key=current_session_key(request))
+    message = (
+        "Вы вышли из системы на всех устройствах."
+        if logout_everywhere
+        else "Вы вышли из системы на всех других устройствах."
+    )
+
+    terminated = drop_sessions(others, others.values_list("session_key", flat=True))
+
+    if logout_everywhere:
+        # Свою сессию завершает сам Django: удалять её запись вручную
+        # нельзя — SessionMiddleware прервёт запрос (SessionInterrupted).
+        # logout() шлёт user_logged_out, и учёт убирает свою строку.
+        terminated += 1
+
+    if terminated:
+        # Аудит пишется до logout(): после него request.user уже аноним.
+        log_action(
+            request,
+            "account.logout_other_sessions",
+            user,
+            sessions_terminated=terminated,
+        )
+
+    if logout_everywhere:
+        logout(request)
+
+    if terminated:
+        messages.success(request, message)
+
+    return redirect("accounts:sessions")
