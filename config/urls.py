@@ -8,6 +8,7 @@ admin_path = config("ADMIN_URL", default="admins/")
 
 urlpatterns = [
     path(admin_path, admin.site.urls),
+    path("api/", include("api.urls")),
     path("accounts/", include("accounts.urls")),
     path("ads/", include("ads.urls")),
     path("requests/", include("buyrequests.urls")),

@@ -355,3 +355,46 @@ if "test" in sys.argv:
     CELERY_TASK_EAGER_PROPAGATES = True
     CELERY_BROKER_URL = "memory://"
     CELERY_RESULT_BACKEND = "cache+memory://"
+
+# --- REST Framework (публичное API) --------------------------------------------
+INSTALLED_APPS += ["rest_framework", "drf_spectacular", "api"]
+
+# Права по умолчанию — минимальные: чтение публичное, запись только
+# аутентифицированным (конкретные проверки — в api/permissions.py).
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.SessionAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_PAGINATION_CLASS": "api.pagination.ApiPagination",
+    "PAGE_SIZE": 20,
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+        "api.throttles.WriteRateThrottle",
+    ],
+    # Лимиты частоты: гостю, авторизованному пользователю и — отдельно —
+    # изменяющим запросам (POST/PUT/PATCH/DELETE).
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "120/hour",
+        "user": "1000/hour",
+        "write": "30/hour",
+    },
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "EXCEPTION_HANDLER": "api.exceptions.api_exception_handler",
+    "DATETIME_FORMAT": "iso-8601",
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Купи-Продай API",
+    "DESCRIPTION": (
+        "Публичное API: чтение объявлений и запросов, создание и правка "
+        "своих объектов. Контактные данные видны только владельцу и "
+        "администратору."
+    ),
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "SCHEMA_PATH_PREFIX": "/api",
+    "COMPONENT_SPLIT_REQUEST": True,
+    "SORT_OPERATIONS": False,
+}

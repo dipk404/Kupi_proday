@@ -17,3 +17,6 @@ django-otp==1.7.3
 qrcode==8.2
 # Очередь письм и фоновая уборка неподтверждённых аккаунтов (Celery + Redis из docker-compose).
 celery==5.6.3
+# Публичное REST API и OpenAPI-схема.
+djangorestframework==3.18.1
+drf-spectacular==0.30.0

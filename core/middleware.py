@@ -133,7 +133,9 @@ class BannedUserRestrictionMiddleware:
                 view_name = None
             if (
                 view_name not in ALLOWED_VIEW_NAMES_WHILE_BANNED
-                and not request.path_info.startswith(("/static/", "/media/"))
+                # /api/ пропускаем: там ответ должен быть JSON (403), а не
+                # редирект на главную. Право проверяет api.permissions.NotBanned.
+                and not request.path_info.startswith(("/static/", "/media/", "/api/"))
             ):
                 if user.is_blocked:
                     message = "Ваш аккаунт заблокирован администрацией."
