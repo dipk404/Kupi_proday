@@ -12,7 +12,7 @@ from unittest import mock
 from django.core.cache import cache
 from django.core.management import call_command
 from django.db import DatabaseError, IntegrityError, connection
-from django.test import RequestFactory, TestCase
+from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -23,6 +23,13 @@ from buyrequests.models import BuyRequest, RequestStatus
 from core.audit import log_action
 from core.forms import CategoryLeafChoiceField
 from core.models import AuditLog, Category
+from core.templatetags.ui_tags import (
+    FALLBACK_BADGE_CLASS,
+    STATUS_BADGE_CLASSES,
+    percentage_class,
+    percentage_tone,
+    status_class,
+)
 from core.testing import TwoFactorAdminTestMixin, wrap_force_login
 from core.units import (
     are_compatible,
@@ -32,7 +39,7 @@ from core.units import (
     format_volume,
     to_base,
 )
-from deals.models import Deal
+from deals.models import Deal, DealStatus
 from matching.models import Match, MatchStatus
 from notifications.models import Notification, NotificationType
 
@@ -555,3 +562,137 @@ class HealthzTests(TestCase):
         body = self.client.get(reverse("core:healthz")).content.decode()
         self.assertNotIn("mysql", body.lower())
         self.assertNotIn("password", body.lower())
+
+
+class UiTagsTests(SimpleTestCase):
+    """
+    Словарь «состояние → цвет» — единственный источник правды о цветах
+    статусов: все шаблоны берут класс отсюда.
+    """
+
+    def test_every_project_status_has_a_colour(self):
+        statuses = {
+            *(choice.value for choice in AdStatus),
+            *(choice.value for choice in RequestStatus),
+            *(choice.value for choice in MatchStatus),
+            *(choice.value for choice in DealStatus),
+        }
+        for status in statuses:
+            with self.subTest(status=status):
+                self.assertIn(status, STATUS_BADGE_CLASSES)
+
+    def test_known_colours(self):
+        self.assertEqual(status_class("published"), "text-bg-success")
+        self.assertEqual(status_class("moderation"), "text-bg-warning")
+        self.assertEqual(status_class("rejected"), "text-bg-danger")
+        self.assertEqual(status_class("archived"), "text-bg-secondary")
+        self.assertEqual(status_class("found"), "text-bg-primary")
+        self.assertEqual(status_class("notified"), "text-bg-info")
+        self.assertEqual(status_class("confirmed"), "text-bg-success")
+        self.assertEqual(status_class("registered"), "text-bg-primary")
+
+    def test_unknown_status_falls_back_to_neutral(self):
+        self.assertEqual(status_class("что-то новое"), FALLBACK_BADGE_CLASS)
+        self.assertEqual(status_class(None), FALLBACK_BADGE_CLASS)
+
+    def test_percentage_tones(self):
+        self.assertEqual(percentage_tone(100), "success")
+        self.assertEqual(percentage_tone(75), "success")
+        self.assertEqual(percentage_tone(50), "warning")
+        self.assertEqual(percentage_tone(25), "danger")
+        self.assertEqual(percentage_tone("не число"), "danger")
+
+    def test_percentage_class_wraps_tone(self):
+        self.assertEqual(percentage_class(100), "text-bg-success")
+        self.assertEqual(percentage_class(50), "text-bg-warning")
+
+
+class StatusBadgeRenderingTests(TwoFactorAdminTestMixin, TestCase):
+    """Все страницы со статусными бейджами рендерятся и берут цвет из словаря."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = User.objects.create_user(
+            username="badge_admin",
+            email="badge_admin@test.local",
+            password="BadgeAdmin123!",
+            is_staff=True,
+            is_superuser=True,
+        )
+        cls.trader = User.objects.create_user(
+            username="badge_trader",
+            email="badge_trader@test.local",
+            password="BadgeTrader123!",
+        )
+        ad = Ad.objects.create(
+            seller=cls.trader,
+            product_name="Пшеница",
+            volume=100,
+            unit="kg",
+            price=50,
+            payment_method="cash",
+            contact="+375000000010",
+            status=AdStatus.MODERATION,
+        )
+        buy_request = BuyRequest.objects.create(
+            buyer=cls.trader,
+            product_name="Пшеница",
+            volume=80,
+            unit="kg",
+            price_min=40,
+            price_max=60,
+            payment_method="cash",
+            contact="+375000000011",
+            status=RequestStatus.ACTIVE,
+        )
+        Match.objects.create(
+            ad=ad,
+            request=buy_request,
+            status=MatchStatus.FOUND,
+            match_percentage=75,
+            mismatches={},
+        )
+
+    def test_pages_with_status_badges_render(self):
+        urls = [
+            reverse("ads:list"),
+            reverse("buyrequests:list"),
+            reverse("matching:list"),
+            reverse("notifications:list"),
+            reverse("ads:moderation"),
+            reverse("buyrequests:moderation"),
+            reverse("accounts:user_list"),
+            reverse("accounts:sessions"),
+        ]
+        for url in urls:
+            with self.subTest(url=url):
+                self.client.force_login(self.admin)
+                self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_moderation_badge_uses_shared_palette(self):
+        Ad.objects.create(
+            seller=self.trader,
+            product_name="Рожь",
+            volume=100,
+            unit="kg",
+            price=50,
+            payment_method="cash",
+            contact="+375000000012",
+            status=AdStatus.ARCHIVED,
+            has_pending_complaint=True,
+        )
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("ads:moderation"))
+        self.assertContains(resp, status_class("new"))
+        self.assertContains(resp, status_class("complaint"))
+
+    def test_match_status_badge_uses_shared_palette(self):
+        self.client.force_login(self.trader)
+        resp = self.client.get(reverse("matching:list"))
+        self.assertContains(resp, status_class("found"))
+        self.assertContains(resp, percentage_class(75))
+
+    def test_user_state_badge_uses_shared_palette(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("accounts:user_list"))
+        self.assertContains(resp, status_class("active"))

@@ -826,3 +826,76 @@ class MatchIdorTests(TestCase):
         self.assertEqual(get_resp.status_code, 405)
         self.match.refresh_from_db()
         self.assertFalse(self.match.seller_confirmed)
+
+
+class MatchDetailRowsTests(TestCase):
+    """
+    Таблица сравнения строится во view как список строк: у каждой строки
+    есть значения обеих сторон и отметка о совпадении.
+    """
+
+    def setUp(self):
+        self.ad, self.req = make_pair(
+            ad_volume=Decimal("100"),
+            ad_unit="kg",
+            ad_price=Decimal("50"),
+            req_volume=Decimal("60"),
+            req_unit="kg",
+            price_min=Decimal("40"),
+            price_max=Decimal("60"),
+            seller="rows",
+            buyer="rows",
+        )
+        self.match = Match.objects.create(
+            ad=self.ad,
+            request=self.req,
+            status=MatchStatus.FOUND,
+            match_percentage=75,
+            mismatches={},
+        )
+        self.url = reverse("matching:detail", args=[self.match.pk])
+
+    def _rows(self):
+        self.client.force_login(self.ad.seller)
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.status_code, 200)
+        return resp.context["rows"]
+
+    def test_all_criteria_are_rendered_as_rows(self):
+        self.assertEqual(
+            [row["name"] for row in self._rows()],
+            ["product_name", "volume", "price", "payment_method"],
+        )
+
+    def test_row_shows_both_sides(self):
+        volume_row = next(row for row in self._rows() if row["name"] == "volume")
+        self.assertEqual(volume_row["buyer"], "60.000 кг")
+        self.assertEqual(volume_row["seller"], "100.000 кг")
+        self.assertTrue(volume_row["matched"])
+
+    def test_mismatch_is_flagged_with_a_note(self):
+        self.match.mismatches = {
+            "price": {
+                "buyer": "40–60 руб.",
+                "seller": "90 руб.",
+                "note": "разные единицы измерения",
+            }
+        }
+        self.match.save(update_fields=["mismatches"])
+        price_row = next(row for row in self._rows() if row["name"] == "price")
+        self.assertFalse(price_row["matched"])
+        self.assertEqual(price_row["note"], "разные единицы измерения")
+
+    def test_converted_volume_is_shown_in_the_note(self):
+        self.ad.unit, self.req.unit = "t", "kg"
+        self.ad.volume, self.req.volume = Decimal("0.5"), Decimal("300")
+        self.ad.save(update_fields=["volume", "unit"])
+        self.req.save(update_fields=["volume", "unit"])
+        volume_row = next(row for row in self._rows() if row["name"] == "volume")
+        self.assertEqual(volume_row["note"], "пересчитано: 0.500 т = 500 кг")
+
+    def test_matched_count_is_passed_to_template(self):
+        self.client.force_login(self.ad.seller)
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.context["matched_count"], len(resp.context["rows"]))
+        self.assertContains(resp, "Совпадает 4 из 4 параметров")

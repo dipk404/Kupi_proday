@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load ui_tags %}
 {% block title %}Пользователи — Купи-Продай{% endblock %}
 
 {% block content %}
@@ -59,17 +60,17 @@
           <td class="text-nowrap">{{ u.phone|default:"—" }}</td>
           <td class="text-nowrap">
             {{ u.get_role_display }}
-            {% if u.is_superuser %}<span class="badge text-bg-dark ms-1">суперпользователь</span>{% endif %}
+            {% if u.is_superuser %}<span class="badge {{ 'superuser'|status_class }} ms-1">суперпользователь</span>{% endif %}
           </td>
           <td class="text-nowrap">
             {% if u.is_blocked %}
-              <span class="badge text-bg-danger">заблокирован</span>
+              <span class="badge {{ 'blocked'|status_class }}">заблокирован</span>
             {% elif u.is_currently_banned %}
-              <span class="badge text-bg-warning">в бане</span>
+              <span class="badge {{ 'banned'|status_class }}">в бане</span>
             {% elif u.is_active %}
-              <span class="badge text-bg-success">активен</span>
+              <span class="badge {{ 'active'|status_class }}">активен</span>
             {% else %}
-              <span class="badge text-bg-secondary">неактивен</span>
+              <span class="badge {{ 'inactive'|status_class }}">неактивен</span>
             {% endif %}
           </td>
           <td class="text-nowrap small">{{ u.date_joined|date:"d.m.Y" }}</td>

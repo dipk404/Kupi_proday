@@ -105,11 +105,89 @@ def match_owner_required(view_func):
     return wrapper
 
 
+def _comparison_rows(match, converted):
+    """
+    Строки сравнения «параметр ↔ покупатель ↔ продавец» для Экрана 4.
+
+    Раньше эта таблица была собрана в шаблоне четырьмя почти одинаковыми
+    блоками {% if %}/{% else %} (около 65 строк разметки), где логика
+    показа и тексты живут вперемешку. Здесь каждая строка получает
+    одинаковый вид, а шаблон только рисует список.
+
+    Поля строки:
+        name        — ключ критерия в Match.mismatches;
+        label       — название параметра для левой колонки;
+        buyer       — значение покупателя (запрос);
+        seller      — значение продавца (объявление);
+        note        — пояснение: пересчёт единиц или причина расхождения;
+        matched     — совпадают ли значения по этому критерию.
+    """
+    ad, request_ = match.ad, match.request
+    mismatches = match.mismatches or {}
+
+    def row(name, label, buyer, seller, note=""):
+        mismatch = mismatches.get(name) or {}
+        return {
+            "name": name,
+            "label": label,
+            "buyer": buyer,
+            "seller": seller,
+            "note": note or mismatch.get("note", ""),
+            "matched": name not in mismatches,
+        }
+
+    volume_row = row(
+        "volume",
+        "Объём",
+        f"{request_.volume} {request_.get_unit_display()}",
+        f"{ad.volume} {ad.get_unit_display()}",
+    )
+    if converted:
+        volume_row["note"] = (
+            f"пересчитано: {ad.volume} {ad.get_unit_display()} = "
+            f"{converted['ad_volume_base']} {converted['base_unit']}"
+        )
+
+    price_row = row(
+        "price",
+        "Цена, руб.",
+        f"{request_.price_min}–{request_.price_max}",
+        f"{ad.price} за {ad.get_unit_display()}",
+    )
+    price_mismatch = mismatches.get("price") or {}
+    if price_mismatch.get("converted_seller"):
+        price_row["note"] = f"в единицах покупателя: {price_mismatch['converted_seller']}"
+    elif converted:
+        price_row["note"] = (
+            f"в единицах покупателя: {converted['ad_price_in_request_unit']} руб."
+            f"/{request_.get_unit_display()}"
+        )
+
+    return [
+        row(
+            "product_name",
+            "Наименование товара",
+            request_.product_name,
+            ad.product_name,
+        ),
+        volume_row,
+        price_row,
+        row(
+            "payment_method",
+            "Форма оплаты",
+            request_.get_payment_method_display(),
+            ad.get_payment_method_display(),
+        ),
+    ]
+
+
 @match_owner_required
 def match_detail_view(request, pk, match):
     show_contact = request.GET.get("show_contact") == "1"
     actor_side = "seller" if request.user.id == match.ad.seller_id else "buyer"
     other_side = "buyer" if actor_side == "seller" else "seller"
+    converted = _conversion_context(match.ad, match.request)
+    rows = _comparison_rows(match, converted)
     return render(
         request,
         "matching/match_detail.html",
@@ -118,7 +196,9 @@ def match_detail_view(request, pk, match):
             "show_contact": show_contact,
             "actor_side_confirmed": getattr(match, f"{actor_side}_confirmed"),
             "other_side_confirmed": getattr(match, f"{other_side}_confirmed"),
-            "converted": _conversion_context(match.ad, match.request),
+            "converted": converted,
+            "rows": rows,
+            "matched_count": sum(1 for row in rows if row["matched"]),
         },
     )
 

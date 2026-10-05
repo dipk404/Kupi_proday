@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static ui_tags %}
 {% block title %}Уведомления — Купи-Продай{% endblock %}
 
 {% block content %}
@@ -29,7 +29,7 @@
         <button type="submit"
            class="p-0 m-0 border-0 bg-transparent text-start w-100">
           <div>
-            {% if not notif.is_read %}<span class="badge bg-dark me-2">новое</span>{% endif %}
+            {% if not notif.is_read %}<span class="badge {{ 'unread'|status_class }} me-2">новое</span>{% endif %}
             <span class="{% if not notif.is_read %}fw-semibold{% endif %}">{{ notif.text }}</span>
             <div class="text-muted small mt-1">{{ notif.get_notif_type_display }} · {{ notif.created_at|date:"d.m.Y H:i" }}</div>
           </div>
