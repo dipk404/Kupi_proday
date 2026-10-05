@@ -763,7 +763,7 @@ class UserListViewTests(TwoFactorAdminTestMixin, TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertTrue(resp.context["is_paginated"])
         self.assertEqual(resp.context["page_obj"].paginator.per_page, 10)
-        self.assertContains(resp, "Страница 1 из")
+        self.assertContains(resp, 'aria-current="page"')
         second = self.client.get(self.url, {"page_size": 10, "page": 2})
         self.assertEqual(second.context["page_obj"].number, 2)
 

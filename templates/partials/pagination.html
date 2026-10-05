@@ -1,20 +1,42 @@
 {% if is_paginated %}
 {% load static %}
-{% with ps=page_size|default:10 %}
-<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
-  <div class="d-flex align-items-center gap-2">
-    {% if page_obj.has_previous %}
-      <a class="btn btn-outline-secondary btn-sm" href="?page={{ page_obj.previous_page_number }}{% for key, value in request.GET.items %}{% if key != "page" %}&{{ key|urlencode }}={{ value|urlencode }}{% endif %}{% endfor %}">&lt;</a>
-    {% else %}
-      <span class="btn btn-outline-secondary btn-sm disabled">&lt;</span>
-    {% endif %}
-    <span class="small">Страница {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}</span>
-    {% if page_obj.has_next %}
-      <a class="btn btn-outline-secondary btn-sm" href="?page={{ page_obj.next_page_number }}{% for key, value in request.GET.items %}{% if key != "page" %}&{{ key|urlencode }}={{ value|urlencode }}{% endif %}{% endfor %}">&gt;</a>
-    {% else %}
-      <span class="btn btn-outline-secondary btn-sm disabled">&gt;</span>
-    {% endif %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mt-3">
+  <div class="small text-muted">
+    Показано
+    <strong>{{ page_obj.start_index }}&ndash;{{ page_obj.end_index }}</strong>
+    из {{ page_obj.paginator.count }}
   </div>
+  <nav aria-label="Постраничная навигация">
+    <ul class="pagination pagination-sm mb-0">
+      <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
+        {% if page_obj.has_previous %}
+          <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% for key, value in request.GET.items %}{% if key != "page" %}&amp;{{ key|urlencode }}={{ value|urlencode }}{% endif %}{% endfor %}" aria-label="Предыдущая">&laquo;</a>
+        {% else %}
+          <span class="page-link">&laquo;</span>
+        {% endif %}
+      </li>
+      {% for number in page_window %}
+        {% if number %}
+          {% if number == page_obj.number %}
+            <li class="page-item active" aria-current="page"><span class="page-link">{{ number }}</span></li>
+          {% else %}
+            <li class="page-item">
+              <a class="page-link" href="?page={{ number }}{% for key, value in request.GET.items %}{% if key != "page" %}&amp;{{ key|urlencode }}={{ value|urlencode }}{% endif %}{% endfor %}">{{ number }}</a>
+            </li>
+          {% endif %}
+        {% else %}
+          <li class="page-item disabled"><span class="page-link">&hellip;</span></li>
+        {% endif %}
+      {% endfor %}
+      <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
+        {% if page_obj.has_next %}
+          <a class="page-link" href="?page={{ page_obj.next_page_number }}{% for key, value in request.GET.items %}{% if key != "page" %}&amp;{{ key|urlencode }}={{ value|urlencode }}{% endif %}{% endfor %}" aria-label="Следующая">&raquo;</a>
+        {% else %}
+          <span class="page-link">&raquo;</span>
+        {% endif %}
+      </li>
+    </ul>
+  </nav>
   <form method="get" class="d-flex align-items-center gap-2 small">
     {% for key, value in request.GET.items %}
       {% if key != "page_size" and key != "page" %}
@@ -22,13 +44,12 @@
       {% endif %}
     {% endfor %}
     <label class="mb-0">Записей на странице:</label>
-    <select name="page_size" class="form-select form-select-sm w-auto page-size-select">
-      <option value="10" {% if ps == 10 %}selected{% endif %}>10</option>
-      <option value="20" {% if ps == 20 %}selected{% endif %}>20</option>
-      <option value="50" {% if ps == 50 %}selected{% endif %}>50</option>
+    <select name="page_size" class="form-select form-select-sm w-auto page-size-select" aria-label="Записей на странице">
+      {% for size in page_sizes %}
+        <option value="{{ size }}" {% if size == page_size %}selected{% endif %}>{{ size }}</option>
+      {% endfor %}
     </select>
   </form>
 </div>
 <script src="{% static 'js/pagination.js' %}"></script>
-{% endwith %}
 {% endif %}

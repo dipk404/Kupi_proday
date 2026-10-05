@@ -44,6 +44,7 @@ class BuyRequestListView(FilterListView):
     owner_field = "buyer"
     public_status = RequestStatus.ACTIVE
     filter_form_class = BuyRequestFilterForm
+    list_url_name = "buyrequests:list"
     status_choices = RequestStatus
     default_status = "active"
 
@@ -322,11 +323,6 @@ class RequestModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
             .select_related("buyer")
             .distinct()
         )
-
-    def get_context_data(self, **kwargs):
-        ctx = super().get_context_data(**kwargs)
-        ctx["page_size"] = self.get_page_size()
-        return ctx
 
 
 @require_POST

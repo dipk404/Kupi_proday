@@ -53,6 +53,7 @@ class AdListView(FilterListView):
     owner_field = "seller"
     public_status = AdStatus.PUBLISHED
     filter_form_class = AdFilterForm
+    list_url_name = "ads:list"
     status_choices = AdStatus
     default_status = "published"
 
@@ -330,11 +331,6 @@ class AdModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
             .select_related("seller")
             .distinct()
         )
-
-    def get_context_data(self, **kwargs):
-        ctx = super().get_context_data(**kwargs)
-        ctx["page_size"] = self.get_page_size()
-        return ctx
 
 
 @require_POST

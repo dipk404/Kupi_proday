@@ -54,11 +54,6 @@ class MatchListView(LoginRequiredMixin, PageSizeMixin, ListView):
     template_name = "matching/match_list.html"
     context_object_name = "matches"
 
-    def get_context_data(self, **kwargs):
-        ctx = super().get_context_data(**kwargs)
-        ctx["page_size"] = self.get_page_size()
-        return ctx
-
     def get_queryset(self):
         user = self.request.user
         return Match.objects.filter(Q(ad__seller=user) | Q(request__buyer=user)).select_related(

@@ -44,16 +44,59 @@ class PageSizeMixin:
     """Миксин: пагинация из GET-параметра page_size."""
 
     PAGE_SIZES = (10, 20, 50)
+    DEFAULT_PAGE_SIZE = 10
 
     def get_page_size(self):
         try:
-            size = int(self.request.GET.get("page_size", 10))
+            size = int(self.request.GET.get("page_size", self.DEFAULT_PAGE_SIZE))
         except TypeError, ValueError:
-            size = 10
-        return size if size in self.PAGE_SIZES else 10
+            size = self.DEFAULT_PAGE_SIZE
+        return size if size in self.PAGE_SIZES else self.DEFAULT_PAGE_SIZE
 
     def get_paginate_by(self, queryset):
         return self.get_page_size()
+
+    def get_context_data(self, **kwargs):
+        """
+        Кладёт в контекст всё, что нужно partials/pagination.html.
+
+        Раньше каждое представление повторяло строку
+        ctx["page_size"] = self.get_page_size(), а список размеров страницы
+        и окно номеров страниц шаблон был обязан повторить сам.
+        """
+        ctx = super().get_context_data(**kwargs)
+        ctx.setdefault("page_size", self.get_page_size())
+        ctx.setdefault("page_sizes", self.PAGE_SIZES)
+        page_obj = ctx.get("page_obj")
+        if page_obj is not None:
+            ctx["page_window"] = page_window(page_obj.number, page_obj.paginator.num_pages)
+        return ctx
+
+
+def page_window(current, total, radius=2):
+    """
+    Номера страниц для кнопок пагинации с многоточиями.
+
+    Возвращает список чисел и None на месте разрыва:
+    [1, None, 5, 6, 7, None, 20]. Благодаря этому шаблону не нужно знать
+    арифметику, а нумерация остаётся короткой на любом количестве страниц.
+    """
+    if total <= 1:
+        return []
+    first = max(1, current - radius)
+    last = min(total, current + radius)
+    pages = list(range(first, last + 1))
+    window = []
+    if first > 1:
+        window.append(1)
+        if first > 2:
+            window.append(None)
+    window.extend(pages)
+    if last < total:
+        if last < total - 1:
+            window.append(None)
+        window.append(total)
+    return window
 
 
 class FilterListView(LoginRequiredMixin, PageSizeMixin, ListView):
@@ -65,6 +108,7 @@ class FilterListView(LoginRequiredMixin, PageSizeMixin, ListView):
     filter_form_class = None  # форма фильтрации — задаётся в подклассе
     status_choices = None  # класс choices для фильтрации по статусу (AdStatus / RequestStatus)
     default_status = None  # статус по умолчанию для "моих" (published / active)
+    list_url_name = None  # имя URL списка для кнопки «Сброс» — задаётся в подклассе
 
     def _get_mine_qs(self):
         """Вернуть queryset «Мои объявления/запросы»."""
@@ -107,9 +151,10 @@ class FilterListView(LoginRequiredMixin, PageSizeMixin, ListView):
         ctx = super().get_context_data(**kwargs)
         ctx["mine"] = getattr(self, "show_mine", False)
         ctx["status_filter"] = getattr(self, "status_filter", self.default_status)
-        ctx["page_size"] = self.get_page_size()
         if self.filter_form_class is not None:
             ctx["filter_form"] = getattr(self, "filter_form", self.filter_form_class())
+        if self.list_url_name is not None:
+            ctx["list_url"] = reverse(self.list_url_name)
         return ctx
 
 
@@ -251,7 +296,6 @@ class AuditLogListView(AdminRequiredMixin, PageSizeMixin, ListView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx["page_size"] = self.get_page_size()
         ctx["action_filter"] = getattr(self, "action", "")
         ctx["actor_q"] = getattr(self, "actor_q", "")
         ctx["target_q"] = getattr(self, "target_q", "")

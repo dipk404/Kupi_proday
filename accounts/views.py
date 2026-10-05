@@ -230,7 +230,6 @@ class UserListView(AdminRequiredMixin, PageSizeMixin, ListView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx["page_size"] = self.get_page_size()
         ctx["query"] = getattr(self, "query", "")
         ctx["status_filter"] = getattr(self, "status", "")
         ctx["role_filter"] = getattr(self, "role", "")

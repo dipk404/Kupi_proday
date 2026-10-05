@@ -39,6 +39,7 @@ from core.units import (
     format_volume,
     to_base,
 )
+from core.views import page_window
 from deals.models import Deal, DealStatus
 from matching.models import Match, MatchStatus
 from notifications.models import Notification, NotificationType
@@ -200,10 +201,12 @@ class ListQueryCountTests(TwoFactorAdminTestMixin, TestCase):
         )
 
     def test_my_ads_list_query_count(self):
-        self.assertEqual(self._selects(reverse("ads:my_ads"), self.trader), 6)
+        # 7, а не 6: выбор категории в блоке фильтров стоит одного SELECT.
+        self.assertEqual(self._selects(reverse("ads:my_ads"), self.trader), 7)
 
     def test_my_requests_list_query_count(self):
-        self.assertEqual(self._selects(reverse("buyrequests:my_requests"), self.trader), 6)
+        # +1 SELECT: список листовых категорий для поля «Категория» фильтра.
+        self.assertEqual(self._selects(reverse("buyrequests:my_requests"), self.trader), 7)
 
     def test_matching_list_query_count(self):
         self.assertEqual(self._selects(reverse("matching:list"), self.trader), 5)
@@ -437,7 +440,8 @@ class AuditLogTests(TwoFactorAdminTestMixin, TestCase):
         resp = self.client.get(self.url, {"page_size": 10})
         self.assertTrue(resp.context["is_paginated"])
         self.assertEqual(len(resp.context["entries"]), 10)
-        self.assertContains(resp, "Страница 1 из 2")
+        self.assertContains(resp, 'aria-current="page"')
+        self.assertContains(resp, "?page=2")
 
     def test_admin_panel_is_read_only(self):
         self.client.force_login(self.superuser)
@@ -696,3 +700,121 @@ class StatusBadgeRenderingTests(TwoFactorAdminTestMixin, TestCase):
         self.client.force_login(self.admin)
         resp = self.client.get(reverse("accounts:user_list"))
         self.assertContains(resp, status_class("active"))
+
+
+class PageWindowTests(SimpleTestCase):
+    """core.views.page_window — номера страниц с многоточиями для пагинации."""
+
+    def test_single_page_has_no_page_buttons(self):
+        self.assertEqual(page_window(1, 1), [])
+
+    def test_all_pages_shown_when_there_are_few(self):
+        self.assertEqual(page_window(1, 3), [1, 2, 3])
+
+    def test_first_page_has_leading_gap(self):
+        self.assertEqual(page_window(1, 10), [1, 2, 3, None, 10])
+
+    def test_middle_page_has_both_gaps(self):
+        self.assertEqual(page_window(5, 10), [1, None, 3, 4, 5, 6, 7, None, 10])
+
+    def test_last_page_has_trailing_gap(self):
+        self.assertEqual(page_window(10, 10), [1, None, 8, 9, 10])
+
+    def test_window_stays_short_on_huge_paginator(self):
+        window = page_window(500, 10_000)
+        self.assertEqual(window, [1, None, 498, 499, 500, 501, 502, None, 10_000])
+        self.assertEqual(len(window), 9)
+
+
+class PaginationRenderingTests(TestCase):
+    """Пагинация: номера страниц, диапазон показа и размер страницы."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.trader = User.objects.create_user(
+            username="page_trader", email="page_trader@test.local", password="PageTrader123!"
+        )
+        for i in range(25):
+            make_ad(cls.trader, name=f"Пшеница {i}")
+
+    def setUp(self):
+        self.client.force_login(self.trader)
+
+    def test_page_numbers_and_range_are_rendered(self):
+        resp = self.client.get(reverse("ads:my_ads"), {"page_size": 10, "page": 2})
+        self.assertContains(resp, 'aria-current="page"')
+        self.assertContains(resp, "?page=3")
+        self.assertContains(resp, "11&ndash;20")
+        self.assertContains(resp, "из 25")
+
+    def test_context_is_provided_by_page_size_mixin(self):
+        resp = self.client.get(reverse("ads:my_ads"), {"page_size": 20, "page": 2})
+        self.assertEqual(resp.context["page_size"], 20)
+        self.assertEqual(list(resp.context["page_sizes"]), [10, 20, 50])
+        self.assertEqual(resp.context["page_window"], [1, 2])
+
+    def test_page_size_options_come_from_mixin(self):
+        resp = self.client.get(reverse("ads:my_ads"), {"page_size": 20})
+        self.assertContains(resp, '<option value="20" selected>20</option>')
+
+    def test_single_page_has_no_pagination(self):
+        resp = self.client.get(reverse("ads:my_ads"), {"page_size": 50})
+        self.assertFalse(resp.context["is_paginated"])
+        self.assertNotContains(resp, 'aria-current="page"')
+
+
+class FilterBarRenderingTests(TestCase):
+    """Общий блок «Фильтры»: поля формы выводятся циклом, ошибки больше не молчат."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.root = Category.objects.create(name="Продукты")
+        cls.fruit = Category.objects.create(name="Яблоки", parent=cls.root)
+        cls.trader = User.objects.create_user(
+            username="filter_trader",
+            email="filter_trader@test.local",
+            password="FilterTrader123!",
+        )
+        cls.ad_with_category = make_ad(cls.trader, name="Яблоки сорт Фуджи")
+        cls.ad_with_category.category = cls.fruit
+        cls.ad_with_category.save(update_fields=["category"])
+        make_ad(cls.trader, name="Гречневая крупа")
+
+    def setUp(self):
+        self.client.force_login(self.trader)
+
+    def test_category_filter_is_visible_in_both_lists(self):
+        for url in (reverse("ads:list"), reverse("buyrequests:list")):
+            with self.subTest(url=url):
+                resp = self.client.get(url)
+                self.assertContains(resp, 'name="category"')
+                self.assertContains(resp, "— Яблоки")
+
+    def test_category_filter_narrows_the_list(self):
+        resp = self.client.get(reverse("ads:list"), {"category": self.fruit.pk})
+        self.assertEqual([ad.pk for ad in resp.context["ads"]], [self.ad_with_category.pk])
+
+    def test_invalid_filter_shows_error_instead_of_silent_reset(self):
+        resp = self.client.get(reverse("ads:list"), {"price_from": "не-цена"})
+        self.assertEqual(resp.status_code, 200)
+        errors = resp.context["filter_form"].errors
+        self.assertIn("price_from", errors)
+        self.assertContains(resp, "invalid-feedback d-block")
+        self.assertContains(resp, str(errors["price_from"][0]))
+
+    def test_reset_url_and_mine_flag(self):
+        public = self.client.get(reverse("ads:list"))
+        self.assertEqual(public.context["list_url"], reverse("ads:list"))
+        self.assertContains(public, f'href="{reverse("ads:list")}"')
+
+        mine = self.client.get(reverse("ads:my_ads"))
+        self.assertEqual(mine.context["list_url"], reverse("ads:list"))
+        # Режим «мои» сохраняется и при сбросе фильтров, и в самой форме.
+        self.assertContains(mine, f'href="{reverse("ads:list")}?mine=1"')
+        self.assertContains(mine, '<input type="hidden" name="mine" value="1">')
+
+    def test_requests_list_uses_the_same_partial(self):
+        resp = self.client.get(reverse("buyrequests:list"))
+        self.assertEqual(resp.context["list_url"], reverse("buyrequests:list"))
+        self.assertContains(resp, f'href="{reverse("buyrequests:list")}"')
+        self.assertContains(resp, 'name="payment_method"')
