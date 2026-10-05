@@ -1,24 +1,36 @@
 {% extends "base.html" %}
 {% block title %}Панель администратора — Купи-Продай{% endblock %}
 
+{% comment %}
+Показатели приходят из core.views.admin_dashboard_view группами, поэтому
+панель рисуется одним циклом, а не шестью одинаковыми плитками подряд.
+{% endcomment %}
 {% block content %}
-<h1 class="h4 mb-4">Панель администратора</h1>
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+  <h1 class="h4 mb-0">Панель администратора</h1>
+  {% if attention_count %}
+    <span class="badge text-bg-warning fs-6">Требуют внимания: {{ attention_count }}</span>
+  {% endif %}
+</div>
 
-<div class="row g-3">
-  {% for card in cards %}
+{% for group in groups %}
+<h2 class="h6 text-uppercase text-muted">{{ group.title }}</h2>
+<div class="row g-3 mb-4">
+  {% for card in group.cards %}
     <div class="col-md-4">
-      <div class="card shadow-sm h-100">
+      <div class="card shadow-sm h-100 {% if card.alert and card.value %}border-warning{% endif %}">
         <div class="card-body text-center">
-          <p class="display-6 mb-0">{{ card.value }}</p>
+          <p class="display-6 mb-0 {% if card.alert and card.value %}text-warning{% endif %}">{{ card.value }}</p>
           <p class="text-muted small">{{ card.label }}</p>
-          <a href="{% url card.url %}" class="btn btn-dark btn-sm">Перейти</a>
+          <a href="{% url card.url %}" class="btn {% if card.alert and card.value %}btn-warning{% else %}btn-dark{% endif %} btn-sm">Перейти</a>
         </div>
       </div>
     </div>
   {% endfor %}
 </div>
+{% endfor %}
 
-<p class="mt-4 mb-0">
+<p class="mb-0">
   <a href="{% url 'core:audit_log' %}" class="btn btn-outline-dark btn-sm">Журнал действий</a>
   <span class="text-muted small ms-2">кто, что и с каким объектом сделал — только для чтения.</span>
 </p>

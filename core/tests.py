@@ -17,7 +17,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
-from accounts.models import User
+from accounts.models import BannedContact, User
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
 from core.audit import log_action
@@ -818,3 +818,123 @@ class FilterBarRenderingTests(TestCase):
         self.assertEqual(resp.context["list_url"], reverse("buyrequests:list"))
         self.assertContains(resp, f'href="{reverse("buyrequests:list")}"')
         self.assertContains(resp, 'name="payment_method"')
+
+
+class ArchiveSectionsTests(TestCase):
+    """Архив собирается из однотипных секций, шаблон рисует их одним циклом."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.trader = User.objects.create_user(
+            username="arch_trader", email="arch_trader@test.local", password="ArchTrader123!"
+        )
+        ad = make_ad(cls.trader, name="Яблоки", status=AdStatus.ARCHIVED)
+        buy_request = make_request(cls.trader, name="Груша", status=RequestStatus.ARCHIVED)
+        match = Match.objects.create(
+            ad=ad,
+            request=buy_request,
+            match_percentage=100,
+            status=MatchStatus.CONFIRMED,
+        )
+        Deal.objects.create(match=match, amount=Decimal("99.50"), volume=Decimal("50"), unit="kg")
+
+    def setUp(self):
+        self.client.force_login(self.trader)
+
+    def test_sections_have_uniform_shape(self):
+        resp = self.client.get(reverse("core:archive"))
+        sections = resp.context["sections"]
+        self.assertEqual(
+            [section["title"] for section in sections],
+            ["Мои архивные объявления", "Мои архивные запросы", "Завершённые сделки"],
+        )
+        for section in sections:
+            with self.subTest(title=section["title"]):
+                self.assertEqual(section["count"], len(section["rows"]))
+                self.assertEqual(len(section["columns"]), len(section["rows"][0]))
+                self.assertTrue(section["url"])
+
+    def test_rows_are_preformatted_and_localized(self):
+        resp = self.client.get(reverse("core:archive"))
+        self.assertContains(resp, "500,000 кг")
+        self.assertContains(resp, "80,00 руб.")
+        self.assertContains(resp, "70,00–90,00 руб.")
+        self.assertContains(resp, "99,50 руб.")
+
+    def test_each_section_has_its_own_empty_state(self):
+        empty = User.objects.create_user(
+            username="arch_empty", email="arch_empty@test.local", password="ArchEmpty123!"
+        )
+        self.client.force_login(empty)
+        resp = self.client.get(reverse("core:archive"))
+        self.assertContains(resp, "Архив объявлений пуст.")
+        self.assertContains(resp, "Архив запросов пуст.")
+        self.assertContains(resp, "Сделок пока нет.")
+        self.assertEqual([section["count"] for section in resp.context["sections"]], [0, 0, 0])
+
+    def test_admin_sees_only_deals_section(self):
+        admin = User.objects.create_superuser(
+            username="arch_admin", email="arch_admin@test.local", password="ArchAdmin123!"
+        )
+        self.client.force_login(admin)
+        resp = self.client.get(reverse("core:archive"))
+        titles = [section["title"] for section in resp.context["sections"]]
+        self.assertEqual(titles, ["Завершённые сделки"])
+
+
+class AdminDashboardGroupsTests(TwoFactorAdminTestMixin, TestCase):
+    """Панель администратора: показатели сгруппированы, очереди подсвечены."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = User.objects.create_superuser(
+            username="dash_admin", email="dash_admin@test.local", password="DashAdmin123!"
+        )
+        cls.trader = User.objects.create_user(
+            username="dash_trader", email="dash_trader@test.local", password="DashTrader123!"
+        )
+
+    def _cards_by_label(self, resp):
+        return {card["label"]: card for group in resp.context["groups"] for card in group["cards"]}
+
+    def test_groups_are_rendered(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("core:admin_dashboard"))
+        self.assertEqual(
+            [group["title"] for group in resp.context["groups"]],
+            ["Требуют внимания", "Участники и безопасность", "Активность"],
+        )
+        for title in ("Требуют внимания", "Участники и безопасность", "Активность"):
+            self.assertContains(resp, title)
+        self.assertContains(resp, f'href="{reverse("ads:moderation")}"')
+
+    def test_empty_queues_have_no_alert_badge(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("core:admin_dashboard"))
+        self.assertEqual(resp.context["attention_count"], 0)
+        self.assertNotContains(resp, "Требуют внимания:")
+        self.assertNotContains(resp, "border-warning")
+
+    def test_pending_queues_are_highlighted(self):
+        make_ad(self.trader, name="Пшеница", status=AdStatus.MODERATION)
+        make_request(self.trader, name="Рожь", status=RequestStatus.MODERATION)
+        BannedContact.objects.create(phone="+375290000099", reason="спам")
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("core:admin_dashboard"))
+        cards = self._cards_by_label(resp)
+        self.assertEqual(cards["объявлений на модерации"]["value"], 1)
+        self.assertTrue(cards["объявлений на модерации"]["alert"])
+        self.assertEqual(cards["запросов на модерации"]["value"], 1)
+        self.assertEqual(cards["заблокированных контактов"]["value"], 1)
+        # 3 показателя требуют внимания: объявление, запрос и контакт.
+        self.assertEqual(resp.context["attention_count"], 3)
+        self.assertContains(resp, "Требуют внимания: 3")
+        self.assertContains(resp, "border-warning")
+
+    def test_informational_cards_are_not_alerts(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("core:admin_dashboard"))
+        cards = self._cards_by_label(resp)
+        self.assertFalse(cards["зарегистрированных пользователей"]["alert"])
+        self.assertEqual(cards["зарегистрированных пользователей"]["value"], 2)
+        self.assertFalse(cards["действий в журнале за сегодня"]["alert"])

@@ -26,6 +26,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
+from django.utils.formats import date_format, number_format
 from django.utils.http import urlencode
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
@@ -196,68 +197,181 @@ def healthz_view(request):
     return JsonResponse({"status": "ok", "database": "ok"})
 
 
+def _volume(value, unit_label):
+    """«500,000 кг» — локализованное число с единицей измерения."""
+    return f"{number_format(value)} {unit_label}"
+
+
+def _money(value):
+    """«80,00 руб.» — локализованная сумма."""
+    return f"{number_format(value)} руб."
+
+
+def _price_range(minimum, maximum):
+    """«70,00–90,00 руб.» — приемлемый диапазон цены запроса."""
+    return f"{number_format(minimum)}–{number_format(maximum)} руб."
+
+
+def _day(value):
+    """«07.03.2026» — дата без времени."""
+    return date_format(value, "d.m.Y")
+
+
+def _archive_section(title, url_name, url_label, columns, rows, empty):
+    """Описание одной таблицы архива: заголовок, колонки и готовые строки."""
+    return {
+        "title": title,
+        "url": reverse(url_name),
+        "url_label": url_label,
+        "columns": columns,
+        "rows": rows,
+        "count": len(rows),
+        "empty": empty,
+    }
+
+
 @login_required
 def archive_view(request):
+    """
+    «Архив» — архивные объявления, запросы и завершённые сделки.
+
+    Таблицы почти совпадали, различаясь лишь выводом цены, поэтому
+    представление собирает единообразные секции (заголовок + колонки +
+    готовые строки), а шаблон рисует их одним циклом.
+    """
     user = request.user
-    archived_ads = Ad.objects.filter(seller=user, status=AdStatus.ARCHIVED).select_related("seller")
-    archived_requests = BuyRequest.objects.filter(
-        buyer=user, status=RequestStatus.ARCHIVED
-    ).select_related("buyer")
+    sections = []
+    if not user.is_admin_role:
+        archived_ads = Ad.objects.filter(seller=user, status=AdStatus.ARCHIVED).select_related(
+            "seller"
+        )
+        sections.append(
+            _archive_section(
+                "Мои архивные объявления",
+                "ads:list",
+                "Все объявления",
+                ("Товар", "Объём", "Цена", "Дата"),
+                [
+                    (
+                        ad.product_name,
+                        _volume(ad.volume, ad.get_unit_display()),
+                        _money(ad.price),
+                        _day(ad.updated_at),
+                    )
+                    for ad in archived_ads
+                ],
+                "Архив объявлений пуст.",
+            )
+        )
+        archived_requests = BuyRequest.objects.filter(
+            buyer=user, status=RequestStatus.ARCHIVED
+        ).select_related("buyer")
+        sections.append(
+            _archive_section(
+                "Мои архивные запросы",
+                "buyrequests:list",
+                "Все запросы",
+                ("Товар", "Объём", "Цена", "Дата"),
+                [
+                    (
+                        req.product_name,
+                        _volume(req.volume, req.get_unit_display()),
+                        _price_range(req.price_min, req.price_max),
+                        _day(req.updated_at),
+                    )
+                    for req in archived_requests
+                ],
+                "Архив запросов пуст.",
+            )
+        )
     deals = (
         Deal.objects.filter(Q(match__ad__seller=user) | Q(match__request__buyer=user))
         .distinct()
         .select_related("match__ad__seller", "match__request__buyer")
     )
-
-    return render(
-        request,
-        "core/archive.html",
-        {
-            "archived_ads": archived_ads,
-            "archived_requests": archived_requests,
-            "deals": deals,
-        },
+    sections.append(
+        _archive_section(
+            "Завершённые сделки",
+            "matching:list",
+            "Мои совпадения",
+            ("Товар", "Продавец", "Покупатель", "Объём", "Сумма", "Дата"),
+            [
+                (
+                    deal.match.ad.product_name,
+                    deal.match.ad.seller.email,
+                    deal.match.request.buyer.email,
+                    _volume(deal.volume, deal.get_unit_display()),
+                    _money(deal.amount),
+                    _day(deal.created_at),
+                )
+                for deal in deals
+            ],
+            "Сделок пока нет.",
+        )
     )
+    return render(request, "core/archive.html", {"sections": sections})
 
 
 @admin_required
 @never_cache
 def admin_dashboard_view(request):
-    reported_reviews_count = Review.objects.filter(reported=True).count()
+    """
+    Панель администратора.
+
+    Показатели сгруппированы по смыслу, а очереди, которые нужно разобрать
+    сейчас (модерация, жалобы, забаненные контакты), помечены alert — раньше
+    все шесть плиток выглядели одинаково, и ноль в очереди не отличался от
+    двадцати неразобранных объявлений.
+    """
+    cards = [
+        {
+            "value": Ad.objects.filter(status=AdStatus.MODERATION).count(),
+            "label": "объявлений на модерации",
+            "url": "ads:moderation",
+            "alert": True,
+        },
+        {
+            "value": BuyRequest.objects.filter(status=RequestStatus.MODERATION).count(),
+            "label": "запросов на модерации",
+            "url": "buyrequests:moderation",
+            "alert": True,
+        },
+        {
+            "value": Review.objects.filter(reported=True).count(),
+            "label": "отзывов на модерации",
+            "url": "deals:reported_reviews",
+            "alert": True,
+        },
+    ]
+    users = [
+        {
+            "value": User.objects.count(),
+            "label": "зарегистрированных пользователей",
+            "url": "accounts:user_list",
+            "alert": False,
+        },
+        {
+            "value": BannedContact.objects.count(),
+            "label": "заблокированных контактов",
+            "url": "accounts:banned_contacts",
+            "alert": True,
+        },
+    ]
+    activity = [
+        {
+            "value": AuditLog.objects.filter(created_at__date=timezone.now().date()).count(),
+            "label": "действий в журнале за сегодня",
+            "url": "core:audit_log",
+            "alert": False,
+        },
+    ]
     context = {
-        "reported_reviews_count": reported_reviews_count,
-        "cards": [
-            {
-                "value": Ad.objects.filter(status=AdStatus.MODERATION).count(),
-                "label": "объявлений на модерации",
-                "url": "ads:moderation",
-            },
-            {
-                "value": BuyRequest.objects.filter(status=RequestStatus.MODERATION).count(),
-                "label": "запросов на модерации",
-                "url": "buyrequests:moderation",
-            },
-            {
-                "value": reported_reviews_count,
-                "label": "отзывов на модерации",
-                "url": "deals:reported_reviews",
-            },
-            {
-                "value": User.objects.count(),
-                "label": "зарегистрированных пользователей",
-                "url": "accounts:user_list",
-            },
-            {
-                "value": BannedContact.objects.count(),
-                "label": "заблокированных контактов",
-                "url": "accounts:banned_contacts",
-            },
-            {
-                "value": AuditLog.objects.filter(created_at__date=timezone.now().date()).count(),
-                "label": "действий в журнале за сегодня",
-                "url": "core:audit_log",
-            },
+        "groups": [
+            {"title": "Требуют внимания", "cards": cards},
+            {"title": "Участники и безопасность", "cards": users},
+            {"title": "Активность", "cards": activity},
         ],
+        "attention_count": sum(card["value"] for card in cards + users if card["alert"]),
     }
     return render(request, "core/admin_dashboard.html", context)
 
