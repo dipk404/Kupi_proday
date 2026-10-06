@@ -1,20 +1,10 @@
-{% extends "base.html" %}
+{% extends "partials/confirm_page.html" %}
 {% block title %}Удаление запроса — Купи-Продай{% endblock %}
 
-{% block content %}
-<div class="row justify-content-center">
-  <div class="col-md-6">
-    <div class="card shadow-sm">
-      <div class="card-body p-4">
-        <h1 class="h5 mb-3">Удалить запрос?</h1>
-        <form method="post">
-          {% csrf_token %}
-          <input type="hidden" name="next" value="{{ cancel_url }}">
-          <button type="submit" class="btn btn-danger">Удалить</button>
-          <a href="{{ cancel_url }}" class="btn btn-outline-secondary">Отмена</a>
-        </form>
-      </div>
-    </div>
+{% block heading %}Удалить запрос?{% endblock %}
+{% block warning %}
+  <div class="alert alert-danger">
+    Запрос будет удалён безвозвратно, а покупатель об этом не узнает.
   </div>
-</div>
 {% endblock %}
+{% block hidden_fields %}<input type="hidden" name="next" value="{{ cancel_url }}">{% endblock %}

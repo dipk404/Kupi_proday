@@ -39,7 +39,7 @@ from accounts.permissions import (
 from core.audit import log_action
 from core.models import Complaint
 from core.safety import safe_referer
-from core.views import FilterListView, PageSizeMixin, favorites_table
+from core.views import FilterListView, PageSizeMixin, favorites_table, moderation_table
 from notifications.models import Notification, NotificationType
 
 from .forms import AdFilterForm, AdForm
@@ -331,6 +331,20 @@ class AdModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
             .select_related("seller")
             .distinct()
         )
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["table"] = moderation_table(
+            title="Объявления на модерации",
+            objects=ctx["ads"],
+            owner_field="seller",
+            detail_url_name="ads:detail",
+            approve_url_name="ads:moderate_approve",
+            reject_url_name="ads:moderate_reject",
+            modal_title="Отклонить объявление?",
+            empty="Нет объявлений на модерации.",
+        )
+        return ctx
 
 
 @require_POST

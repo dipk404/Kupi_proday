@@ -254,6 +254,69 @@ def favorites_table(title, entries, detail_url_name, toggle_url_name, empty, cat
     }
 
 
+MODERATION_COLUMNS = (
+    "Товар",
+    "Автор",
+    "Объём",
+    "Цена",
+    "Форма оплаты",
+    "Пометка",
+    "Создано",
+    "Действия",
+)
+
+
+def moderation_table(
+    title,
+    objects,
+    owner_field,
+    detail_url_name,
+    approve_url_name,
+    reject_url_name,
+    modal_title,
+    empty,
+):
+    """
+    Контекст для partials/moderation_table.html.
+
+    Очереди модерации объявлений и запросов были двумя копиями одной таблицы
+    (различались только имена URL и вывод цены). Теперь обе собираются здесь, а
+    шаблон один. Заодно строка стала полезнее: название ведёт на саму заявку,
+    числа и дата выводятся теми же локализованными помощниками, что и в
+    архиве и избранном, а пометка «Жалоба»/«Новое» берёт цвет из общей палитры
+    статусов.
+    """
+    rows = [
+        {
+            "name": obj.product_name,
+            "url": reverse(detail_url_name, args=[obj.pk]),
+            "owner": getattr(obj, owner_field).email,
+            "volume": _volume(obj.volume, obj.get_unit_display()),
+            "price": _money(obj.price)
+            if hasattr(obj, "price")
+            else _price_range(obj.price_min, obj.price_max),
+            "payment": obj.get_payment_method_display(),
+            "has_complaint": obj.has_pending_complaint,
+            "created": date_format(obj.created_at, "d.m.Y H:i"),
+            "approve_url": reverse(approve_url_name, args=[obj.pk]),
+            "reject_url": reverse(reject_url_name, args=[obj.pk]),
+            "pk": obj.pk,
+        }
+        for obj in objects
+    ]
+    for row in rows:
+        row["label_status"] = "complaint" if row["has_complaint"] else "new"
+        row["label"] = "Жалоба" if row["has_complaint"] else "Новое"
+        row["modal_title"] = modal_title
+    return {
+        "title": title,
+        "columns": MODERATION_COLUMNS,
+        "rows": rows,
+        "count": len(rows),
+        "empty": empty,
+    }
+
+
 def _archive_section(title, url_name, url_label, columns, rows, empty):
     """Описание одной таблицы архива: заголовок, колонки и готовые строки."""
     return {

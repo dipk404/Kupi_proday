@@ -30,7 +30,7 @@ from accounts.permissions import (
 from core.audit import log_action
 from core.models import Complaint
 from core.safety import safe_referer
-from core.views import FilterListView, PageSizeMixin, favorites_table
+from core.views import FilterListView, PageSizeMixin, favorites_table, moderation_table
 from notifications.models import Notification, NotificationType
 
 from .forms import BuyRequestFilterForm, BuyRequestForm
@@ -323,6 +323,20 @@ class RequestModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
             .select_related("buyer")
             .distinct()
         )
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["table"] = moderation_table(
+            title="Запросы на модерации",
+            objects=ctx["requests"],
+            owner_field="buyer",
+            detail_url_name="buyrequests:detail",
+            approve_url_name="buyrequests:moderate_approve",
+            reject_url_name="buyrequests:moderate_reject",
+            modal_title="Отклонить запрос?",
+            empty="Нет запросов на модерации.",
+        )
+        return ctx
 
 
 @require_POST

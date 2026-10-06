@@ -981,3 +981,117 @@ class ContactCellRuleTests(TestCase):
         html = render_to_string("partials/contact_cell.html", {"contact": "+375000000000"})
         self.assertNotIn("+375000000000", html)
         self.assertIn("—", html)
+
+
+class ConfirmPageLayoutTests(TwoFactorAdminTestMixin, TestCase):
+    """
+    Страницы подтверждения удаления рисуются одним шаблоном.
+
+    Раньше каждая из них копировала карточку с формой и кнопками, и
+    необратимость действия выглядела по-разному: где-то красной рамкой,
+    где-то просто заголовком. Теперь карточка, красный заголовок,
+    предупреждение и кнопки описаны в partials/confirm_page.html.
+    """
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            username="root", email="root@test.local", password="RootPass123!"
+        )
+        self.trader = User.objects.create_user(
+            username="trader", email="trader@test.local", password="TraderPass123!"
+        )
+        self.ad = make_ad(self.trader)
+        self.buy_request = make_request(self.trader)
+
+    def test_every_confirm_page_uses_shared_danger_layout(self):
+        cases = [
+            (reverse("ads:delete", args=[self.ad.pk]), {"ok"}),
+            (reverse("buyrequests:delete", args=[self.buy_request.pk]), {"ok"}),
+            (reverse("accounts:profile_delete"), {"ok"}),
+            (reverse("accounts:user_delete", args=[self.trader.pk]), {"auth"}),
+            (reverse("accounts:user_ban_delete", args=[self.trader.pk]), {"auth"}),
+        ]
+        for url, roles in cases:
+            self.client.force_login(self.admin if "auth" in roles else self.trader)
+            with self.subTest(url=url):
+                resp = self.client.get(url)
+                self.assertEqual(resp.status_code, 200)
+                self.assertContains(resp, "card shadow-sm border-danger")
+                self.assertContains(resp, "h5 mb-3 text-danger")
+                self.assertContains(resp, "alert alert-danger")
+                self.assertContains(resp, "d-flex gap-2")
+
+    def test_admin_confirm_pages_name_the_victim_and_cancel_to_user_list(self):
+        self.client.force_login(self.admin)
+        for name in ("accounts:user_delete", "accounts:user_ban_delete"):
+            with self.subTest(name=name):
+                resp = self.client.get(reverse(name, args=[self.trader.pk]))
+                self.assertContains(resp, self.trader.username)
+                self.assertContains(resp, f'href="{reverse("accounts:user_list")}"')
+
+    def test_profile_confirm_asks_for_password_and_keeps_settings_link(self):
+        self.client.force_login(self.trader)
+        resp = self.client.get(reverse("accounts:profile_delete"))
+        self.assertContains(resp, 'name="password"')
+        self.assertContains(resp, f'href="{reverse("accounts:settings")}"')
+
+    def test_wrong_password_keeps_confirmation_page(self):
+        self.client.force_login(self.trader)
+        resp = self.client.post(reverse("accounts:profile_delete"), {"password": "wrong"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Неверный пароль")
+        self.assertTrue(User.objects.filter(pk=self.trader.pk).exists())
+
+    def test_object_confirm_pages_keep_next_field(self):
+        self.client.force_login(self.trader)
+        for name, pk in (("ads:delete", self.ad.pk), ("buyrequests:delete", self.buy_request.pk)):
+            with self.subTest(name=name):
+                resp = self.client.get(reverse(name, args=[pk]))
+                self.assertContains(resp, 'type="hidden" name="next" value="/')
+
+
+class ModerationTableTests(TwoFactorAdminTestMixin, TestCase):
+    """Очереди модерации: одна таблица, локализованные числа, ссылка на заявку."""
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            username="root", email="root@test.local", password="RootPass123!"
+        )
+        self.trader = User.objects.create_user(
+            username="trader", email="trader@test.local", password="TraderPass123!"
+        )
+        self.ad = make_ad(self.trader, status=AdStatus.MODERATION)
+        self.buy_request = make_request(self.trader, status=RequestStatus.MODERATION)
+
+    def test_ad_row_links_to_ad_and_shows_localized_numbers(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("ads:moderation"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, f'href="{reverse("ads:detail", args=[self.ad.pk])}"')
+        self.assertContains(resp, "500,000 кг")
+        self.assertContains(resp, "80,00 руб.")
+        self.assertContains(resp, "Объявления на модерации")
+
+    def test_request_row_links_to_request_and_shows_price_range(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("buyrequests:moderation"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(
+            resp, f'href="{reverse("buyrequests:detail", args=[self.buy_request.pk])}"'
+        )
+        self.assertContains(resp, "70,00–90,00 руб.")
+        self.assertContains(resp, "Запросы на модерации")
+
+    def test_count_badge_matches_queryset(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("ads:moderation"))
+        self.assertContains(
+            resp, '<span class="badge text-bg-secondary align-middle">1</span>', html=True
+        )
+
+    def test_empty_queue_says_so(self):
+        self.ad.status = AdStatus.PUBLISHED
+        self.ad.save(update_fields=["status"])
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("ads:moderation"))
+        self.assertContains(resp, "Нет объявлений на модерации.")
