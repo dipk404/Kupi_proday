@@ -11,9 +11,15 @@ partials/status_badge.html, а ещё в шести местах те же ст�
 
 Теперь цвет — это функция от значения состояния, а не от места в разметке.
 Новое состояние добавляется одной строкой здесь.
+
+Теги money/price_range/volume берут формат чисел из core.formatting:
+таблица в шаблоне не должна собирать «80 руб.» сама, иначе список
+расходится с архивом и карточкой.
 """
 
 from django import template
+
+from core import formatting
 
 register = template.Library()
 
@@ -83,3 +89,21 @@ def percentage_tone(value):
 def percentage_class(value):
     """Класс Bootstrap-бейджа для процента совпадения."""
     return f"text-bg-{percentage_tone(value)}"
+
+
+@register.simple_tag
+def money(value):
+    """«80,00 руб.» — та же сумма, что в архиве, избранном и на карточке."""
+    return formatting.money(value)
+
+
+@register.simple_tag
+def price_range(minimum, maximum):
+    """«70,00–90,00 руб.» — диапазон приемлемой цены запроса."""
+    return formatting.price_range(minimum, maximum)
+
+
+@register.simple_tag
+def volume(value, unit_label):
+    """«500,000 кг» — локализованный объём с единицей измерения."""
+    return formatting.volume(value, unit_label)

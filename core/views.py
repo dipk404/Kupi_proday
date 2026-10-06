@@ -26,7 +26,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
-from django.utils.formats import date_format, number_format
+from django.utils.formats import date_format
 from django.utils.http import urlencode
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
@@ -37,6 +37,7 @@ from accounts.permissions import AdminRequiredMixin, admin_required
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
 from core.choices import PaymentMethod
+from core.formatting import day, money, price_range, volume
 from core.models import AuditLog
 from deals.models import Deal, Review
 
@@ -197,26 +198,6 @@ def healthz_view(request):
     return JsonResponse({"status": "ok", "database": "ok"})
 
 
-def _volume(value, unit_label):
-    """«500,000 кг» — локализованное число с единицей измерения."""
-    return f"{number_format(value)} {unit_label}"
-
-
-def _money(value):
-    """«80,00 руб.» — локализованная сумма."""
-    return f"{number_format(value)} руб."
-
-
-def _price_range(minimum, maximum):
-    """«70,00–90,00 руб.» — приемлемый диапазон цены запроса."""
-    return f"{number_format(minimum)}–{number_format(maximum)} руб."
-
-
-def _day(value):
-    """«07.03.2026» — дата без времени."""
-    return date_format(value, "d.m.Y")
-
-
 def detail_specs(obj):
     """
     Строки карточки характеристик: объявление или запрос.
@@ -232,10 +213,10 @@ def detail_specs(obj):
     has_price = hasattr(obj, "price")
     rows = [
         {"label": "Категория", "value": obj.category or "не указана"},
-        {"label": "Объём партии", "value": _volume(obj.volume, obj.get_unit_display())},
+        {"label": "Объём партии", "value": volume(obj.volume, obj.get_unit_display())},
         {
             "label": "Цена за единицу" if has_price else "Приемлемая цена",
-            "value": _money(obj.price) if has_price else _price_range(obj.price_min, obj.price_max),
+            "value": money(obj.price) if has_price else price_range(obj.price_min, obj.price_max),
         },
     ]
     if hasattr(obj, "shipping_conditions"):
@@ -244,7 +225,7 @@ def detail_specs(obj):
     rows.append({"label": "Контакт", "value": None, "contact": True})
     if obj.note:
         rows.append({"label": "Примечание", "value": obj.note})
-    rows.append({"label": "Дата размещения", "value": _day(obj.created_at)})
+    rows.append({"label": "Дата размещения", "value": day(obj.created_at)})
     return rows
 
 
@@ -263,13 +244,13 @@ def favorites_table(title, entries, detail_url_name, toggle_url_name, empty, cat
         {
             "name": obj.product_name,
             "url": reverse(detail_url_name, args=[obj.pk]),
-            "volume": _volume(obj.volume, obj.get_unit_display()),
-            "price": _money(obj.price)
+            "volume": volume(obj.volume, obj.get_unit_display()),
+            "price": money(obj.price)
             if hasattr(obj, "price")
-            else _price_range(obj.price_min, obj.price_max),
+            else price_range(obj.price_min, obj.price_max),
             "payment": obj.get_payment_method_display(),
             "contact": obj.contact,
-            "added": _day(added_at),
+            "added": day(added_at),
             "status": obj.status,
             "status_display": obj.get_status_display(),
             "toggle_url": reverse(toggle_url_name, args=[obj.pk]),
@@ -322,10 +303,10 @@ def moderation_table(
             "name": obj.product_name,
             "url": reverse(detail_url_name, args=[obj.pk]),
             "owner": getattr(obj, owner_field).email,
-            "volume": _volume(obj.volume, obj.get_unit_display()),
-            "price": _money(obj.price)
+            "volume": volume(obj.volume, obj.get_unit_display()),
+            "price": money(obj.price)
             if hasattr(obj, "price")
-            else _price_range(obj.price_min, obj.price_max),
+            else price_range(obj.price_min, obj.price_max),
             "payment": obj.get_payment_method_display(),
             "has_complaint": obj.has_pending_complaint,
             "created": date_format(obj.created_at, "d.m.Y H:i"),
@@ -385,9 +366,9 @@ def archive_view(request):
                 [
                     (
                         ad.product_name,
-                        _volume(ad.volume, ad.get_unit_display()),
-                        _money(ad.price),
-                        _day(ad.updated_at),
+                        volume(ad.volume, ad.get_unit_display()),
+                        money(ad.price),
+                        day(ad.updated_at),
                     )
                     for ad in archived_ads
                 ],
@@ -406,9 +387,9 @@ def archive_view(request):
                 [
                     (
                         req.product_name,
-                        _volume(req.volume, req.get_unit_display()),
-                        _price_range(req.price_min, req.price_max),
-                        _day(req.updated_at),
+                        volume(req.volume, req.get_unit_display()),
+                        price_range(req.price_min, req.price_max),
+                        day(req.updated_at),
                     )
                     for req in archived_requests
                 ],
@@ -431,9 +412,9 @@ def archive_view(request):
                     deal.match.ad.product_name,
                     deal.match.ad.seller.email,
                     deal.match.request.buyer.email,
-                    _volume(deal.volume, deal.get_unit_display()),
-                    _money(deal.amount),
-                    _day(deal.created_at),
+                    volume(deal.volume, deal.get_unit_display()),
+                    money(deal.amount),
+                    day(deal.created_at),
                 )
                 for deal in deals
             ],

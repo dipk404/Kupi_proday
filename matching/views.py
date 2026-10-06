@@ -28,12 +28,12 @@ from django.views.generic import ListView
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
 from core.choices import Unit
+from core.formatting import money, price_range, volume
 from core.units import (
     BASE_UNIT,
     are_compatible,
     convert_price,
     convert_volume,
-    format_price,
     format_volume,
     to_base,
 )
@@ -76,9 +76,7 @@ def _conversion_context(ad, buy_request):
     return {
         "ad_volume_base": format_volume(to_base(ad.volume, ad.unit)),
         "base_unit": Unit(BASE_UNIT).label,
-        "ad_price_in_request_unit": format_price(
-            convert_price(ad.price, ad.unit, buy_request.unit)
-        ),
+        "ad_price_in_request_unit": money(convert_price(ad.price, ad.unit, buy_request.unit)),
     }
 
 
@@ -134,27 +132,27 @@ def _comparison_rows(match, converted):
     volume_row = row(
         "volume",
         "Объём",
-        f"{request_.volume} {request_.get_unit_display()}",
-        f"{ad.volume} {ad.get_unit_display()}",
+        volume(request_.volume, request_.get_unit_display()),
+        volume(ad.volume, ad.get_unit_display()),
     )
     if converted:
         volume_row["note"] = (
-            f"пересчитано: {ad.volume} {ad.get_unit_display()} = "
+            f"пересчитано: {volume(ad.volume, ad.get_unit_display())} = "
             f"{converted['ad_volume_base']} {converted['base_unit']}"
         )
 
     price_row = row(
         "price",
-        "Цена, руб.",
-        f"{request_.price_min}–{request_.price_max}",
-        f"{ad.price} за {ad.get_unit_display()}",
+        "Цена",
+        price_range(request_.price_min, request_.price_max),
+        f"{money(ad.price)} за {ad.get_unit_display()}",
     )
     price_mismatch = mismatches.get("price") or {}
     if price_mismatch.get("converted_seller"):
         price_row["note"] = f"в единицах покупателя: {price_mismatch['converted_seller']}"
     elif converted:
         price_row["note"] = (
-            f"в единицах покупателя: {converted['ad_price_in_request_unit']} руб."
+            f"в единицах покупателя: {converted['ad_price_in_request_unit']}"
             f"/{request_.get_unit_display()}"
         )
 

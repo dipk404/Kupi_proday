@@ -414,8 +414,8 @@ class UnitAwareMatchingTests(TestCase):
         percentage, mismatches = compare(ad, req)
         self.assertIn("price", mismatches)
         # 50000 руб/т показано и в своих единицах, и переведёнными в руб/кг
-        self.assertEqual(mismatches["price"]["seller"], "50000 руб.")
-        self.assertEqual(mismatches["price"]["converted_seller"], "50 руб.")
+        self.assertEqual(mismatches["price"]["seller"], "50000,00 руб.")
+        self.assertEqual(mismatches["price"]["converted_seller"], "50,00 руб.")
         self.assertEqual(percentage, 75)
 
     def test_incompatible_units_mark_volume_and_price(self):
@@ -687,7 +687,7 @@ class MatchDetailContextTests(TestCase):
         converted = resp.context["converted"]
         self.assertEqual(converted["ad_volume_base"], "500")
         self.assertEqual(converted["base_unit"], "кг")
-        self.assertEqual(converted["ad_price_in_request_unit"], "80.00")
+        self.assertEqual(converted["ad_price_in_request_unit"], "80,00 руб.")
 
     def test_no_conversion_block_for_equal_units(self):
         self.ad.unit, self.req.unit = "kg", "kg"
@@ -869,8 +869,8 @@ class MatchDetailRowsTests(TestCase):
 
     def test_row_shows_both_sides(self):
         volume_row = next(row for row in self._rows() if row["name"] == "volume")
-        self.assertEqual(volume_row["buyer"], "60.000 кг")
-        self.assertEqual(volume_row["seller"], "100.000 кг")
+        self.assertEqual(volume_row["buyer"], "60,000 кг")
+        self.assertEqual(volume_row["seller"], "100,000 кг")
         self.assertTrue(volume_row["matched"])
 
     def test_mismatch_is_flagged_with_a_note(self):
@@ -892,7 +892,7 @@ class MatchDetailRowsTests(TestCase):
         self.ad.save(update_fields=["volume", "unit"])
         self.req.save(update_fields=["volume", "unit"])
         volume_row = next(row for row in self._rows() if row["name"] == "volume")
-        self.assertEqual(volume_row["note"], "пересчитано: 0.500 т = 500 кг")
+        self.assertEqual(volume_row["note"], "пересчитано: 0,500 т = 500 кг")
 
     def test_matched_count_is_passed_to_template(self):
         self.client.force_login(self.ad.seller)

@@ -55,32 +55,8 @@
 
 <a href="{% url 'ads:list' %}" class="btn btn-outline-secondary">&larr; Назад к списку</a>
 
-{% if request.user.is_authenticated and request.user != ad.seller %}
-  <button type="button" class="btn btn-sm btn-outline-secondary"
-          data-bs-toggle="modal" data-bs-target="#complainModal">
-    Пожаловаться
-  </button>
-  <div class="modal fade" id="complainModal" tabindex="-1">
-    <div class="modal-dialog">
-      <div class="modal-content">
-        <form method="post" action="{% url 'ads:complain' ad.pk %}">
-          {% csrf_token %}
-          <div class="modal-header">
-            <h5 class="modal-title">Пожаловаться на объявление</h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-          </div>
-          <div class="modal-body">
-            <textarea name="reason" class="form-control" rows="3" placeholder="Опишите проблему" required></textarea>
-          </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отменить</button>
-            <button type="submit" class="btn btn-dark">Отправить</button>
-          </div>
-        </form>
-      </div>
-    </div>
-  </div>
-{% endif %}
+{% url 'ads:complain' ad.pk as complain_url %}
+{% include "partials/complain_modal.html" with post_url=complain_url title="Пожаловаться на объявление" owner=ad.seller %}
 
 {% url 'ads:admin_delete' ad.pk as admin_delete_url %}
 {% include "partials/admin_delete_modal.html" with pk=ad.pk delete_url=admin_delete_url title="Удалить объявление?" %}

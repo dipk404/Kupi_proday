@@ -33,6 +33,7 @@ from rapidfuzz import fuzz
 
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
+from core.formatting import money, price_range, volume
 from core.units import are_compatible, convert_price, convert_volume
 
 from .models import Match, MatchStatus
@@ -114,10 +115,6 @@ def _prefilter_queryset(qs, product_name: str, category):
     return qs.filter(reduce(or_, parts))
 
 
-def _volume_text(value, unit_label: str) -> str:
-    return f"{value} {unit_label}"
-
-
 def compare(ad: Ad, buy_request: BuyRequest):
     """
     Сравнивает объявление и запрос по критериям (товар, цена, объём,
@@ -152,8 +149,8 @@ def compare(ad: Ad, buy_request: BuyRequest):
             matched += 1
         else:
             mismatches["volume"] = {
-                "buyer": _volume_text(buy_request.volume, buy_request.get_unit_display()),
-                "seller": _volume_text(ad.volume, ad.get_unit_display()),
+                "buyer": volume(buy_request.volume, buy_request.get_unit_display()),
+                "seller": volume(ad.volume, ad.get_unit_display()),
             }
 
         # Цена объявления переводится в единицу запроса (цена обратно
@@ -163,19 +160,19 @@ def compare(ad: Ad, buy_request: BuyRequest):
             matched += 1
         else:
             mismatches["price"] = {
-                "buyer": f"{buy_request.price_min}–{buy_request.price_max} руб.",
-                "seller": f"{ad.price} руб.",
-                "converted_seller": f"{ad_price} руб.",
+                "buyer": price_range(buy_request.price_min, buy_request.price_max),
+                "seller": money(ad.price),
+                "converted_seller": money(ad_price),
             }
     else:
         mismatches["volume"] = {
-            "buyer": _volume_text(buy_request.volume, buy_request.get_unit_display()),
-            "seller": _volume_text(ad.volume, ad.get_unit_display()),
+            "buyer": volume(buy_request.volume, buy_request.get_unit_display()),
+            "seller": volume(ad.volume, ad.get_unit_display()),
             "note": "разные единицы измерения",
         }
         mismatches["price"] = {
-            "buyer": f"{buy_request.price_min}–{buy_request.price_max} руб.",
-            "seller": f"{ad.price} руб.",
+            "buyer": price_range(buy_request.price_min, buy_request.price_max),
+            "seller": money(ad.price),
             "note": "разные единицы измерения",
         }
 

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load ui_tags %}
 {% block title %}Отзывы по сделке №{{ deal.pk }} — Купи-Продай{% endblock %}
 
 {% block content %}
@@ -7,7 +8,7 @@
     <div class="card shadow-sm mb-4">
       <div class="card-body">
         <h1 class="h4 mb-3">Отзывы по сделке №{{ deal.pk }}</h1>
-        <p class="text-muted">Сумма: {{ deal.amount }} руб. · {{ deal.created_at|date:"d.m.Y H:i" }}</p>
+        <p class="text-muted">Сумма: {% money deal.amount %} · {{ deal.created_at|date:"d.m.Y H:i" }}</p>
       </div>
     </div>
 

@@ -1245,3 +1245,110 @@ class AdminDeleteModalTests(TwoFactorAdminTestMixin, TestCase):
                 self.assertContains(
                     resp, "Удалить объявление?" if "ads" in page_url else "Удалить запрос?"
                 )
+
+
+class LocalizedNumberRenderingTests(TestCase):
+    """Списки и Экран 4 показывают числа через core.formatting: запятая и «руб.»."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.seller = User.objects.create_user(
+            username="fmt_seller", email="fmt_seller@test.local", password="FmtPass123!"
+        )
+        cls.buyer = User.objects.create_user(
+            username="fmt_buyer", email="fmt_buyer@test.local", password="FmtPass123!"
+        )
+        cls.ad = make_ad(cls.seller)
+        cls.buy_request = make_request(cls.buyer)
+        cls.match = Match.objects.create(
+            ad=cls.ad,
+            request=cls.buy_request,
+            match_percentage=100,
+            status=MatchStatus.FOUND,
+        )
+
+    def test_ad_list_formats_volume_and_price(self):
+        self.client.force_login(self.seller)
+        resp = self.client.get(reverse("ads:list"))
+        self.assertContains(resp, "500,000 кг")
+        self.assertContains(resp, "80,00 руб.")
+        self.assertNotContains(resp, "80.00 руб.")
+
+    def test_request_list_formats_volume_and_price_range(self):
+        self.client.force_login(self.buyer)
+        resp = self.client.get(reverse("buyrequests:list"))
+        self.assertContains(resp, "400,000 кг")
+        self.assertContains(resp, "70,00–90,00 руб.")
+        self.assertNotContains(resp, "70.00–90.00 руб.")
+
+    def test_match_list_formats_both_prices(self):
+        self.client.force_login(self.seller)
+        resp = self.client.get(reverse("matching:list"))
+        self.assertContains(resp, "80,00 руб.")
+        self.assertContains(resp, "70,00–90,00 руб.")
+        self.assertNotContains(resp, "80.00 руб.")
+
+    def test_match_detail_formats_comparison_cells(self):
+        self.client.force_login(self.seller)
+        resp = self.client.get(reverse("matching:detail", args=[self.match.pk]))
+        self.assertContains(resp, "400,000 кг")
+        self.assertContains(resp, "500,000 кг")
+        self.assertContains(resp, "80,00 руб.")
+        self.assertNotContains(resp, "500.000 кг")
+
+
+class ComplainModalTests(TestCase):
+    """Жалоба: одна модалка на обе карточки, автору объекта не показывается."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.seller = User.objects.create_user(
+            username="cmpl_seller", email="cmpl_seller@test.local", password="CmplPass123!"
+        )
+        cls.buyer = User.objects.create_user(
+            username="cmpl_buyer", email="cmpl_buyer@test.local", password="CmplPass123!"
+        )
+        cls.stranger = User.objects.create_user(
+            username="cmpl_stranger", email="cmpl_stranger@test.local", password="CmplPass123!"
+        )
+        cls.ad = make_ad(cls.seller)
+        cls.buy_request = make_request(cls.buyer)
+
+    def _pages(self):
+        return [
+            (
+                reverse("ads:detail", args=[self.ad.pk]),
+                reverse("ads:complain", args=[self.ad.pk]),
+            ),
+            (
+                reverse("buyrequests:detail", args=[self.buy_request.pk]),
+                reverse("buyrequests:complain", args=[self.buy_request.pk]),
+            ),
+        ]
+
+    def test_stranger_gets_one_modal_posting_to_complain_url(self):
+        self.client.force_login(self.stranger)
+        for page_url, complain_url in self._pages():
+            with self.subTest(page_url=page_url):
+                resp = self.client.get(page_url)
+                self.assertEqual(resp.content.decode().count('id="complainModal"'), 1)
+                self.assertContains(resp, f'action="{complain_url}"')
+                self.assertContains(resp, 'name="reason"')
+
+    def test_owner_sees_no_complain_control(self):
+        for owner, page_url in (
+            (self.seller, reverse("ads:detail", args=[self.ad.pk])),
+            (self.buyer, reverse("buyrequests:detail", args=[self.buy_request.pk])),
+        ):
+            with self.subTest(username=owner.username):
+                self.client.force_login(owner)
+                resp = self.client.get(page_url)
+                self.assertNotContains(resp, "Пожаловаться")
+                self.assertEqual(resp.content.decode().count('id="complainModal"'), 0)
+
+    def test_anonymous_sees_no_complain_control(self):
+        for page_url, _ in self._pages():
+            with self.subTest(page_url=page_url):
+                resp = self.client.get(page_url)
+                self.assertNotContains(resp, "Пожаловаться")
+                self.assertEqual(resp.content.decode().count('id="complainModal"'), 0)

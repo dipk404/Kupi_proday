@@ -9,6 +9,7 @@ from django.urls import reverse
 from accounts.models import User
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
+from core.formatting import money
 from core.models import AuditLog, Complaint
 from core.testing import TwoFactorAdminTestMixin
 from matching.models import Match, MatchStatus
@@ -163,6 +164,12 @@ class DealReviewsAccessTests(TestCase):
         self.client.force_login(self.admin)
         resp = self.client.get(self.url)
         self.assertEqual(resp.status_code, 200)
+
+    def test_amount_is_formatted_locally(self):
+        self.client.force_login(self.seller)
+        resp = self.client.get(self.url)
+        self.assertContains(resp, money(self.deal.amount))
+        self.assertNotContains(resp, "3000.00 руб.")
 
     def test_outsider_gets_403(self):
         self.client.force_login(self.outsider)

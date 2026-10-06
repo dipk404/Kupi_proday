@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load ui_tags %}
 {% block title %}{% if mine %}Мои запросы{% else %}Запросы покупателей{% endif %} — Купи-Продай{% endblock %}
 
 {% block content %}
@@ -45,8 +46,8 @@
         {% for req in requests %}
         <tr>
           <td><a href="{% url 'buyrequests:detail' req.pk %}">{{ req.product_name }}</a></td>
-          <td>{{ req.volume }} {{ req.get_unit_display }}</td>
-          <td>{{ req.price_min }}–{{ req.price_max }} руб.</td>
+          <td>{% volume req.volume req.get_unit_display %}</td>
+          <td>{% price_range req.price_min req.price_max %}</td>
           <td>{{ req.get_payment_method_display }}</td>
           <td>{% include "partials/contact_cell.html" with contact=req.contact %}</td>
           {% if mine %}
