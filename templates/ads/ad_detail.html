@@ -19,7 +19,7 @@
             <tr><th>Цена за единицу</th><td>{{ ad.price }} руб.</td></tr>
             <tr><th>Условия продажи-отгрузки</th><td>{{ ad.shipping_conditions|default:"—" }}</td></tr>
             <tr><th>Форма оплаты</th><td>{{ ad.get_payment_method_display }}</td></tr>
-            <tr><th>Контакт</th><td>{% if request.user.is_authenticated %}{{ ad.contact }}{% else %}<span class="text-muted">Контакт виден после входа — <a href="{% url 'accounts:login' %}">войдите</a></span>{% endif %}</td></tr>
+            <tr><th>Контакт</th><td>{% include "partials/contact_cell.html" with contact=ad.contact login_hint=1 %}</td></tr>
             {% if ad.note %}<tr><th>Примечание</th><td>{{ ad.note }}</td></tr>{% endif %}
             <tr><th>Дата размещения</th><td>{{ ad.created_at|date:"d.m.Y" }}</td></tr>
           </tbody>

@@ -2,43 +2,5 @@
 {% block title %}Избранное — Предложения — Купи-Продай{% endblock %}
 
 {% block content %}
-<h1 class="h4 mb-3">Избранное — Предложения</h1>
-
-<div class="card shadow-sm">
-  <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
-      <thead class="table-light">
-        <tr>
-          <th>Товар</th>
-          <th>Объём</th>
-          <th>Цена</th>
-          <th>Форма оплаты</th>
-          <th>Контакт</th>
-          <th>Действия</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for ad in ads %}
-        <tr>
-          <td>{{ ad.product_name }}</td>
-          <td>{{ ad.volume }} {{ ad.get_unit_display }}</td>
-          <td>{{ ad.price }} руб.</td>
-          <td>{{ ad.get_payment_method_display }}</td>
-          <td>{{ ad.contact }}</td>
-          <td class="text-nowrap">
-            {% if user.is_authenticated %}
-              <form method="post" action="{% url 'ads:toggle_favorite' ad.pk %}" class="d-inline">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-sm btn-outline-danger">★ Убрать</button>
-              </form>
-            {% endif %}
-          </td>
-        </tr>
-        {% empty %}
-        <tr><td colspan="6" class="text-center text-muted py-4">Нет избранных объявлений.</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</div>
+{% include "partials/favorites_table.html" %}
 {% endblock %}

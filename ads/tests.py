@@ -12,6 +12,7 @@ from PIL import Image
 
 from accounts.models import User
 from core.models import AuditLog, Category, Complaint
+from core.templatetags.ui_tags import status_class
 from core.testing import TwoFactorAdminTestMixin
 from notifications.models import Notification, NotificationType
 
@@ -66,6 +67,48 @@ class AdContactVisibilityTests(TestCase):
         resp = self.client.get(reverse("ads:list"))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, self.ad.contact)
+
+
+class AdFavoritesTableTests(TestCase):
+    """Избранное: общая таблица показывает ссылку, статус и дату добавления."""
+
+    def setUp(self):
+        self.seller = User.objects.create_user(
+            username="fav_seller", email="fav_seller@test.local", password="FavSeller123!"
+        )
+        self.buyer = User.objects.create_user(
+            username="fav_buyer", email="fav_buyer@test.local", password="FavBuyer123!"
+        )
+        self.ad = make_published_ad(self.seller)
+        FavoriteAd.objects.create(user=self.buyer, ad=self.ad)
+
+    def test_row_links_to_object_and_shows_status(self):
+        self.client.force_login(self.buyer)
+        resp = self.client.get(reverse("ads:favorites"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, f'href="{reverse("ads:detail", args=[self.ad.pk])}"')
+        self.assertContains(resp, status_class(AdStatus.PUBLISHED))
+        self.assertContains(resp, "Добавлено")
+        self.assertContains(resp, "80,00 руб.")
+        self.assertContains(resp, self.ad.contact)
+
+    def test_archived_favorite_is_marked(self):
+        self.ad.status = AdStatus.ARCHIVED
+        self.ad.save(update_fields=["status"])
+        self.client.force_login(self.buyer)
+        resp = self.client.get(reverse("ads:favorites"))
+        self.assertContains(resp, status_class(AdStatus.ARCHIVED))
+
+    def test_empty_state_offers_catalog_link(self):
+        self.client.force_login(self.seller)
+        resp = self.client.get(reverse("ads:favorites"))
+        self.assertContains(resp, "Нет избранных объявлений.")
+        self.assertContains(resp, f'href="{reverse("ads:list")}"')
+
+    def test_toggle_url_present(self):
+        self.client.force_login(self.buyer)
+        resp = self.client.get(reverse("ads:favorites"))
+        self.assertContains(resp, f'action="{reverse("ads:toggle_favorite", args=[self.ad.pk])}"')
 
 
 class OpenRedirectTests(TwoFactorAdminTestMixin, TestCase):

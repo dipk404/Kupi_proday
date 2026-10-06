@@ -217,6 +217,43 @@ def _day(value):
     return date_format(value, "d.m.Y")
 
 
+def favorites_table(title, entries, detail_url_name, toggle_url_name, empty, catalog_url_name):
+    """
+    Контекст для partials/favorites_table.html.
+
+    Страницы избранного у объявлений и у запросов были почти одинаковыми
+    (различалась только ячейка с ценой), поэтому обе собирают одну и ту же
+    таблицу. Заодно видно, когда запись добавлена и в каком она статусе:
+    раньше дата избранного терялась, а название не вело на страницу объекта.
+
+    entries — список пар (объект, datetime добавления в избранное).
+    """
+    rows = [
+        {
+            "name": obj.product_name,
+            "url": reverse(detail_url_name, args=[obj.pk]),
+            "volume": _volume(obj.volume, obj.get_unit_display()),
+            "price": _money(obj.price)
+            if hasattr(obj, "price")
+            else _price_range(obj.price_min, obj.price_max),
+            "payment": obj.get_payment_method_display(),
+            "contact": obj.contact,
+            "added": _day(added_at),
+            "status": obj.status,
+            "status_display": obj.get_status_display(),
+            "toggle_url": reverse(toggle_url_name, args=[obj.pk]),
+        }
+        for obj, added_at in entries
+    ]
+    return {
+        "title": title,
+        "rows": rows,
+        "count": len(rows),
+        "empty": empty,
+        "catalog_url": reverse(catalog_url_name),
+    }
+
+
 def _archive_section(title, url_name, url_label, columns, rows, empty):
     """Описание одной таблицы архива: заголовок, колонки и готовые строки."""
     return {

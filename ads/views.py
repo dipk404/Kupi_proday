@@ -39,7 +39,7 @@ from accounts.permissions import (
 from core.audit import log_action
 from core.models import Complaint
 from core.safety import safe_referer
-from core.views import FilterListView, PageSizeMixin
+from core.views import FilterListView, PageSizeMixin, favorites_table
 from notifications.models import Notification, NotificationType
 
 from .forms import AdFilterForm, AdForm
@@ -435,5 +435,15 @@ def favorites_view(request):
     from .models import FavoriteAd
 
     favorites = FavoriteAd.objects.filter(user=request.user).select_related("ad")
-    ads = [f.ad for f in favorites]
-    return render(request, "ads/favorites.html", {"ads": ads})
+    return render(
+        request,
+        "ads/favorites.html",
+        favorites_table(
+            title="Избранное — Предложения",
+            entries=[(favorite.ad, favorite.created_at) for favorite in favorites],
+            detail_url_name="ads:detail",
+            toggle_url_name="ads:toggle_favorite",
+            empty="Нет избранных объявлений.",
+            catalog_url_name="ads:list",
+        ),
+    )

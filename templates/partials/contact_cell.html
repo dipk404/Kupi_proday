@@ -1,0 +1,19 @@
+{% comment %}
+Единое правило показа контакта.
+
+Правило «контакт виден авторизованному пользователю» повторялось в
+списках, на карточках и в избранном, и в избранном проверки не было вовсе.
+Здесь она одна:
+  contact      — значение контакта (пустое, если его нет);
+  login_hint   — если 1, вместо прочерка показывается подсказка со входом
+                 (для карточек объекта);
+  placeholder  — текст вместо прочерка.
+{% endcomment %}
+{% if request.user.is_authenticated %}
+  {% if contact %}<span class="font-monospace">{{ contact }}</span>
+  {% else %}<span class="text-muted">{{ placeholder|default:"—" }}</span>{% endif %}
+{% elif login_hint %}
+  <span class="text-muted small">Контакт виден после входа — <a href="{% url 'accounts:login' %}">войдите</a></span>
+{% else %}
+  <span class="text-muted">{{ placeholder|default:"—" }}</span>
+{% endif %}

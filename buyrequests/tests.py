@@ -7,11 +7,12 @@ from django.urls import reverse
 
 from accounts.models import User
 from core.models import AuditLog, Category, Complaint
+from core.templatetags.ui_tags import status_class
 from core.testing import TwoFactorAdminTestMixin
 from notifications.models import Notification, NotificationType
 
 from .forms import BuyRequestForm
-from .models import BuyRequest, RequestStatus
+from .models import BuyRequest, FavoriteRequest, RequestStatus
 
 
 def make_active_request(buyer, **kwargs):
@@ -112,6 +113,35 @@ class RequestContactVisibilityTests(TestCase):
         resp = self.client.get(reverse("buyrequests:detail", args=[self.req.pk]))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, self.req.contact)
+
+
+class RequestFavoritesTableTests(TestCase):
+    """Избранное запросов рисуется той же таблицей, что и избранное объявлений."""
+
+    def setUp(self):
+        self.buyer = User.objects.create_user(
+            username="buyer", email="buyer@test.local", password="BuyerPass123!"
+        )
+        self.other = User.objects.create_user(
+            username="other", email="other@test.local", password="OtherPass123!"
+        )
+        self.req = make_active_request(self.buyer)
+        FavoriteRequest.objects.create(user=self.other, request=self.req)
+
+    def test_row_links_to_object_and_shows_price_range(self):
+        self.client.force_login(self.other)
+        resp = self.client.get(reverse("buyrequests:favorites"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, f'href="{reverse("buyrequests:detail", args=[self.req.pk])}"')
+        self.assertContains(resp, status_class(RequestStatus.ACTIVE))
+        self.assertContains(resp, "70,00–90,00 руб.")
+        self.assertContains(resp, self.req.contact)
+
+    def test_empty_state_offers_catalog_link(self):
+        self.client.force_login(self.buyer)
+        resp = self.client.get(reverse("buyrequests:favorites"))
+        self.assertContains(resp, "Нет избранных запросов.")
+        self.assertContains(resp, f'href="{reverse("buyrequests:list")}"')
 
 
 class RequestComplaintTests(TestCase):

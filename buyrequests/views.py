@@ -30,7 +30,7 @@ from accounts.permissions import (
 from core.audit import log_action
 from core.models import Complaint
 from core.safety import safe_referer
-from core.views import FilterListView, PageSizeMixin
+from core.views import FilterListView, PageSizeMixin, favorites_table
 from notifications.models import Notification, NotificationType
 
 from .forms import BuyRequestFilterForm, BuyRequestForm
@@ -426,5 +426,15 @@ def favorites_view(request):
     from .models import FavoriteRequest
 
     favorites = FavoriteRequest.objects.filter(user=request.user).select_related("request")
-    requests_list = [f.request for f in favorites]
-    return render(request, "buyrequests/favorites.html", {"requests": requests_list})
+    return render(
+        request,
+        "buyrequests/favorites.html",
+        favorites_table(
+            title="Избранное — Запросы",
+            entries=[(favorite.request, favorite.created_at) for favorite in favorites],
+            detail_url_name="buyrequests:detail",
+            toggle_url_name="buyrequests:toggle_favorite",
+            empty="Нет избранных запросов.",
+            catalog_url_name="buyrequests:list",
+        ),
+    )

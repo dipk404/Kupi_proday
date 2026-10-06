@@ -12,6 +12,7 @@ from unittest import mock
 from django.core.cache import cache
 from django.core.management import call_command
 from django.db import DatabaseError, IntegrityError, connection
+from django.template.loader import render_to_string
 from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -938,3 +939,45 @@ class AdminDashboardGroupsTests(TwoFactorAdminTestMixin, TestCase):
         self.assertFalse(cards["зарегистрированных пользователей"]["alert"])
         self.assertEqual(cards["зарегистрированных пользователей"]["value"], 2)
         self.assertFalse(cards["действий в журнале за сегодня"]["alert"])
+
+
+class ContactCellRuleTests(TestCase):
+    """partials/contact_cell.html — единственное место, где решается видимость контакта."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.trader = User.objects.create_user(
+            username="cell_trader", email="cell_trader@test.local", password="CellTrader123!"
+        )
+        cls.ad = make_ad(cls.trader)
+        cls.buy_request = make_request(cls.trader)
+
+    def test_anonymous_detail_offers_login_instead_of_contact(self):
+        resp = self.client.get(reverse("ads:detail", args=[self.ad.pk]))
+        self.assertNotContains(resp, self.ad.contact)
+        self.assertContains(resp, "Контакт виден после входа")
+        self.assertContains(resp, f'href="{reverse("accounts:login")}"')
+
+    def test_authenticated_sees_contact_on_both_detail_pages(self):
+        self.client.force_login(self.trader)
+        cases = [
+            (reverse("ads:detail", args=[self.ad.pk]), self.ad.contact),
+            (reverse("buyrequests:detail", args=[self.buy_request.pk]), self.buy_request.contact),
+        ]
+        for url, contact in cases:
+            with self.subTest(url=url):
+                resp = self.client.get(url)
+                self.assertEqual(resp.status_code, 200)
+                self.assertContains(resp, contact)
+                self.assertContains(resp, "font-monospace")
+
+    def test_empty_contact_renders_placeholder_for_authenticated(self):
+        Ad.objects.filter(pk=self.ad.pk).update(contact="")
+        self.client.force_login(self.trader)
+        resp = self.client.get(reverse("ads:detail", args=[self.ad.pk]))
+        self.assertContains(resp, '<span class="text-muted">—</span>')
+
+    def test_partial_without_request_hides_contact(self):
+        html = render_to_string("partials/contact_cell.html", {"contact": "+375000000000"})
+        self.assertNotIn("+375000000000", html)
+        self.assertIn("—", html)
