@@ -1,0 +1,10 @@
+{% comment %}
+Компактная отметка совпадения параметра: галочка или крестик с подсказкой.
+Раньше разметка была вписана прямо в сводку matching/match_detail.html.
+
+Контекст: matched — bool; label — название параметра (для подсказки).
+{% endcomment %}
+<span class="{% if matched %}text-success{% else %}text-warning{% endif %}"
+      role="img"
+      aria-label="{{ label }}: {% if matched %}совпадает{% else %}расхождение{% endif %}"
+      title="{{ label }}: {% if matched %}совпадает{% else %}расхождение{% endif %}">{% if matched %}✓{% else %}✗{% endif %}</span>

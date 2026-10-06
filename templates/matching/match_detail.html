@@ -16,10 +16,7 @@
       <span class="small text-muted">
         Совпадает {{ matched_count }} из {{ rows|length }} параметров
         {% for row in rows %}
-          <span class="{% if row.matched %}text-success{% else %}text-warning{% endif %}"
-                title="{{ row.label }}: {% if row.matched %}совпадает{% else %}расхождение{% endif %}">
-            {% if row.matched %}✓{% else %}✗{% endif %}
-          </span>
+          {% include "partials/match_mark.html" with matched=row.matched label=row.label %}
         {% endfor %}
       </span>
       <span class="d-flex align-items-center gap-2">
@@ -53,9 +50,7 @@
             <td>{{ row.buyer }}</td>
             <td>{{ row.seller }}</td>
             <td class="text-nowrap">
-              <span class="badge {% if row.matched %}text-bg-success{% else %}text-bg-warning{% endif %}">
-                {% if row.matched %}Совпадает{% else %}Расхождение{% endif %}
-              </span>
+              {% include "partials/match_result.html" with matched=row.matched %}
               {% if row.note %}
                 <div class="text-muted small">{{ row.note }}</div>
               {% endif %}

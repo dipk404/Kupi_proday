@@ -1,0 +1,9 @@
+{% comment %}
+Итог сравнения параметра в таблице сопоставления: бейдж «Совпадает»/
+«Расхождение». Раньше разметка была вписана прямо в matching/match_detail.html.
+
+Контекст: matched — bool.
+{% endcomment %}
+<span class="badge {% if matched %}text-bg-success{% else %}text-bg-warning{% endif %}">
+  {% if matched %}Совпадает{% else %}Расхождение{% endif %}
+</span>

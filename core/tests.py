@@ -1298,6 +1298,34 @@ class LocalizedNumberRenderingTests(TestCase):
         self.assertNotContains(resp, "500.000 кг")
 
 
+class MatchDetailPartialTests(TestCase):
+    """Экран 4 рисует итог сравнения общими partials."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.seller = User.objects.create_user(
+            username="mdp_seller", email="mdp_seller@test.local", password="MdpPass123!"
+        )
+        cls.buyer = User.objects.create_user(
+            username="mdp_buyer", email="mdp_buyer@test.local", password="MdpPass123!"
+        )
+        cls.ad = make_ad(cls.seller)
+        cls.buy_request = make_request(cls.buyer)
+        cls.match = Match.objects.create(
+            ad=cls.ad,
+            request=cls.buy_request,
+            match_percentage=100,
+            status=MatchStatus.FOUND,
+        )
+
+    def test_match_detail_uses_result_partials(self):
+        self.client.force_login(self.seller)
+        resp = self.client.get(reverse("matching:detail", args=[self.match.pk]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertTemplateUsed(resp, "partials/match_result.html")
+        self.assertTemplateUsed(resp, "partials/match_mark.html")
+
+
 class ComplainModalTests(TestCase):
     """Жалоба: одна модалка на обе карточки, автору объекта не показывается."""
 
