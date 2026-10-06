@@ -30,10 +30,7 @@ status_display/toggle_url. Пустое состояние — общая стр
           <td>{% include "partials/status_badge.html" with status=row.status display=row.status_display %}</td>
           <td class="text-nowrap">{{ row.added }}</td>
           <td class="text-end text-nowrap">
-            <form method="post" action="{{ row.toggle_url }}" class="d-inline">
-              {% csrf_token %}
-              <button type="submit" class="btn btn-sm btn-outline-danger">★ Убрать</button>
-            </form>
+            {% include "partials/favorite_button.html" with toggle_url=row.toggle_url is_favorited=True inline=True %}
           </td>
         </tr>
         {% empty %}

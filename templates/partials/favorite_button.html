@@ -1,0 +1,17 @@
+{% comment %}
+Кнопка «в избранное» / «убрать из избранного» и её POST-форма. Раньше эта
+связка дублировалась в карточке владельца, действиях объявления и таблице
+избранного, причём class="d-inline" и w-100 расставлялись по-разному.
+
+Контекст: toggle_url — куда отправлять POST; is_favorited — текущее
+состояние; inline — форма внутри строки таблицы (d-inline); wide —
+растянуть кнопку на всю ширину (карточка владельца).
+{% endcomment %}
+<form method="post" action="{{ toggle_url }}"{% if inline %} class="d-inline"{% endif %}>
+  {% csrf_token %}
+  {% if is_favorited %}
+    <button type="submit" class="btn btn-sm btn-outline-danger{% if wide %} w-100{% endif %}">★ Убрать</button>
+  {% else %}
+    <button type="submit" class="btn btn-sm btn-outline-secondary{% if wide %} w-100{% endif %}">☆ В избранное</button>
+  {% endif %}
+</form>

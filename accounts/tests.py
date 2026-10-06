@@ -1263,6 +1263,8 @@ class AdminTwoFactorTests(TestCase):
         self.assertFalse(device.confirmed)
         self.assertContains(resp, device.key)
         self.assertContains(resp, "<svg")
+        self.assertContains(resp, 'class="qr-box"')
+        self.assertNotContains(resp, "display:inline-block;background:#fff")
 
     def test_setup_confirms_device_and_creates_backup_codes(self):
         self.client.get(reverse("accounts:otp_setup"))

@@ -26,14 +26,12 @@ buyrequests/request_list.html: различались только имена UR
     <a href="{% url delete_name pk %}?next={{ request.get_full_path|urlencode }}" class="btn btn-sm btn-outline-danger">Удал.</a>
     {% include "partials/matches_button.html" with count=matches_count %}
   {% elif user.is_authenticated and not user.is_admin_role %}
-    <form method="post" action="{% url toggle_name pk %}" class="d-inline">
-      {% csrf_token %}
-      {% if pk in favorite_ids %}
-        <button type="submit" class="btn btn-sm btn-outline-danger">★ Убрать</button>
-      {% else %}
-        <button type="submit" class="btn btn-sm btn-outline-secondary">☆ В избранное</button>
-      {% endif %}
-    </form>
+    {% url toggle_name pk as toggle_url %}
+    {% if pk in favorite_ids %}
+      {% include "partials/favorite_button.html" with toggle_url=toggle_url is_favorited=True inline=True %}
+    {% else %}
+      {% include "partials/favorite_button.html" with toggle_url=toggle_url is_favorited=False inline=True %}
+    {% endif %}
   {% else %}
     {% url admin_delete_name pk as admin_delete_url %}
     {% include "partials/admin_delete_modal.html" with pk=pk delete_url=admin_delete_url title=delete_title %}

@@ -33,14 +33,7 @@ toggle_url    — куда POST кнопки «в избранное».
         На платформе с {{ owner.date_joined|date:"d.m.Y" }}
       </p>
       {% if user.is_authenticated and user != owner %}
-        <form method="post" action="{{ toggle_url }}">
-          {% csrf_token %}
-          {% if is_favorited %}
-            <button type="submit" class="btn btn-sm btn-outline-danger w-100">★ Убрать</button>
-          {% else %}
-            <button type="submit" class="btn btn-sm btn-outline-secondary w-100">☆ В избранное</button>
-          {% endif %}
-        </form>
+        {% include "partials/favorite_button.html" with toggle_url=toggle_url is_favorited=is_favorited wide=True %}
       {% endif %}
     </div>
   </div>

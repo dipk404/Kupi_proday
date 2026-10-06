@@ -1536,6 +1536,40 @@ class ListObjectActionsTests(TestCase):
         )
 
 
+class FavoriteButtonPartialTests(TestCase):
+    """Кнопка «в избранное» выводится общим partials/favorite_button.html."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.seller = User.objects.create_user(
+            username="fav_seller", email="fav_seller@test.local", password="FavPass123!"
+        )
+        cls.viewer = User.objects.create_user(
+            username="fav_viewer", email="fav_viewer@test.local", password="FavPass123!"
+        )
+        cls.ad = make_ad(cls.seller)
+
+    def test_catalog_button_uses_shared_partial(self):
+        self.client.force_login(self.viewer)
+        resp = self.client.get(reverse("ads:list"))
+        self.assertTemplateUsed(resp, "partials/favorite_button.html")
+        self.assertContains(resp, "☆ В избранное")
+
+    def test_favorites_table_uses_shared_partial_with_remove_label(self):
+        self.client.force_login(self.viewer)
+        self.client.post(reverse("ads:toggle_favorite", args=[self.ad.pk]))
+        resp = self.client.get(reverse("ads:favorites"))
+        self.assertTemplateUsed(resp, "partials/favorite_button.html")
+        self.assertContains(resp, "★ Убрать")
+        self.assertContains(resp, "btn-outline-danger")
+
+    def test_owner_card_uses_shared_partial_with_wide_button(self):
+        self.client.force_login(self.viewer)
+        resp = self.client.get(reverse("ads:detail", args=[self.ad.pk]))
+        self.assertTemplateUsed(resp, "partials/favorite_button.html")
+        self.assertContains(resp, "btn-outline-secondary w-100")
+
+
 class EntityFormTests(TestCase):
     """Карточка формы общая для объявления и запроса (partials/entity_form.html)."""
 
