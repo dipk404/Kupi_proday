@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% comment %}
+Общий каркас центрированной карточки для страниц входа, восстановления
+доступа, подтверждения email и ввода второго фактора. Раньше одиннадцать
+шаблонов повторяли одну и ту же обёртку row/col/card/card-body; теперь её
+рисует этот layout, а страница заполняет только содержимое.
+
+Блоки: col_width (по умолчанию 6), col_extra, body_extra, card.
+{% endcomment %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-{% block col_width %}6{% endblock %}{% block col_extra %}{% endblock %}">
+    <div class="card shadow-sm">
+      <div class="card-body p-4{% block body_extra %}{% endblock %}">
+        {% block card %}{% endblock %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

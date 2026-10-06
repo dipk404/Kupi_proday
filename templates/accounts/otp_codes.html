@@ -1,41 +1,31 @@
-{% extends "base.html" %}
+{% extends "partials/settings_page.html" %}
 {% block title %}Резервные коды — Купи-Продай{% endblock %}
 
-{% block content %}
-<div class="row">
-  {% include "partials/settings_nav.html" %}
+{% block settings_body %}
+<h1 class="h4 mb-3">Резервные коды</h1>
+<p class="text-muted">
+  Сохраните коды в надёжном месте: они нужны, если телефон недоступен.
+  Каждый код можно использовать только один раз.
+</p>
 
-  <div class="col-md-9">
-    <div class="card shadow-sm">
-      <div class="card-body p-4">
-        <h1 class="h4 mb-3">Резервные коды</h1>
-        <p class="text-muted">
-          Сохраните коды в надёжном месте: они нужны, если телефон недоступен.
-          Каждый код можно использовать только один раз.
-        </p>
-
-        {% if backup_codes %}
-          <div class="row g-2 mb-4">
-            {% for token in backup_codes %}
-              <div class="col-6 col-md-4">
-                <code class="user-select-all d-block text-center p-2 border rounded">{{ token.token }}</code>
-              </div>
-            {% endfor %}
-          </div>
-          <p class="text-muted small mb-0">
-            Запасных кодов осталось: {{ backup_codes|length }}. После использования
-            всех кодов создайте новые, отключив и заново включив 2FA.
-          </p>
-        {% else %}
-          <div class="alert alert-warning mb-0">
-            Резервные коды не созданы. Включите двухфакторную аутентификацию заново,
-            чтобы получить коды для входа без телефона.
-          </div>
-        {% endif %}
-
-        <a href="{% url 'accounts:otp_setup' %}" class="btn btn-outline-dark mt-3">Настройки 2FA</a>
+{% if backup_codes %}
+  <div class="row g-2 mb-4">
+    {% for token in backup_codes %}
+      <div class="col-6 col-md-4">
+        <code class="user-select-all d-block text-center p-2 border rounded">{{ token.token }}</code>
       </div>
-    </div>
+    {% endfor %}
   </div>
-</div>
+  <p class="text-muted small mb-0">
+    Запасных кодов осталось: {{ backup_codes|length }}. После использования
+    всех кодов создайте новые, отключив и заново включив 2FA.
+  </p>
+{% else %}
+  <div class="alert alert-warning mb-0">
+    Резервные коды не созданы. Включите двухфакторную аутентификацию заново,
+    чтобы получить коды для входа без телефона.
+  </div>
+{% endif %}
+
+<a href="{% url 'accounts:otp_setup' %}" class="btn btn-outline-dark mt-3">Настройки 2FA</a>
 {% endblock %}

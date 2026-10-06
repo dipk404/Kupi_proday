@@ -1965,3 +1965,67 @@ class UserAdminActionsTemplateTests(TwoFactorAdminTestMixin, TestCase):
         resp = self.client.get(reverse("accounts:user_list"), {"page_size": 50})
         self.assertContains(resp, "Бан + удаление")
         self.assertContains(resp, reverse("accounts:user_promote", args=[self.target.pk]))
+
+
+class CenteredCardLayoutTests(TestCase):
+    """Страницы входа и сброса пароля используют общий каркас
+    partials/centered_card.html вместо копии row/col/card."""
+
+    def test_login_uses_shared_layout(self):
+        resp = self.client.get(reverse("accounts:login"))
+        self.assertTemplateUsed(resp, "partials/centered_card.html")
+        self.assertContains(resp, "Вход в систему")
+
+    def test_register_uses_shared_layout(self):
+        resp = self.client.get(reverse("accounts:register"))
+        self.assertTemplateUsed(resp, "partials/centered_card.html")
+
+    def test_password_reset_done_uses_shared_layout(self):
+        resp = self.client.get(reverse("accounts:password_reset_done"))
+        self.assertTemplateUsed(resp, "partials/centered_card.html")
+
+    def test_password_reset_complete_uses_shared_layout(self):
+        resp = self.client.get(reverse("accounts:password_reset_complete"))
+        self.assertTemplateUsed(resp, "partials/centered_card.html")
+
+
+class SettingsPageLayoutTests(TwoFactorAdminTestMixin, TestCase):
+    """Все страницы раздела «Настройки» используют общий каркас
+    partials/settings_page.html с сайдбаром."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(
+            username="layout_user",
+            email="layout_user@test.local",
+            password="UserPass123!",
+        )
+        cls.admin = User.objects.create_user(
+            username="layout_admin",
+            email="layout_admin@test.local",
+            password="AdminPass123!",
+        )
+        cls.admin.role = User.Role.ADMIN
+        cls.admin.save(update_fields=["role"])
+
+    def test_profile_settings_uses_shared_layout(self):
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("accounts:settings"))
+        self.assertTemplateUsed(resp, "partials/settings_page.html")
+
+    def test_password_settings_uses_shared_layout(self):
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("accounts:settings_password"))
+        self.assertTemplateUsed(resp, "partials/settings_page.html")
+
+    def test_sessions_uses_shared_layout(self):
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("accounts:sessions"))
+        self.assertTemplateUsed(resp, "partials/settings_page.html")
+
+    def test_two_factor_pages_use_shared_layout(self):
+        self.client.force_login(self.admin)
+        for name in ("accounts:otp_setup", "accounts:otp_disable", "accounts:otp_codes"):
+            with self.subTest(name=name):
+                resp = self.client.get(reverse(name))
+                self.assertTemplateUsed(resp, "partials/settings_page.html")

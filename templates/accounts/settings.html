@@ -1,73 +1,65 @@
-{% extends "base.html" %}
+{% extends "partials/settings_page.html" %}
 {% block title %}Настройки — Купи-Продай{% endblock %}
 
-{% block content %}
-<div class="row">
-  {% include "partials/settings_nav.html" %}
+{% block settings_body %}
+<h1 class="h4 mb-1">Настройки профиля</h1>
 
-  <div class="col-md-9">
-    <div class="card shadow-sm">
-      <div class="card-body p-4">
-        <h1 class="h4 mb-1">Настройки профиля</h1>
+{% if pending_applies_at and user.pending_phone %}
+  <div class="alert alert-info mt-3">
+    Новый телефон будет применён автоматически {{ pending_applies_at|date:"d.m.Y H:i" }}.
+  </div>
+{% endif %}
+{% if user.pending_email %}
+  <div class="alert alert-warning mt-3">
+    Мы отправили письмо с подтверждением на новый email.
+    Он изменится после перехода по ссылке из письма.
+  </div>
+{% endif %}
 
-        {% if pending_applies_at and user.pending_phone %}
-          <div class="alert alert-info mt-3">
-            Новый телефон будет применён автоматически {{ pending_applies_at|date:"d.m.Y H:i" }}.
-          </div>
-        {% endif %}
-        {% if user.pending_email %}
-          <div class="alert alert-warning mt-3">
-            Мы отправили письмо с подтверждением на новый email.
-            Он изменится после перехода по ссылке из письма.
-          </div>
-        {% endif %}
+<p class="text-muted mb-4">
+  {{ user.email }}
+  {% if user.phone %}&nbsp;·&nbsp;{{ user.phone }}{% endif %}
+  &nbsp;·&nbsp; На платформе с {{ user.date_joined|date:"d.m.Y" }}
+</p>
 
-        <p class="text-muted mb-4">
-          {{ user.email }}
-          {% if user.phone %}&nbsp;·&nbsp;{{ user.phone }}{% endif %}
-          &nbsp;·&nbsp; На платформе с {{ user.date_joined|date:"d.m.Y" }}
-        </p>
+{% include "partials/profile_stats.html" with rating=user.seller_profile.rating ads_count=ads_count requests_count=requests_count reviews_count=reviews_count %}
 
-        {% include "partials/profile_stats.html" with rating=user.seller_profile.rating ads_count=ads_count requests_count=requests_count reviews_count=reviews_count %}
+<form method="post" novalidate>
+  {% csrf_token %}
 
-        <form method="post" novalidate>
-          {% csrf_token %}
+  <h2 class="h6 text-uppercase text-muted">Контактные данные</h2>
+  {% for field in user_form %}
+    {% include "partials/form_field.html" %}
+  {% endfor %}
 
-          <h2 class="h6 text-uppercase text-muted">Контактные данные</h2>
-          {% for field in user_form %}
-            {% include "partials/form_field.html" %}
-          {% endfor %}
+  {% if seller_form %}
+    <h2 class="h6 text-uppercase text-muted mt-4">Данные продавца</h2>
+    {% for field in seller_form %}
+      {% include "partials/form_field.html" %}
+    {% endfor %}
+  {% endif %}
 
-          {% if seller_form %}
-            <h2 class="h6 text-uppercase text-muted mt-4">Данные продавца</h2>
-            {% for field in seller_form %}
-              {% include "partials/form_field.html" %}
-            {% endfor %}
-          {% endif %}
+  <div class="mb-3">
+    <label for="id_password" class="form-label">Текущий пароль</label>
+    <input type="password" name="password" id="id_password" class="form-control"
+           autocomplete="current-password"
+           placeholder="Нужен для смены email или телефона">
+    <div class="form-text">Для смены email или телефона необходимо ввести текущий пароль.</div>
+  </div>
 
-          <div class="mb-3">
-            <label for="id_password" class="form-label">Текущий пароль</label>
-            <input type="password" name="password" id="id_password" class="form-control"
-                   autocomplete="current-password"
-                   placeholder="Нужен для смены email или телефона">
-            <div class="form-text">Для смены email или телефона необходимо ввести текущий пароль.</div>
-          </div>
+  <button type="submit" class="btn btn-dark w-100 mt-3">Сохранить изменения</button>
+</form>
 
-          <button type="submit" class="btn btn-dark w-100 mt-3">Сохранить изменения</button>
-        </form>
+<a href="{% url 'accounts:profile_delete' %}" class="btn btn-outline-danger w-100 mt-2">
+  Удалить профиль
+</a>
+{% endblock %}
 
-        <a href="{% url 'accounts:profile_delete' %}" class="btn btn-outline-danger w-100 mt-2">
-          Удалить профиль
-        </a>
-      </div>
-    </div>
-
-    <div class="card shadow-sm mt-3">
-      <div class="card-body">
-        <p class="text-uppercase text-muted small mb-2">Отзывы</p>
-        {% include "partials/review_list.html" %}
-      </div>
-    </div>
+{% block settings_extra %}
+<div class="card shadow-sm mt-3">
+  <div class="card-body">
+    <p class="text-uppercase text-muted small mb-2">Отзывы</p>
+    {% include "partials/review_list.html" %}
   </div>
 </div>
 {% endblock %}

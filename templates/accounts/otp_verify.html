@@ -1,27 +1,19 @@
-{% extends "base.html" %}
+{% extends "partials/centered_card.html" %}
 {% block title %}Подтверждение входа — Купи-Продай{% endblock %}
 
-{% block content %}
-<div class="row justify-content-center">
-  <div class="col-md-6">
-    <div class="card shadow-sm">
-      <div class="card-body p-4">
-        <h1 class="h4 mb-3">Подтверждение входа</h1>
-        <p class="text-muted">
-          Введите код из приложения-аутентификатора. Если телефона нет под рукой,
-          используйте один из резервных кодов — каждый работает один раз.
-        </p>
+{% block card %}
+<h1 class="h4 mb-3">Подтверждение входа</h1>
+<p class="text-muted">
+  Введите код из приложения-аутентификатора. Если телефона нет под рукой,
+  используйте один из резервных кодов — каждый работает один раз.
+</p>
 
-        <form method="post" novalidate>
-          {% csrf_token %}
-          <input type="hidden" name="next" value="{{ next }}">
-          {% for field in form %}
-            {% include "partials/form_field.html" %}
-          {% endfor %}
-          <button type="submit" class="btn btn-dark w-100 mt-3">Подтвердить</button>
-        </form>
-      </div>
-    </div>
-  </div>
-</div>
+<form method="post" novalidate>
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ next }}">
+  {% for field in form %}
+    {% include "partials/form_field.html" %}
+  {% endfor %}
+  <button type="submit" class="btn btn-dark w-100 mt-3">Подтвердить</button>
+</form>
 {% endblock %}

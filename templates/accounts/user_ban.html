@@ -1,39 +1,32 @@
-{% extends "base.html" %}
+{% extends "partials/centered_card.html" %}
 {% block title %}Блокировка пользователя — Купи-Продай{% endblock %}
-{% block content %}
-<div class="row justify-content-center">
-  <div class="col-md-6">
-    <div class="card shadow-sm">
-      <div class="card-body p-4">
-        <h1 class="h5 mb-3">Заблокировать «{{ target.username }}»</h1>
-        <p class="text-muted small">
-          Пользователь сможет входить и просматривать сайт, но не сможет
-          размещать новые объявления/запросы до истечения срока.
-        </p>
-        {% if target.banned_until %}
-          <p class="text-warning small">
-            Уже заблокирован до {{ target.banned_until|date:"d.m.Y H:i" }}.
-          </p>
-        {% endif %}
-        <form method="post" class="mb-2">
-          {% csrf_token %}
-          <div class="mb-3">
-            <label class="form-label">Срок блокировки (дней)</label>
-            <input type="number" name="days" min="1" class="form-control" required>
-          </div>
-          <button type="submit" class="btn btn-warning">Заблокировать</button>
-          <a href="{% url 'accounts:user_list' %}" class="btn btn-outline-secondary">Отмена</a>
-        </form>
-        {% if target.banned_until %}
-          <form method="post">
-            {% csrf_token %}
-            <button type="submit" name="unban" value="1" class="btn btn-sm btn-outline-success">
-              Снять блокировку сейчас
-            </button>
-          </form>
-        {% endif %}
-      </div>
-    </div>
+
+{% block card %}
+<h1 class="h5 mb-3">Заблокировать «{{ target.username }}»</h1>
+<p class="text-muted small">
+  Пользователь сможет входить и просматривать сайт, но не сможет
+  размещать новые объявления/запросы до истечения срока.
+</p>
+{% if target.banned_until %}
+  <p class="text-warning small">
+    Уже заблокирован до {{ target.banned_until|date:"d.m.Y H:i" }}.
+  </p>
+{% endif %}
+<form method="post" class="mb-2">
+  {% csrf_token %}
+  <div class="mb-3">
+    <label class="form-label">Срок блокировки (дней)</label>
+    <input type="number" name="days" min="1" class="form-control" required>
   </div>
-</div>
+  <button type="submit" class="btn btn-warning">Заблокировать</button>
+  <a href="{% url 'accounts:user_list' %}" class="btn btn-outline-secondary">Отмена</a>
+</form>
+{% if target.banned_until %}
+  <form method="post">
+    {% csrf_token %}
+    <button type="submit" name="unban" value="1" class="btn btn-sm btn-outline-success">
+      Снять блокировку сейчас
+    </button>
+  </form>
+{% endif %}
 {% endblock %}
