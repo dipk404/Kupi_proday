@@ -12,18 +12,5 @@ post_url — куда POST; title — заголовок модалки; owner �
           data-bs-toggle="modal" data-bs-target="#complainModal">
     Пожаловаться
   </button>
-  <div class="modal fade" id="complainModal" tabindex="-1">
-    <div class="modal-dialog">
-      <div class="modal-content">
-        <form method="post" action="{{ post_url }}">
-          {% csrf_token %}
-          {% include "partials/modal_header.html" %}
-          <div class="modal-body">
-            {% include "partials/modal_reason.html" with placeholder="Опишите проблему" %}
-          </div>
-          {% include "partials/modal_footer.html" with submit_label="Отправить" submit_class="btn-dark" cancel_label="Отменить" %}
-        </form>
-      </div>
-    </div>
-  </div>
+  {% include "partials/modal.html" with modal_id_prefix="complainModal" action=post_url body_template="partials/modal_reason.html" placeholder="Опишите проблему" submit_label="Отправить" submit_class="btn-dark" cancel_label="Отменить" %}
 {% endif %}

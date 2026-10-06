@@ -18,25 +18,8 @@ has_complaint — на строки висит жалоба: «Одобрить�
         data-bs-toggle="modal" data-bs-target="#rejectModal{{ pk }}">
   {% if has_complaint %}Снять с публикации{% else %}Отклонить{% endif %}
 </button>
-<div class="modal fade" id="rejectModal{{ pk }}" tabindex="-1">
-  <div class="modal-dialog">
-    <div class="modal-content">
-      <form method="post" action="{{ reject_url }}">
-        {% csrf_token %}
-        {% include "partials/modal_header.html" with title=modal_title %}
-        <div class="modal-body">
-          {% if has_complaint %}
-            {% include "partials/modal_reason.html" with label="Причина снятия с публикации" %}
-          {% else %}
-            {% include "partials/modal_reason.html" with label="Причина отклонения" %}
-          {% endif %}
-        </div>
-        {% if has_complaint %}
-          {% include "partials/modal_footer.html" with submit_label="Снять с публикации" %}
-        {% else %}
-          {% include "partials/modal_footer.html" with submit_label="Отклонить" %}
-        {% endif %}
-      </form>
-    </div>
-  </div>
-</div>
+{% if has_complaint %}
+  {% include "partials/modal.html" with modal_id_prefix="rejectModal" modal_id_key=pk action=reject_url title=modal_title body_template="partials/modal_reason.html" label="Причина снятия с публикации" submit_label="Снять с публикации" %}
+{% else %}
+  {% include "partials/modal.html" with modal_id_prefix="rejectModal" modal_id_key=pk action=reject_url title=modal_title body_template="partials/modal_reason.html" label="Причина отклонения" submit_label="Отклонить" %}
+{% endif %}

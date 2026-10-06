@@ -1821,6 +1821,7 @@ class ModalPartialsTests(TwoFactorAdminTestMixin, TestCase):
         self.assertTemplateUsed(resp, "partials/modal_header.html")
         self.assertTemplateUsed(resp, "partials/modal_reason.html")
         self.assertTemplateUsed(resp, "partials/modal_footer.html")
+        self.assertTemplateUsed(resp, "partials/modal.html")
         self.assertContains(resp, 'class="btn btn-danger">Удалить</button>')
 
     def test_moderation_modal_uses_shared_reason_field(self):
@@ -1829,6 +1830,7 @@ class ModalPartialsTests(TwoFactorAdminTestMixin, TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertTemplateUsed(resp, "partials/modal_header.html")
         self.assertTemplateUsed(resp, "partials/modal_reason.html")
+        self.assertTemplateUsed(resp, "partials/modal.html")
 
 
 class FilterCardTests(TwoFactorAdminTestMixin, TestCase):

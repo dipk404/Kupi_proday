@@ -685,6 +685,8 @@ class ReviewActionsTemplateTests(TwoFactorAdminTestMixin, TestCase):
         self.assertContains(resp, f"editReviewModal{self.review.pk}")
         self.assertContains(resp, reverse("deals:review_delete_own", args=[self.review.pk]))
         self.assertNotContains(resp, f"reportReviewModal{self.review.pk}")
+        self.assertTemplateUsed(resp, "partials/modal.html")
+        self.assertTemplateUsed(resp, "partials/modal_review_edit.html")
 
     def test_target_menu_offers_report(self):
         self.client.force_login(self.seller)
@@ -692,6 +694,8 @@ class ReviewActionsTemplateTests(TwoFactorAdminTestMixin, TestCase):
         self.assertContains(resp, f"reportReviewModal{self.review.pk}")
         self.assertContains(resp, reverse("deals:review_report", args=[self.review.pk]))
         self.assertNotContains(resp, f"editReviewModal{self.review.pk}")
+        self.assertTemplateUsed(resp, "partials/modal.html")
+        self.assertTemplateUsed(resp, "partials/modal_reason.html")
 
     def test_admin_menu_offers_admin_delete(self):
         self.client.force_login(self.admin)

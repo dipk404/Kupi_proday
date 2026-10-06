@@ -1,0 +1,28 @@
+{% comment %}
+Общий каркас модального окна с POST-формой: dialog → content → форма
+(с csrf) → шапка → тело → подвал. Раньше эта вложенность и порядок частей
+дублировались в каждой модалке с причиной.
+
+Контекст:
+  modal_id_prefix, modal_id_key — id = prefix~key (например, "adminDeleteModal" и pk);
+  action          — куда отправляется форма;
+  title           — заголовок (передаётся в partials/modal_header.html);
+  body_template   — partial с содержимым тела;
+  submit_label, submit_class, cancel_label — параметры partials/modal_footer.html;
+  прочие данные для body_template (label, placeholder и т. п.) наследуются
+  вложенным include (без only).
+{% endcomment %}
+<div class="modal fade" id="{{ modal_id_prefix }}{{ modal_id_key }}" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form method="post" action="{{ action }}">
+        {% csrf_token %}
+        {% include "partials/modal_header.html" %}
+        <div class="modal-body">
+          {% include body_template %}
+        </div>
+        {% include "partials/modal_footer.html" %}
+      </form>
+    </div>
+  </div>
+</div>

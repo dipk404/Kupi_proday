@@ -14,18 +14,5 @@ delete_url — куда POST; title — заголовок модалки.
         data-bs-toggle="modal" data-bs-target="#adminDeleteModal{{ pk }}">
   Удалить
 </button>
-<div class="modal fade" id="adminDeleteModal{{ pk }}" tabindex="-1">
-  <div class="modal-dialog">
-    <div class="modal-content">
-      <form method="post" action="{{ delete_url }}">
-        {% csrf_token %}
-        {% include "partials/modal_header.html" %}
-        <div class="modal-body">
-          {% include "partials/modal_reason.html" with label="Причина удаления" %}
-        </div>
-        {% include "partials/modal_footer.html" with submit_label="Удалить" %}
-      </form>
-    </div>
-  </div>
-</div>
+{% include "partials/modal.html" with modal_id_prefix="adminDeleteModal" modal_id_key=pk action=delete_url body_template="partials/modal_reason.html" label="Причина удаления" submit_label="Удалить" %}
 {% endif %}

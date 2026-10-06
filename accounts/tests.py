@@ -2021,6 +2021,13 @@ class InfoCardLayoutTests(TestCase):
         self.assertTemplateUsed(resp, "partials/info_card.html")
         self.assertContains(resp, "Ссылка недействительна или устарела")
 
+    def test_password_reset_done_uses_info_card_with_icon(self):
+        resp = self.client.get(reverse("accounts:password_reset_done"))
+        self.assertTemplateUsed(resp, "partials/info_card.html")
+        self.assertContains(resp, "Проверьте почту")
+        self.assertContains(resp, "bi-envelope")
+        self.assertContains(resp, "bootstrap-icons")
+
 
 class SettingsPageLayoutTests(TwoFactorAdminTestMixin, TestCase):
     """Все страницы раздела «Настройки» используют общий каркас
