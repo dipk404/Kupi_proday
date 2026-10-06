@@ -2095,6 +2095,11 @@ class FormFieldsPartialTests(TestCase):
         self.assertTemplateUsed(resp, "partials/form_fields.html")
         self.assertContains(resp, 'name="csrfmiddlewaretoken"')
 
+    def test_register_form_uses_partial(self):
+        resp = self.client.get(reverse("accounts:register"))
+        self.assertTemplateUsed(resp, "partials/form_fields.html")
+        self.assertContains(resp, 'name="csrfmiddlewaretoken"')
+
     def test_settings_forms_use_partial(self):
         user = User.objects.create_user(
             username="ff_user",
@@ -2104,4 +2109,15 @@ class FormFieldsPartialTests(TestCase):
         )
         self.client.force_login(user)
         resp = self.client.get(reverse("accounts:settings"))
+        self.assertTemplateUsed(resp, "partials/form_fields.html")
+
+    def test_password_settings_form_uses_partial(self):
+        user = User.objects.create_user(
+            username="ff_pw_user",
+            email="ff_pw_user@test.local",
+            password="UserPass123!",
+            first_name="Имя",
+        )
+        self.client.force_login(user)
+        resp = self.client.get(reverse("accounts:settings_password"))
         self.assertTemplateUsed(resp, "partials/form_fields.html")

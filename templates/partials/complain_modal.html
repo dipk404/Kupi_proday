@@ -19,13 +19,13 @@ post_url — куда POST; title — заголовок модалки; owner �
           {% csrf_token %}
           <div class="modal-header">
             <h5 class="modal-title">{{ title }}</h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            {% include "partials/modal_close.html" %}
           </div>
           <div class="modal-body">
             <textarea name="reason" class="form-control" rows="3" placeholder="Опишите проблему" required></textarea>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отменить</button>
+            {% include "partials/modal_cancel.html" with label="Отменить" %}
             <button type="submit" class="btn btn-dark">Отправить</button>
           </div>
         </form>

@@ -53,13 +53,13 @@ show_report.
           {% csrf_token %}
           <div class="modal-header">
             <h5 class="modal-title">Пожаловаться на отзыв</h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            {% include "partials/modal_close.html" %}
           </div>
           <div class="modal-body">
             <textarea name="reason" class="form-control" rows="3" required placeholder="Опишите проблему"></textarea>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отменить</button>
+            {% include "partials/modal_cancel.html" with label="Отменить" %}
             <button type="submit" class="btn btn-dark">Отправить</button>
           </div>
         </form>
@@ -76,7 +76,7 @@ show_report.
           {% csrf_token %}
           <div class="modal-header">
             <h5 class="modal-title">Изменить отзыв</h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            {% include "partials/modal_close.html" %}
           </div>
           <div class="modal-body">
             {% include "partials/star_input.html" with prefix="editStar" key=review.pk rating=review.rating %}
@@ -84,7 +84,7 @@ show_report.
                       placeholder="Комментарий (необязательно)">{{ review.comment }}</textarea>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
+            {% include "partials/modal_cancel.html" %}
             <button type="submit" class="btn btn-dark">Сохранить</button>
           </div>
         </form>

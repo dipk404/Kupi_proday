@@ -1,0 +1,5 @@
+{% comment %}
+Кнопка «Отмена» в футере модального окна. Раньше строка повторялась в каждой
+модалке; текст подписи задаётся через label (по умолчанию — «Отмена»).
+{% endcomment %}
+<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ label|default:"Отмена" }}</button>

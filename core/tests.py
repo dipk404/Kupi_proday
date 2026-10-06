@@ -1661,6 +1661,34 @@ class TablePageLayoutTests(TwoFactorAdminTestMixin, TestCase):
         self.assertTemplateUsed(resp, "partials/filter_card.html")
 
 
+class ModalPartialsTests(TwoFactorAdminTestMixin, TestCase):
+    """Крестик и кнопка «Отмена» в модалках выводятся общими партиалами."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = User.objects.create_superuser(
+            username="modal_admin", email="modal_admin@test.local", password="ModalPass123!"
+        )
+        cls.seller = User.objects.create_user(
+            username="modal_seller",
+            email="modal_seller@test.local",
+            password="ModalPass123!",
+            first_name="Продавец",
+        )
+        cls.ad = make_ad(cls.seller, name="Яблоки Антоновка")
+
+    def test_auth_modal_uses_shared_close(self):
+        resp = self.client.get(reverse("accounts:login"))
+        self.assertTemplateUsed(resp, "partials/modal_close.html")
+
+    def test_detail_modals_use_shared_chrome(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("ads:detail", args=[self.ad.pk]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertTemplateUsed(resp, "partials/modal_close.html")
+        self.assertTemplateUsed(resp, "partials/modal_cancel.html")
+
+
 class FilterCardTests(TwoFactorAdminTestMixin, TestCase):
     """Общая карточка GET-фильтра для админских списков (partials/filter_card.html)."""
 

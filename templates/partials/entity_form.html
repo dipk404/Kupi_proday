@@ -30,9 +30,7 @@ enctype (необязательный).
               {% endfor %}
             {% endfor %}
           {% else %}
-            {% for field in form %}
-              {% include "partials/form_field.html" %}
-            {% endfor %}
+            {% include "partials/form_fields.html" %}
           {% endif %}
 
           <div class="d-flex gap-2 mt-4">
