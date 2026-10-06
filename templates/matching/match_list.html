@@ -31,7 +31,7 @@
           <td><a href="{% url 'matching:detail' match.pk %}" class="btn btn-sm btn-outline-dark">Открыть</a></td>
         </tr>
         {% empty %}
-        <tr><td colspan="5" class="text-center text-muted py-4">Совпадений пока нет.</td></tr>
+        {% include "partials/table_empty.html" with colspan=5 text="Совпадений пока нет." %}
         {% endfor %}
       </tbody>
     </table>

@@ -58,7 +58,7 @@
           {% include "partials/object_actions.html" with pk=req.pk mine=mine edit_name="buyrequests:edit" archive_name="buyrequests:archive" delete_name="buyrequests:delete" admin_delete_name="buyrequests:admin_delete" toggle_name="buyrequests:toggle_favorite" favorite_ids=favorite_request_ids status=req.status matches_count=req.matches_count delete_title="Удалить запрос?" %}
         </tr>
         {% empty %}
-        <tr><td colspan="{% if mine %}7{% else %}6{% endif %}" class="text-center text-muted py-4">Ничего не найдено.</td></tr>
+        {% include "partials/table_empty.html" with colspan=mine|yesno:"7,6" text="Ничего не найдено." %}
         {% endfor %}
       </tbody>
     </table>

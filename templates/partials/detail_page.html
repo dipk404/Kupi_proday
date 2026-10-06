@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% comment %}
+Общий каркас страницы объекта (объявление/запрос): карточка с заголовком,
+необязательным изображением и характеристиками, справа — карточка владельца,
+ниже кнопка возврата и модалки «Пожаловаться»/«Удалить». Раньше
+ads/ad_detail.html и buyrequests/request_detail.html повторяли её целиком.
+
+Блоки: heading, media, owner_card, back_url, modals.
+{% endcomment %}
+
+{% block content %}
+<div class="row">
+  <div class="col-md-8">
+    <div class="card shadow-sm mb-4">
+      <div class="card-body p-4">
+        <h1 class="h4 mb-3">{% block heading %}{% endblock %}</h1>
+
+        {% block media %}{% endblock %}
+
+        {% include "partials/detail_specs.html" %}
+      </div>
+    </div>
+  </div>
+
+  {% block owner_card %}{% endblock %}
+</div>
+
+<a href="{% block back_url %}#{% endblock %}" class="btn btn-outline-secondary">&larr; Назад к списку</a>
+
+{% block modals %}{% endblock %}
+{% endblock %}

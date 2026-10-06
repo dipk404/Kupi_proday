@@ -1,24 +1,16 @@
-{% extends "base.html" %}
+{% extends "partials/detail_page.html" %}
 {% block title %}{{ req.product_name }} — Купи-Продай{% endblock %}
 
-{% block content %}
-<div class="row">
-  <div class="col-md-8">
-    <div class="card shadow-sm mb-4">
-      <div class="card-body p-4">
-        <h1 class="h4 mb-3">{{ req.product_name }}</h1>
+{% block heading %}{{ req.product_name }}{% endblock %}
 
-        {% include "partials/detail_specs.html" %}
-      </div>
-    </div>
-  </div>
+{% block owner_card %}
+{% url 'buyrequests:toggle_favorite' req.pk as toggle_url %}
+{% include "partials/owner_card.html" with owner=req.buyer rating=req.buyer.buyer_profile.rating count_label="Все запросы" count=buyer_requests_count reviews_count=buyer_reviews_count toggle_url=toggle_url %}
+{% endblock %}
 
-  {% url 'buyrequests:toggle_favorite' req.pk as toggle_url %}
-  {% include "partials/owner_card.html" with owner=req.buyer rating=req.buyer.buyer_profile.rating count_label="Все запросы" count=buyer_requests_count reviews_count=buyer_reviews_count toggle_url=toggle_url %}
-</div>
+{% block back_url %}{% url 'buyrequests:list' %}{% endblock %}
 
-<a href="{% url 'buyrequests:list' %}" class="btn btn-outline-secondary">&larr; Назад к списку</a>
-
+{% block modals %}
 {% url 'buyrequests:complain' req.pk as complain_url %}
 {% include "partials/complain_modal.html" with post_url=complain_url title="Пожаловаться на запрос" owner=req.buyer %}
 

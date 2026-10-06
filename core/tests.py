@@ -1529,3 +1529,54 @@ class TableEmptyRowTests(TwoFactorAdminTestMixin, TestCase):
                 self.assertEqual(resp.status_code, 200)
                 self.assertContains(resp, text)
                 self.assertContains(resp, 'class="text-center text-muted py-4"')
+
+    def test_trade_lists_use_shared_empty_row(self):
+        user = User.objects.create_user(
+            username="empty_user", email="empty_user@test.local", password="EmptyPass123!"
+        )
+        self.client.force_login(user)
+        cases = [
+            (reverse("ads:my_ads"), "Ничего не найдено."),
+            (reverse("buyrequests:my_requests"), "Ничего не найдено."),
+            (reverse("matching:list"), "Совпадений пока нет."),
+            (reverse("core:archive"), "Архив объявлений пуст."),
+        ]
+        for url, text in cases:
+            with self.subTest(url=url):
+                resp = self.client.get(url)
+                self.assertEqual(resp.status_code, 200)
+                self.assertContains(resp, text)
+                self.assertContains(resp, 'class="text-center text-muted py-4"')
+
+
+class DetailPageLayoutTests(TestCase):
+    """Каркас страницы объекта общий для объявления и запроса (partials/detail_page.html)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.seller = User.objects.create_user(
+            username="detail_seller",
+            email="detail_seller@test.local",
+            password="DetailPass123!",
+            first_name="Продавец",
+        )
+        cls.buyer = User.objects.create_user(
+            username="detail_buyer",
+            email="detail_buyer@test.local",
+            password="DetailPass123!",
+            first_name="Покупатель",
+        )
+        cls.ad = make_ad(cls.seller, name="Слива Волжская")
+        cls.request = make_request(cls.buyer, name="Вишня Шпанка")
+
+    def test_ad_detail_uses_shared_layout(self):
+        resp = self.client.get(reverse("ads:detail", args=[self.ad.pk]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertTemplateUsed(resp, "partials/detail_page.html")
+        self.assertContains(resp, "Слива Волжская")
+
+    def test_request_detail_uses_shared_layout(self):
+        resp = self.client.get(reverse("buyrequests:detail", args=[self.request.pk]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertTemplateUsed(resp, "partials/detail_page.html")
+        self.assertContains(resp, "Вишня Шпанка")

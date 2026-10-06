@@ -61,7 +61,7 @@
           {% include "partials/object_actions.html" with pk=ad.pk mine=mine edit_name="ads:edit" archive_name="ads:archive" delete_name="ads:delete" admin_delete_name="ads:admin_delete" toggle_name="ads:toggle_favorite" favorite_ids=favorite_ad_ids status=ad.status matches_count=ad.matches_count delete_title="Удалить объявление?" %}
         </tr>
         {% empty %}
-        <tr><td colspan="{% if mine %}7{% else %}6{% endif %}" class="text-center text-muted py-4">Ничего не найдено.</td></tr>
+        {% include "partials/table_empty.html" with colspan=mine|yesno:"7,6" text="Ничего не найдено." %}
         {% endfor %}
       </tbody>
     </table>
