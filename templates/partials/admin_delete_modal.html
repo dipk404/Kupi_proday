@@ -1,0 +1,38 @@
+{% comment %}
+Кнопка «Удалить» и модалка с причиной — только для администратора.
+
+Раньше эти 25 строк были скопированы в четырёх шаблонах (списки и карточки
+объявления и запроса), а проверка прав различалась между ними: на карточке
+дополнительно стоял `or request.user.is_superuser`, которого в списках не было.
+Теперь разметка и проверка описаны здесь.
+
+pk — идентификатор объекта (идентификатор модалки: adminDeleteModal{{ pk }});
+delete_url — куда POST; title — заголовок модалки.
+{% endcomment %}
+{% if user.is_authenticated and user.is_admin_role %}
+<button type="button" class="btn btn-sm btn-outline-danger"
+        data-bs-toggle="modal" data-bs-target="#adminDeleteModal{{ pk }}">
+  Удалить
+</button>
+<div class="modal fade" id="adminDeleteModal{{ pk }}" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form method="post" action="{{ delete_url }}">
+        {% csrf_token %}
+        <div class="modal-header">
+          <h5 class="modal-title">{{ title }}</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <label class="form-label">Причина удаления</label>
+          <textarea name="reason" class="form-control" rows="3" required></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
+          <button type="submit" class="btn btn-danger">Удалить</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}

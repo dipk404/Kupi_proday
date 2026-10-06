@@ -1,0 +1,24 @@
+{% comment %}
+Карточка характеристик: одна разметка для объявления и запроса.
+
+spec_rows — список из core.views.detail_specs: подпись, значение, [contact].
+Числа и даты уже локализованы теми же помощниками, что в архиве, избранном
+и очереди модерации; строка «Контакт» рисуется общим
+partials/contact_cell.html, где живёт правило видимости контакта.
+{% endcomment %}
+<table class="table table-borderless mt-3">
+  <tbody>
+    {% for row in spec_rows %}
+    <tr>
+      <th class="detail-th">{{ row.label }}</th>
+      <td>
+        {% if row.contact %}
+          {% include "partials/contact_cell.html" with contact=object.contact login_hint=1 %}
+        {% else %}
+          {{ row.value }}
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>

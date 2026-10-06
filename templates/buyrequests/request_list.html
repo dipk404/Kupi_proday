@@ -63,34 +63,7 @@
               </form>
               <a href="{% url 'buyrequests:delete' req.pk %}?next={{ request.get_full_path|urlencode }}" class="btn btn-sm btn-outline-danger">Удал.</a>
               {% include "partials/matches_button.html" with count=req.matches_count %}
-            {% elif user.is_authenticated and user.is_admin_role %}
-              <button type="button" class="btn btn-sm btn-outline-danger"
-                      data-bs-toggle="modal" data-bs-target="#adminDeleteModal{{ req.pk }}">
-                Удалить
-              </button>
-              <div class="modal fade" id="adminDeleteModal{{ req.pk }}" tabindex="-1">
-                <div class="modal-dialog">
-                  <div class="modal-content">
-                    <form method="post" action="{% url 'buyrequests:admin_delete' req.pk %}">
-                      {% csrf_token %}
-                      <div class="modal-header">
-                        <h5 class="modal-title">Удалить запрос?</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                      </div>
-                      <div class="modal-body">
-                        <label class="form-label">Причина удаления</label>
-                        <textarea name="reason" class="form-control" rows="3" required></textarea>
-                      </div>
-                      <div class="modal-footer">
-                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
-                        <button type="submit" class="btn btn-danger">Удалить</button>
-                      </div>
-                    </form>
-                  </div>
-                </div>
-              </div>
-            {% endif %}
-            {% if user.is_authenticated and not user.is_admin_role %}
+            {% elif user.is_authenticated and not user.is_admin_role %}
               <form method="post" action="{% url 'buyrequests:toggle_favorite' req.pk %}" class="d-inline">
                 {% csrf_token %}
                 {% if req.pk in favorite_request_ids %}
@@ -99,6 +72,9 @@
                   <button type="submit" class="btn btn-sm btn-outline-secondary">☆ В избранное</button>
                 {% endif %}
               </form>
+            {% else %}
+              {% url 'buyrequests:admin_delete' req.pk as admin_delete_url %}
+              {% include "partials/admin_delete_modal.html" with pk=req.pk delete_url=admin_delete_url title="Удалить запрос?" %}
             {% endif %}
           </td>
         </tr>

@@ -217,6 +217,37 @@ def _day(value):
     return date_format(value, "d.m.Y")
 
 
+def detail_specs(obj):
+    """
+    Строки карточки характеристик: объявление или запрос.
+
+    Обе карточки рисовали почти одинаковую таблицу сами, а числа в ней были
+    сырыми («500 kg», «80 руб.»), хотя в архиве, избранном и очереди модерации
+    они уже выводятся локализованно. Здесь значения форматируются теми же
+    помощниками, а строки различаются только ценой и условиями продажи.
+
+    Строка «Контакт» помечена contact=True: её значение рисуется шаблоном
+    partials/contact_cell.html (там живёт правило видимости контакта).
+    """
+    has_price = hasattr(obj, "price")
+    rows = [
+        {"label": "Категория", "value": obj.category or "не указана"},
+        {"label": "Объём партии", "value": _volume(obj.volume, obj.get_unit_display())},
+        {
+            "label": "Цена за единицу" if has_price else "Приемлемая цена",
+            "value": _money(obj.price) if has_price else _price_range(obj.price_min, obj.price_max),
+        },
+    ]
+    if hasattr(obj, "shipping_conditions"):
+        rows.append({"label": "Условия продажи-отгрузки", "value": obj.shipping_conditions or "—"})
+    rows.append({"label": "Форма оплаты", "value": obj.get_payment_method_display()})
+    rows.append({"label": "Контакт", "value": None, "contact": True})
+    if obj.note:
+        rows.append({"label": "Примечание", "value": obj.note})
+    rows.append({"label": "Дата размещения", "value": _day(obj.created_at)})
+    return rows
+
+
 def favorites_table(title, entries, detail_url_name, toggle_url_name, empty, catalog_url_name):
     """
     Контекст для partials/favorites_table.html.

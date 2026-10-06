@@ -40,7 +40,7 @@ from core.units import (
     format_volume,
     to_base,
 )
-from core.views import page_window
+from core.views import detail_specs, page_window
 from deals.models import Deal, DealStatus
 from matching.models import Match, MatchStatus
 from notifications.models import Notification, NotificationType
@@ -1095,3 +1095,153 @@ class ModerationTableTests(TwoFactorAdminTestMixin, TestCase):
         self.client.force_login(self.admin)
         resp = self.client.get(reverse("ads:moderation"))
         self.assertContains(resp, "Нет объявлений на модерации.")
+
+
+class DetailSpecsTests(TestCase):
+    """Карточки характеристик объявления и запроса: одна разметка, локальные числа."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.seller = User.objects.create_user(
+            username="spec_seller", email="spec_seller@test.local", password="SpecPass123!"
+        )
+        cls.buyer = User.objects.create_user(
+            username="spec_buyer", email="spec_buyer@test.local", password="SpecPass123!"
+        )
+        cls.ad = make_ad(cls.seller, name="Пшеница отборная")
+        cls.buy_request = make_request(cls.buyer, name="Кукуруза срочно")
+
+    def test_ad_card_formats_numbers_locally(self):
+        self.client.force_login(self.buyer)
+        resp = self.client.get(reverse("ads:detail", args=[self.ad.pk]))
+        self.assertContains(resp, "500,000 кг")
+        self.assertContains(resp, "80,00 руб.")
+        self.assertNotContains(resp, "500 kg")
+
+    def test_request_card_formats_price_range_locally(self):
+        resp = self.client.get(reverse("buyrequests:detail", args=[self.buy_request.pk]))
+        self.assertContains(resp, "70,00–90,00 руб.")
+        self.assertNotContains(resp, "70&ndash;90")
+
+    def test_ad_rows_cover_full_card(self):
+        labels = [row["label"] for row in detail_specs(self.ad)]
+        self.assertEqual(
+            labels,
+            [
+                "Категория",
+                "Объём партии",
+                "Цена за единицу",
+                "Условия продажи-отгрузки",
+                "Форма оплаты",
+                "Контакт",
+                "Дата размещения",
+            ],
+        )
+
+    def test_request_rows_differ_only_by_price_and_shipping(self):
+        labels = [row["label"] for row in detail_specs(self.buy_request)]
+        self.assertEqual(
+            labels,
+            [
+                "Категория",
+                "Объём партии",
+                "Приемлемая цена",
+                "Форма оплаты",
+                "Контакт",
+                "Дата размещения",
+            ],
+        )
+
+    def test_note_row_appears_only_when_note_is_set(self):
+        self.assertNotIn("Примечание", [row["label"] for row in detail_specs(self.ad)])
+        Ad.objects.filter(pk=self.ad.pk).update(note="Свежий урожай")
+        self.ad.refresh_from_db()
+        labels = [row["label"] for row in detail_specs(self.ad)]
+        self.assertIn("Примечание", labels)
+
+    def test_contact_row_defers_to_contact_cell_partial(self):
+        rows = detail_specs(self.ad)
+        contact = next(row for row in rows if row.get("contact"))
+        self.assertIsNone(contact["value"])
+
+    def test_both_cards_use_the_same_spec_table_markup(self):
+        for obj, url in (
+            (self.ad, reverse("ads:detail", args=[self.ad.pk])),
+            (self.buy_request, reverse("buyrequests:detail", args=[self.buy_request.pk])),
+        ):
+            with self.subTest(url=url):
+                body = self.client.get(url).content.decode()
+                self.assertEqual(body.count('class="detail-th"'), len(detail_specs(obj)))
+                self.assertEqual(body.count('<table class="table table-borderless mt-3">'), 1)
+                self.assertIn("Дата размещения", body)
+
+
+class AdminDeleteModalTests(TwoFactorAdminTestMixin, TestCase):
+    """Модалка удаления: одна на админа и ничего для всех остальных."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = User.objects.create_superuser(
+            username="root", email="root@test.local", password="RootPass123!"
+        )
+        cls.trader = User.objects.create_user(
+            username="modal_trader", email="modal_trader@test.local", password="ModalPass123!"
+        )
+        cls.stranger = User.objects.create_user(
+            username="modal_stranger", email="modal_stranger@test.local", password="ModalPass123!"
+        )
+        cls.ad = make_ad(cls.trader)
+        cls.buy_request = make_request(cls.trader)
+
+    def _urls(self):
+        return [
+            reverse("ads:list"),
+            reverse("buyrequests:list"),
+            reverse("ads:detail", args=[self.ad.pk]),
+            reverse("buyrequests:detail", args=[self.buy_request.pk]),
+        ]
+
+    def _modal_count(self, url):
+        return self.client.get(url).content.decode().count('id="adminDeleteModal')
+
+    def test_admin_sees_exactly_one_modal_everywhere(self):
+        self.client.force_login(self.admin)
+        for url in self._urls():
+            with self.subTest(url=url):
+                self.assertEqual(self._modal_count(url), 1)
+
+    def test_stranger_sees_no_modal(self):
+        self.client.force_login(self.stranger)
+        for url in self._urls():
+            with self.subTest(url=url):
+                self.assertEqual(self._modal_count(url), 0)
+
+    def test_owner_in_mine_lists_sees_actions_not_modal_or_star(self):
+        self.client.force_login(self.trader)
+        for url in (reverse("ads:my_ads"), reverse("buyrequests:my_requests")):
+            with self.subTest(url=url):
+                resp = self.client.get(url)
+                self.assertEqual(resp.content.decode().count('id="adminDeleteModal'), 0)
+                self.assertNotContains(resp, "В избранное")
+                self.assertContains(resp, "Архивировать")
+
+    def test_modal_posts_reason_to_the_matching_delete_url(self):
+        self.client.force_login(self.admin)
+        cases = [
+            (
+                reverse("ads:detail", args=[self.ad.pk]),
+                reverse("ads:admin_delete", args=[self.ad.pk]),
+            ),
+            (
+                reverse("buyrequests:detail", args=[self.buy_request.pk]),
+                reverse("buyrequests:admin_delete", args=[self.buy_request.pk]),
+            ),
+        ]
+        for page_url, delete_url in cases:
+            with self.subTest(page_url=page_url):
+                resp = self.client.get(page_url)
+                self.assertContains(resp, f'action="{delete_url}"')
+                self.assertContains(resp, 'name="reason"')
+                self.assertContains(
+                    resp, "Удалить объявление?" if "ads" in page_url else "Удалить запрос?"
+                )

@@ -12,18 +12,7 @@
           <img src="{{ ad.image.url }}" alt="{{ ad.product_name }}" class="img-fluid rounded mb-3 ad-detail-image">
         {% endif %}
 
-        <table class="table table-borderless mt-3">
-          <tbody>
-            <tr><th class="detail-th">Категория</th><td>{{ ad.category|default:"не указана" }}</td></tr>
-    <tr><th class="detail-th">Объём партии</th><td>{{ ad.volume }} {{ ad.get_unit_display }}</td></tr>
-            <tr><th>Цена за единицу</th><td>{{ ad.price }} руб.</td></tr>
-            <tr><th>Условия продажи-отгрузки</th><td>{{ ad.shipping_conditions|default:"—" }}</td></tr>
-            <tr><th>Форма оплаты</th><td>{{ ad.get_payment_method_display }}</td></tr>
-            <tr><th>Контакт</th><td>{% include "partials/contact_cell.html" with contact=ad.contact login_hint=1 %}</td></tr>
-            {% if ad.note %}<tr><th>Примечание</th><td>{{ ad.note }}</td></tr>{% endif %}
-            <tr><th>Дата размещения</th><td>{{ ad.created_at|date:"d.m.Y" }}</td></tr>
-          </tbody>
-        </table>
+        {% include "partials/detail_specs.html" %}
       </div>
     </div>
   </div>
@@ -93,31 +82,6 @@
   </div>
 {% endif %}
 
-{% if request.user.is_authenticated and request.user.is_admin_role or request.user.is_superuser %}
-  <button type="button" class="btn btn-sm btn-outline-danger"
-          data-bs-toggle="modal" data-bs-target="#adminDeleteModal{{ ad.pk }}">
-    Удалить
-  </button>
-  <div class="modal fade" id="adminDeleteModal{{ ad.pk }}" tabindex="-1">
-    <div class="modal-dialog">
-      <div class="modal-content">
-        <form method="post" action="{% url 'ads:admin_delete' ad.pk %}">
-          {% csrf_token %}
-          <div class="modal-header">
-            <h5 class="modal-title">Удалить объявление?</h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-          </div>
-          <div class="modal-body">
-            <label class="form-label">Причина удаления</label>
-            <textarea name="reason" class="form-control" rows="3" required></textarea>
-          </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
-            <button type="submit" class="btn btn-danger">Удалить</button>
-          </div>
-        </form>
-      </div>
-    </div>
-  </div>
-{% endif %}
+{% url 'ads:admin_delete' ad.pk as admin_delete_url %}
+{% include "partials/admin_delete_modal.html" with pk=ad.pk delete_url=admin_delete_url title="Удалить объявление?" %}
 {% endblock %}

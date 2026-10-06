@@ -30,7 +30,13 @@ from accounts.permissions import (
 from core.audit import log_action
 from core.models import Complaint
 from core.safety import safe_referer
-from core.views import FilterListView, PageSizeMixin, favorites_table, moderation_table
+from core.views import (
+    FilterListView,
+    PageSizeMixin,
+    detail_specs,
+    favorites_table,
+    moderation_table,
+)
 from notifications.models import Notification, NotificationType
 
 from .forms import BuyRequestFilterForm, BuyRequestForm
@@ -97,6 +103,7 @@ class BuyRequestDetailView(DetailView):
 
         ctx = super().get_context_data(**kwargs)
         buyer = self.object.buyer
+        ctx["spec_rows"] = detail_specs(self.object)
         ctx["buyer_reviews_count"] = Review.objects.filter(target=buyer).count()
         ctx["buyer_requests_count"] = BuyRequest.objects.filter(
             buyer=buyer, status=RequestStatus.ACTIVE

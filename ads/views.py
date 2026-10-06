@@ -39,7 +39,13 @@ from accounts.permissions import (
 from core.audit import log_action
 from core.models import Complaint
 from core.safety import safe_referer
-from core.views import FilterListView, PageSizeMixin, favorites_table, moderation_table
+from core.views import (
+    FilterListView,
+    PageSizeMixin,
+    detail_specs,
+    favorites_table,
+    moderation_table,
+)
 from notifications.models import Notification, NotificationType
 
 from .forms import AdFilterForm, AdForm
@@ -104,6 +110,7 @@ class AdDetailView(DetailView):
 
         ctx = super().get_context_data(**kwargs)
         seller = self.object.seller
+        ctx["spec_rows"] = detail_specs(self.object)
         ctx["seller_reviews_count"] = Review.objects.filter(target=seller).count()
         ctx["seller_ads_count"] = Ad.objects.filter(
             seller=seller, status=AdStatus.PUBLISHED

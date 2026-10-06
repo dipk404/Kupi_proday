@@ -8,17 +8,7 @@
       <div class="card-body p-4">
         <h1 class="h4 mb-3">{{ req.product_name }}</h1>
 
-        <table class="table table-borderless mt-3">
-          <tbody>
-            <tr><th class="detail-th">Категория</th><td>{{ req.category|default:"не указана" }}</td></tr>
-            <tr><th class="detail-th">Объём партии</th><td>{{ req.volume }} {{ req.get_unit_display }}</td></tr>
-            <tr><th>Приемлемая цена</th><td>{{ req.price_min }}&ndash;{{ req.price_max }} руб.</td></tr>
-            <tr><th>Форма оплаты</th><td>{{ req.get_payment_method_display }}</td></tr>
-            <tr><th>Контакт</th><td>{% include "partials/contact_cell.html" with contact=req.contact login_hint=1 %}</td></tr>
-            {% if req.note %}<tr><th>Примечание</th><td>{{ req.note }}</td></tr>{% endif %}
-            <tr><th>Дата размещения</th><td>{{ req.created_at|date:"d.m.Y" }}</td></tr>
-          </tbody>
-        </table>
+        {% include "partials/detail_specs.html" %}
       </div>
     </div>
   </div>
@@ -88,31 +78,6 @@
   </div>
 {% endif %}
 
-{% if request.user.is_authenticated and request.user.is_admin_role or request.user.is_superuser %}
-  <button type="button" class="btn btn-sm btn-outline-danger"
-          data-bs-toggle="modal" data-bs-target="#adminDeleteModal{{ req.pk }}">
-    Удалить
-  </button>
-  <div class="modal fade" id="adminDeleteModal{{ req.pk }}" tabindex="-1">
-    <div class="modal-dialog">
-      <div class="modal-content">
-        <form method="post" action="{% url 'buyrequests:admin_delete' req.pk %}">
-          {% csrf_token %}
-          <div class="modal-header">
-            <h5 class="modal-title">Удалить запрос?</h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-          </div>
-          <div class="modal-body">
-            <label class="form-label">Причина удаления</label>
-            <textarea name="reason" class="form-control" rows="3" required></textarea>
-          </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
-            <button type="submit" class="btn btn-danger">Удалить</button>
-          </div>
-        </form>
-      </div>
-    </div>
-  </div>
-{% endif %}
+{% url 'buyrequests:admin_delete' req.pk as admin_delete_url %}
+{% include "partials/admin_delete_modal.html" with pk=req.pk delete_url=admin_delete_url title="Удалить запрос?" %}
 {% endblock %}
