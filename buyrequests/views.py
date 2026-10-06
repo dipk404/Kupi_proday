@@ -333,15 +333,17 @@ class RequestModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx["table"] = moderation_table(
-            title="Запросы на модерации",
-            objects=ctx["requests"],
-            owner_field="buyer",
-            detail_url_name="buyrequests:detail",
-            approve_url_name="buyrequests:moderate_approve",
-            reject_url_name="buyrequests:moderate_reject",
-            modal_title="Отклонить запрос?",
-            empty="Нет запросов на модерации.",
+        ctx.update(
+            moderation_table(
+                title="Запросы на модерации",
+                objects=ctx["requests"],
+                owner_field="buyer",
+                detail_url_name="buyrequests:detail",
+                approve_url_name="buyrequests:moderate_approve",
+                reject_url_name="buyrequests:moderate_reject",
+                modal_title="Отклонить запрос?",
+                empty="Нет запросов на модерации.",
+            )
         )
         return ctx
 

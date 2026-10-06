@@ -1,0 +1,25 @@
+{% comment %}
+Общий каркас таблицы в карточке: заголовок со счётчиком и адаптивная таблица.
+Наследуется через {% extends %}; блоки: heading, thead, tbody, after_table.
+Раньше карточка + table-responsive + table + thead копировались в таблицах
+избранного и очереди модерации.
+
+Контекст: title, count.
+{% endcomment %}
+{% block heading %}
+<h1 class="h4 mb-4">
+  {{ title }}
+  <span class="badge text-bg-secondary align-middle">{{ count }}</span>
+</h1>
+{% endblock %}
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>{% block thead %}{% endblock %}</tr>
+      </thead>
+      <tbody>{% block tbody %}{% endblock %}</tbody>
+    </table>
+  </div>
+</div>
+{% block after_table %}{% endblock %}

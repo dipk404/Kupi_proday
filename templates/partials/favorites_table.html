@@ -1,20 +1,16 @@
+{% extends "partials/card_table.html" %}
+
 {% comment %}
 Общая таблица избранного для объявлений и запросов.
 
-Контекст приходит из core.views.favorites_table: title, rows, count,
-empty, catalog_url. Каждая строка — словарь name/url/volume/price/
-payment/contact/added/status/status_display/toggle_url.
+Каркас (заголовок, карточка и таблица) — в partials/card_table.html. Контекст
+приходит из core.views.favorites_table: title, rows, count, empty, catalog_url.
+Каждая строка — словарь name/url/volume/price/payment/contact/added/status/
+status_display/toggle_url. Пустое состояние — общая строка table_empty.html
+с кнопкой возврата к каталогу.
 {% endcomment %}
-<h1 class="h4 mb-3">
-  {{ title }}
-  <span class="badge text-bg-secondary align-middle">{{ count }}</span>
-</h1>
 
-<div class="card shadow-sm">
-  <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
-      <thead class="table-light">
-        <tr>
+{% block thead %}
           <th>Товар</th>
           <th>Объём</th>
           <th>Цена</th>
@@ -23,9 +19,9 @@ payment/contact/added/status/status_display/toggle_url.
           <th>Статус</th>
           <th>Добавлено</th>
           <th class="text-end">Действия</th>
-        </tr>
-      </thead>
-      <tbody>
+{% endblock %}
+
+{% block tbody %}
         {% for row in rows %}
         <tr>
           <td><a href="{{ row.url }}">{{ row.name }}</a></td>
@@ -43,14 +39,6 @@ payment/contact/added/status/status_display/toggle_url.
           </td>
         </tr>
         {% empty %}
-        <tr>
-          <td colspan="8" class="text-center text-muted py-4">
-            {{ empty }}
-            <a href="{{ catalog_url }}" class="btn btn-outline-secondary btn-sm ms-2">Перейти к списку</a>
-          </td>
-        </tr>
+        {% include "partials/table_empty.html" with colspan=8 text=empty link_url=catalog_url link_label="Перейти к списку" %}
         {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</div>
+{% endblock %}

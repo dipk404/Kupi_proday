@@ -1577,6 +1577,36 @@ class TableEmptyRowTests(TwoFactorAdminTestMixin, TestCase):
                 self.assertContains(resp, 'class="text-center text-muted py-4"')
 
 
+class CardTablePartialTests(TwoFactorAdminTestMixin, TestCase):
+    """Таблицы избранного и модерации используют общий каркас card_table.html."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = User.objects.create_superuser(
+            username="card_admin", email="card_admin@test.local", password="CardPass123!"
+        )
+        cls.buyer = User.objects.create_user(
+            username="card_buyer", email="card_buyer@test.local", password="CardPass123!"
+        )
+        cls.ad = make_ad(cls.buyer, status=AdStatus.MODERATION)
+
+    def test_moderation_table_uses_card_table(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("ads:moderation"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertTemplateUsed(resp, "partials/moderation_table.html")
+        self.assertTemplateUsed(resp, "partials/card_table.html")
+
+    def test_favorites_table_uses_card_table_and_shared_empty_row(self):
+        self.client.force_login(self.buyer)
+        resp = self.client.get(reverse("ads:favorites"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertTemplateUsed(resp, "partials/favorites_table.html")
+        self.assertTemplateUsed(resp, "partials/card_table.html")
+        self.assertTemplateUsed(resp, "partials/table_empty.html")
+        self.assertContains(resp, f'href="{reverse("ads:list")}"')
+
+
 class DetailPageLayoutTests(TestCase):
     """Каркас страницы объекта общий для объявления и запроса (partials/detail_page.html)."""
 

@@ -1,23 +1,18 @@
+{% extends "partials/card_table.html" %}
+
 {% comment %}
 Общая таблица очереди модерации (объявления и запросы).
 
-Контекст — словарь table из core.views.moderation_table: title, columns, rows,
-count, empty. Действия строки — partials/moderation_actions.html, пометка —
+Каркас (заголовок, карточка и таблица) — в partials/card_table.html. Контекст —
+словарь из core.views.moderation_table: title, columns, rows, count, empty.
+Действия строки — partials/moderation_actions.html, пометка —
 partials/status_badge.html, пагинация — partials/pagination.html.
 {% endcomment %}
-<h1 class="h4 mb-4">
-  {{ table.title }}
-  <span class="badge text-bg-secondary align-middle">{{ table.count }}</span>
-</h1>
 
-<div class="card shadow-sm">
-  <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
-      <thead class="table-light">
-        <tr>{% for column in table.columns %}<th>{{ column }}</th>{% endfor %}</tr>
-      </thead>
-      <tbody>
-        {% for row in table.rows %}
+{% block thead %}{% for column in columns %}<th>{{ column }}</th>{% endfor %}{% endblock %}
+
+{% block tbody %}
+        {% for row in rows %}
         <tr>
           <td><a href="{{ row.url }}">{{ row.name }}</a></td>
           <td>{{ row.owner }}</td>
@@ -31,10 +26,8 @@ partials/status_badge.html, пагинация — partials/pagination.html.
           </td>
         </tr>
         {% empty %}
-        {% include "partials/table_empty.html" with colspan=table.columns|length text=table.empty %}
+        {% include "partials/table_empty.html" with colspan=columns|length text=empty %}
         {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</div>
-{% include "partials/pagination.html" %}
+{% endblock %}
+
+{% block after_table %}{% include "partials/pagination.html" %}{% endblock %}
