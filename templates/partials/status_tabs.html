@@ -1,0 +1,13 @@
+{% comment %}
+Общие вкладки статусов для списков «моих» объектов — объявлений и запросов.
+
+Раньше один и тот же блок из четырёх ссылок был скопирован в
+ads/ad_list.html и buyrequests/request_list.html. Теперь он один, а каркас
+списка (partials/entity_list.html) подставляет его по умолчанию.
+{% endcomment %}
+<ul class="nav nav-tabs mb-3">
+  <li class="nav-item"><a class="nav-link {% if status_filter == 'published' %}active{% endif %}" href="?mine=1&status=published">Активные</a></li>
+  <li class="nav-item"><a class="nav-link {% if status_filter == 'moderation' %}active{% endif %}" href="?mine=1&status=moderation">На модерации</a></li>
+  <li class="nav-item"><a class="nav-link {% if status_filter == 'rejected' %}active{% endif %}" href="?mine=1&status=rejected">Отклонённые</a></li>
+  <li class="nav-item"><a class="nav-link {% if status_filter == 'archived' %}active{% endif %}" href="?mine=1&status=archived">В архиве</a></li>
+</ul>

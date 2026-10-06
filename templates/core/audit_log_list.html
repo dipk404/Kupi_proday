@@ -1,54 +1,46 @@
-{% extends "base.html" %}
+{% extends "partials/table_page.html" %}
 {% block title %}Журнал действий - Купи-Продай{% endblock %}
 
-{% block content %}
+{% block heading %}
 <h1 class="h4 mb-3">Журнал действий</h1>
 <p class="text-muted small">
   История административных решений: всего записей — {{ page_obj.paginator.count }}.
   Записи только читаются, их нельзя изменить или удалить.
 </p>
+{% endblock %}
 
-{% include "partials/filter_card.html" %}
+{% block before_table %}{% include "partials/filter_card.html" %}{% endblock %}
 
-<div class="card shadow-sm">
-  <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
-      <thead class="table-light">
-        <tr>
-          <th>Время</th><th>Кто</th><th>Действие</th>
-          <th>Объект</th><th>Детали</th><th>IP</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for entry in entries %}
-        <tr>
-          <td class="text-nowrap">{{ entry.created_at|date:"d.m.Y H:i:s" }}</td>
-          <td>
-            {% if entry.actor %}
-              {{ entry.actor.email }}
-            {% else %}
-              <span class="text-muted">система</span>
-            {% endif %}
-          </td>
-          <td><code>{{ entry.action }}</code></td>
-          <td class="text-nowrap">
-            {% if entry.target_id %}{{ entry.target_type }} #{{ entry.target_id }}{% else %}-{% endif %}
-          </td>
-          <td class="small">
-            {% for key, value in entry.details.items %}
-              <div>{{ key }}: {{ value }}</div>
-            {% empty %}
-              <span class="text-muted">-</span>
-            {% endfor %}
-          </td>
-          <td class="text-nowrap small">{{ entry.ip|default:"-" }}</td>
-        </tr>
-        {% empty %}
-        {% include "partials/table_empty.html" with colspan=6 text="Записей нет." %}
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</div>
-{% include "partials/pagination.html" %}
+{% block table_head %}
+<th>Время</th><th>Кто</th><th>Действие</th>
+<th>Объект</th><th>Детали</th><th>IP</th>
+{% endblock %}
+
+{% block table_body %}
+{% for entry in entries %}
+<tr>
+  <td class="text-nowrap">{{ entry.created_at|date:"d.m.Y H:i:s" }}</td>
+  <td>
+    {% if entry.actor %}
+      {{ entry.actor.email }}
+    {% else %}
+      <span class="text-muted">система</span>
+    {% endif %}
+  </td>
+  <td><code>{{ entry.action }}</code></td>
+  <td class="text-nowrap">
+    {% if entry.target_id %}{{ entry.target_type }} #{{ entry.target_id }}{% else %}-{% endif %}
+  </td>
+  <td class="small">
+    {% for key, value in entry.details.items %}
+      <div>{{ key }}: {{ value }}</div>
+    {% empty %}
+      <span class="text-muted">-</span>
+    {% endfor %}
+  </td>
+  <td class="text-nowrap small">{{ entry.ip|default:"-" }}</td>
+</tr>
+{% empty %}
+{% include "partials/table_empty.html" with colspan=6 text="Записей нет." %}
+{% endfor %}
 {% endblock %}

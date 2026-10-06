@@ -1,58 +1,50 @@
-{% extends "base.html" %}
+{% extends "partials/table_page.html" %}
 {% load ui_tags %}
 {% block title %}Пользователи — Купи-Продай{% endblock %}
 
-{% block content %}
+{% block heading %}
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h1 class="h4 mb-0">Пользователи</h1>
   <span class="text-muted small">найдено: {{ page_obj.paginator.count }}</span>
 </div>
+{% endblock %}
 
-{% include "partials/filter_card.html" %}
+{% block before_table %}{% include "partials/filter_card.html" %}{% endblock %}
 
-<div class="card shadow-sm">
-  <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
-      <thead class="table-light">
-        <tr>
-          <th>Пользователь</th><th>Телефон</th><th>Роль</th>
-          <th>Статус</th><th>Регистрация</th><th class="text-end">Действия</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for u in users %}
-        <tr>
-          <td>
-            <div>{{ u.email }}</div>
-            <div class="text-muted small">@{{ u.username }}</div>
-          </td>
-          <td class="text-nowrap">{{ u.phone|default:"—" }}</td>
-          <td class="text-nowrap">
-            {{ u.get_role_display }}
-            {% if u.is_superuser %}<span class="badge {{ 'superuser'|status_class }} ms-1">суперпользователь</span>{% endif %}
-          </td>
-          <td class="text-nowrap">
-            {% if u.is_blocked %}
-              <span class="badge {{ 'blocked'|status_class }}">заблокирован</span>
-            {% elif u.is_currently_banned %}
-              <span class="badge {{ 'banned'|status_class }}">в бане</span>
-            {% elif u.is_active %}
-              <span class="badge {{ 'active'|status_class }}">активен</span>
-            {% else %}
-              <span class="badge {{ 'inactive'|status_class }}">неактивен</span>
-            {% endif %}
-          </td>
-          <td class="text-nowrap small">{{ u.date_joined|date:"d.m.Y" }}</td>
-          <td class="text-end text-nowrap">
-            {% include "partials/user_admin_actions.html" with u=u align_end=True %}
-          </td>
-        </tr>
-        {% empty %}
-        {% include "partials/table_empty.html" with colspan=6 text="Пользователи не найдены." %}
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</div>
-{% include "partials/pagination.html" %}
+{% block table_head %}
+<th>Пользователь</th><th>Телефон</th><th>Роль</th>
+<th>Статус</th><th>Регистрация</th><th class="text-end">Действия</th>
+{% endblock %}
+
+{% block table_body %}
+{% for u in users %}
+<tr>
+  <td>
+    <div>{{ u.email }}</div>
+    <div class="text-muted small">@{{ u.username }}</div>
+  </td>
+  <td class="text-nowrap">{{ u.phone|default:"—" }}</td>
+  <td class="text-nowrap">
+    {{ u.get_role_display }}
+    {% if u.is_superuser %}<span class="badge {{ 'superuser'|status_class }} ms-1">суперпользователь</span>{% endif %}
+  </td>
+  <td class="text-nowrap">
+    {% if u.is_blocked %}
+      <span class="badge {{ 'blocked'|status_class }}">заблокирован</span>
+    {% elif u.is_currently_banned %}
+      <span class="badge {{ 'banned'|status_class }}">в бане</span>
+    {% elif u.is_active %}
+      <span class="badge {{ 'active'|status_class }}">активен</span>
+    {% else %}
+      <span class="badge {{ 'inactive'|status_class }}">неактивен</span>
+    {% endif %}
+  </td>
+  <td class="text-nowrap small">{{ u.date_joined|date:"d.m.Y" }}</td>
+  <td class="text-end text-nowrap">
+    {% include "partials/user_admin_actions.html" with u=u align_end=True %}
+  </td>
+</tr>
+{% empty %}
+{% include "partials/table_empty.html" with colspan=6 text="Пользователи не найдены." %}
+{% endfor %}
 {% endblock %}

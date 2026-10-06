@@ -1,38 +1,29 @@
-{% extends "base.html" %}
+{% extends "partials/table_page.html" %}
 {% block title %}Заблокированные контакты — Купи-Продай{% endblock %}
 
-{% block content %}
-<h1 class="h4 mb-4">Заблокированные контакты (чёрный список)</h1>
+{% block heading_text %}Заблокированные контакты (чёрный список){% endblock %}
 
-<div class="card shadow-sm">
-  <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
-      <thead class="table-light">
-        <tr>
-          <th>Email</th><th>Телефон</th><th>Причина</th>
-          <th>Кем забанен</th><th>Дата</th><th>Действия</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for c in contacts %}
-        <tr>
-          <td>{{ c.email|default:"—" }}</td>
-          <td>{{ c.phone|default:"—" }}</td>
-          <td>{{ c.reason|default:"—" }}</td>
-          <td>{{ c.banned_by.email|default:"—" }}</td>
-          <td>{{ c.created_at|date:"d.m.Y H:i" }}</td>
-          <td>
-            <form method="post" action="{% url 'accounts:banned_contact_unban' c.pk %}">
-              {% csrf_token %}
-              <button type="submit" class="btn btn-sm btn-outline-success">Разблокировать</button>
-            </form>
-          </td>
-        </tr>
-        {% empty %}
-        {% include "partials/table_empty.html" with colspan=6 text="Заблокированных контактов нет." %}
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</div>
+{% block table_head %}
+<th>Email</th><th>Телефон</th><th>Причина</th>
+<th>Кем забанен</th><th>Дата</th><th>Действия</th>
+{% endblock %}
+
+{% block table_body %}
+{% for c in contacts %}
+<tr>
+  <td>{{ c.email|default:"—" }}</td>
+  <td>{{ c.phone|default:"—" }}</td>
+  <td>{{ c.reason|default:"—" }}</td>
+  <td>{{ c.banned_by.email|default:"—" }}</td>
+  <td>{{ c.created_at|date:"d.m.Y H:i" }}</td>
+  <td>
+    <form method="post" action="{% url 'accounts:banned_contact_unban' c.pk %}">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-sm btn-outline-success">Разблокировать</button>
+    </form>
+  </td>
+</tr>
+{% empty %}
+{% include "partials/table_empty.html" with colspan=6 text="Заблокированных контактов нет." %}
+{% endfor %}
 {% endblock %}

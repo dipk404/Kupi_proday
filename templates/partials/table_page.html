@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+
+{% comment %}
+Общий каркас страницы со списком-таблицей: заголовок и карточка с адаптивной
+таблицей. Раньше эта разметка (карточка + table-responsive + table + thead)
+была скопирована в списках пользователей, заблокированных контактов, журнала
+действий, отзывов на модерации и совпадений.
+
+Блоки: heading (или heading_text), before_table, table_head, table_body,
+after_table. Пагинация подключается всегда и рисуется только при постраничном
+выводе.
+{% endcomment %}
+
+{% block content %}
+{% block heading %}<h1 class="h4 mb-4">{% block heading_text %}{% endblock %}</h1>{% endblock %}
+{% block before_table %}{% endblock %}
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>{% block table_head %}{% endblock %}</tr>
+      </thead>
+      <tbody>
+        {% block table_body %}{% endblock %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include "partials/pagination.html" %}
+{% block after_table %}{% endblock %}
+{% endblock %}

@@ -25,7 +25,7 @@ nav_mine_url, nav_mine_label, status_tabs, table_head, table_body.
   </ul>
 {% endif %}
 
-{% if mine %}{% block status_tabs %}{% endblock %}{% endif %}
+{% if mine %}{% block status_tabs %}{% include "partials/status_tabs.html" %}{% endblock %}{% endif %}
 
 {% include "partials/filter_bar.html" with reset_url=list_url %}
 

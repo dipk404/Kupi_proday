@@ -10,15 +10,6 @@
 {% block nav_mine_url %}{% url 'ads:my_ads' %}{% endblock %}
 {% block nav_mine_label %}Мои объявления{% endblock %}
 
-{% block status_tabs %}
-<ul class="nav nav-tabs mb-3">
-  <li class="nav-item"><a class="nav-link {% if status_filter == 'published' %}active{% endif %}" href="?mine=1&status=published">Активные</a></li>
-  <li class="nav-item"><a class="nav-link {% if status_filter == 'moderation' %}active{% endif %}" href="?mine=1&status=moderation">На модерации</a></li>
-  <li class="nav-item"><a class="nav-link {% if status_filter == 'rejected' %}active{% endif %}" href="?mine=1&status=rejected">Отклонённые</a></li>
-  <li class="nav-item"><a class="nav-link {% if status_filter == 'archived' %}active{% endif %}" href="?mine=1&status=archived">В архиве</a></li>
-</ul>
-{% endblock %}
-
 {% block table_head %}
 <th>Товар</th>
 <th>Объём</th>

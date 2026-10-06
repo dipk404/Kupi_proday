@@ -1611,9 +1611,54 @@ class EntityListLayoutTests(TestCase):
     def test_my_lists_show_status_tabs(self):
         self.client.force_login(self.user)
         resp = self.client.get(reverse("ads:my_ads"))
+        self.assertTemplateUsed(resp, "partials/status_tabs.html")
         self.assertContains(resp, "На модерации")
         resp = self.client.get(reverse("buyrequests:my_requests"))
+        self.assertTemplateUsed(resp, "partials/status_tabs.html")
         self.assertContains(resp, "На модерации")
+
+
+class TablePageLayoutTests(TwoFactorAdminTestMixin, TestCase):
+    """Каркас страницы со списком-таблицей общий для админских и пользовательских списков."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = User.objects.create_superuser(
+            username="table_admin", email="table_admin@test.local", password="TablePass123!"
+        )
+        cls.user = User.objects.create_user(
+            username="table_user",
+            email="table_user@test.local",
+            password="TablePass123!",
+            first_name="Пользователь",
+        )
+
+    def test_match_list_uses_shared_layout(self):
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("matching:list"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertTemplateUsed(resp, "partials/table_page.html")
+        self.assertContains(resp, "Мои совпадения")
+
+    def test_user_list_uses_shared_layout(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("accounts:user_list"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertTemplateUsed(resp, "partials/table_page.html")
+        self.assertTemplateUsed(resp, "partials/filter_card.html")
+
+    def test_banned_contacts_uses_shared_layout(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("accounts:banned_contacts"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertTemplateUsed(resp, "partials/table_page.html")
+
+    def test_audit_log_uses_shared_layout(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("core:audit_log"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertTemplateUsed(resp, "partials/table_page.html")
+        self.assertTemplateUsed(resp, "partials/filter_card.html")
 
 
 class FilterCardTests(TwoFactorAdminTestMixin, TestCase):
