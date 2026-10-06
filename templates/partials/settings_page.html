@@ -2,11 +2,11 @@
 
 {% comment %}
 Общий каркас страниц раздела «Настройки»: слева сайдбар settings_nav,
-справа карточка с содержимым. Шесть шаблонов повторяли эту обёртку; теперь
-её рисует layout, а страница заполняет settings_body и, при необходимости,
-settings_extra — дополнительные блоки под карточкой.
+справа карточка с содержимым. Шесть шаблонов повторяли эту обёртку и
+заголовок; теперь каркас и заголовок рисует layout, а страница заполняет
+settings_title (текст заголовка) и settings_body.
 
-Блоки: settings_body, settings_extra.
+Блоки: settings_header, settings_title, settings_body, settings_extra.
 {% endcomment %}
 
 {% block content %}
@@ -16,6 +16,7 @@ settings_extra — дополнительные блоки под карточк
   <div class="col-md-9">
     <div class="card shadow-sm">
       <div class="card-body p-4">
+        {% block settings_header %}<h1 class="h4 mb-3">{% block settings_title %}{% endblock %}</h1>{% endblock %}
         {% block settings_body %}{% endblock %}
       </div>
     </div>

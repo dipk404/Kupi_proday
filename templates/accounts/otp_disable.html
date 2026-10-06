@@ -1,9 +1,9 @@
 {% extends "partials/settings_page.html" %}
 {% block title %}Отключение 2FA — Купи-Продай{% endblock %}
 
-{% block settings_body %}
-<h1 class="h4 mb-3">Отключение двухфакторной аутентификации</h1>
+{% block settings_title %}Отключение двухфакторной аутентификации{% endblock %}
 
+{% block settings_body %}
 {% if device_count %}
   <div class="alert alert-danger">
     После отключения вход в админку будет защищён только паролем.

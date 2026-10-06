@@ -1,9 +1,9 @@
 {% extends "partials/settings_page.html" %}
 {% block title %}Настройки — Купи-Продай{% endblock %}
 
-{% block settings_body %}
-<h1 class="h4 mb-1">Настройки профиля</h1>
+{% block settings_title %}Настройки профиля{% endblock %}
 
+{% block settings_body %}
 {% if pending_applies_at and user.pending_phone %}
   <div class="alert alert-info mt-3">
     Новый телефон будет применён автоматически {{ pending_applies_at|date:"d.m.Y H:i" }}.

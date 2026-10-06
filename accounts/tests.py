@@ -1991,6 +1991,35 @@ class CenteredCardLayoutTests(TestCase):
         self.assertTemplateUsed(resp, "partials/centered_card.html")
 
 
+class InfoCardLayoutTests(TestCase):
+    """«Проверьте почту» и «ссылка недействительна» используют общий каркас
+    partials/info_card.html."""
+
+    def test_check_email_uses_shared_layout(self):
+        resp = self.client.post(
+            reverse("accounts:register"),
+            {
+                "username": "infocard_user",
+                "email": "infocard_user@test.local",
+                "phone": "+375290000125",
+                "password1": "S3cretPassw0rd!",
+                "password2": "S3cretPassw0rd!",
+            },
+        )
+        self.assertTemplateUsed(resp, "partials/info_card.html")
+        self.assertTemplateUsed(resp, "partials/centered_card.html")
+        self.assertContains(resp, "Проверьте почту")
+
+    def test_invalid_link_uses_shared_layout(self):
+        payload = urlsafe_base64_encode(force_bytes("not-a-valid-token"))
+        resp = self.client.get(
+            reverse("accounts:confirm_contact_change", kwargs={"payload": payload})
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertTemplateUsed(resp, "partials/info_card.html")
+        self.assertContains(resp, "Ссылка недействительна или устарела")
+
+
 class SettingsPageLayoutTests(TwoFactorAdminTestMixin, TestCase):
     """Все страницы раздела «Настройки» используют общий каркас
     partials/settings_page.html с сайдбаром."""
@@ -2031,6 +2060,24 @@ class SettingsPageLayoutTests(TwoFactorAdminTestMixin, TestCase):
             with self.subTest(name=name):
                 resp = self.client.get(reverse(name))
                 self.assertTemplateUsed(resp, "partials/settings_page.html")
+
+    def test_settings_headings_render_from_partial(self):
+        # Заголовок каждой страницы раздела задаётся блоком settings_title,
+        # а не отдельным <h1> в каждом шаблоне.
+        self.client.force_login(self.admin)
+        cases = [
+            ("accounts:settings", "Настройки профиля"),
+            ("accounts:settings_password", "Смена пароля"),
+            ("accounts:sessions", "Активные сессии"),
+            ("accounts:otp_setup", "Двухфакторная аутентификация"),
+            ("accounts:otp_codes", "Резервные коды"),
+            ("accounts:otp_disable", "Отключение двухфакторной аутентификации"),
+        ]
+        for name, heading in cases:
+            with self.subTest(name=name):
+                resp = self.client.get(reverse(name))
+                self.assertEqual(resp.status_code, 200)
+                self.assertContains(resp, heading)
 
 
 class EmailLayoutTests(TestCase):

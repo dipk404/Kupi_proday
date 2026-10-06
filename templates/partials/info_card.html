@@ -1,0 +1,15 @@
+{% extends "partials/centered_card.html" %}
+
+{% comment %}
+Информационная страница-карточка с иконкой и заголовком по центру. Используется
+страницами «Проверьте почту» и «Ссылка недействительна»; раньше они повторяли
+обёртку, центрирование и заголовок. Блоки: hero (иконка), heading, text.
+{% endcomment %}
+
+{% block body_extra %} text-center{% endblock %}
+
+{% block card %}
+{% block hero %}{% endblock %}
+<h1 class="h4 mb-3">{% block heading %}{% endblock %}</h1>
+{% block text %}{% endblock %}
+{% endblock %}
