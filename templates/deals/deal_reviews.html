@@ -44,10 +44,8 @@
             <h2 class="h5 mb-3">Оставить отзыв</h2>
             <form method="post" novalidate>
               {% csrf_token %}
-              {% for field in form %}
-                {% include "partials/form_field.html" %}
-              {% endfor %}
-              <button type="submit" class="btn btn-dark">Отправить отзыв</button>
+              {% include "partials/form_fields.html" %}
+              <button type="submit" class="btn btn-dark">Сохранить отзыв</button>
             </form>
           </div>
         </div>

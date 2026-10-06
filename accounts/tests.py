@@ -1,6 +1,7 @@
 import json
 import re
 from datetime import timedelta
+from types import SimpleNamespace
 from unittest import mock
 from urllib.error import URLError
 
@@ -14,6 +15,7 @@ from django.core import mail
 from django.core.cache import cache
 from django.core.signing import Signer, b62_encode
 from django.db import IntegrityError
+from django.template.loader import render_to_string
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -2029,3 +2031,77 @@ class SettingsPageLayoutTests(TwoFactorAdminTestMixin, TestCase):
             with self.subTest(name=name):
                 resp = self.client.get(reverse(name))
                 self.assertTemplateUsed(resp, "partials/settings_page.html")
+
+
+class EmailLayoutTests(TestCase):
+    """HTML-письма используют общий каркас accounts/email/email_base.html."""
+
+    def _render(self, name, context):
+        return render_to_string(f"accounts/email/{name}.html", context)
+
+    def test_all_emails_declare_charset(self):
+        cases = [
+            ("registration_confirmation", {"username": "u", "confirm_url": "https://x/c"}),
+            (
+                "email_change_confirmation",
+                {
+                    "username": "u",
+                    "current_email": "a@t.local",
+                    "new_email": "b@t.local",
+                    "confirm_url": "https://x/c",
+                },
+            ),
+            ("email_changed", {"old_email": "a@t.local", "new_email": "b@t.local"}),
+            (
+                "notification",
+                {
+                    "username": "u",
+                    "notification_text": "t",
+                    "notification_type": "info",
+                    "notifications_url": "https://x/n",
+                },
+            ),
+            ("already_registered", {"login_url": "https://x/l"}),
+            (
+                "password_reset_email",
+                {
+                    "user": SimpleNamespace(username="u"),
+                    "protocol": "https",
+                    "domain": "example.test",
+                    "uid": "abc",
+                    "token": "tok",
+                },
+            ),
+        ]
+        for name, context in cases:
+            with self.subTest(name=name):
+                self.assertIn('<meta charset="UTF-8">', self._render(name, context))
+
+    def test_footer_note_only_where_expected(self):
+        note = "Это письмо отправлено автоматически"
+        with_note = self._render(
+            "registration_confirmation", {"username": "u", "confirm_url": "https://x/c"}
+        )
+        self.assertIn(note, with_note)
+        without_note = self._render("already_registered", {"login_url": "https://x/l"})
+        self.assertNotIn(note, without_note)
+
+
+class FormFieldsPartialTests(TestCase):
+    """Поля формы выводятся через общий partials/form_fields.html."""
+
+    def test_login_form_uses_partial(self):
+        resp = self.client.get(reverse("accounts:login"))
+        self.assertTemplateUsed(resp, "partials/form_fields.html")
+        self.assertContains(resp, 'name="csrfmiddlewaretoken"')
+
+    def test_settings_forms_use_partial(self):
+        user = User.objects.create_user(
+            username="ff_user",
+            email="ff_user@test.local",
+            password="UserPass123!",
+            first_name="Имя",
+        )
+        self.client.force_login(user)
+        resp = self.client.get(reverse("accounts:settings"))
+        self.assertTemplateUsed(resp, "partials/form_fields.html")

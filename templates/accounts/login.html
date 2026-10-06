@@ -9,9 +9,7 @@
 
 <form method="post" novalidate>
   {% csrf_token %}
-  {% for field in form %}
-    {% include "partials/form_field.html" %}
-  {% endfor %}
+  {% include "partials/form_fields.html" %}
   <input type="hidden" name="next" value="{{ next }}">
   <button type="submit" class="btn btn-dark w-100">Войти</button>
 </form>

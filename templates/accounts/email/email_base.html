@@ -1,0 +1,19 @@
+{% comment %}
+Общий каркас HTML-письма: документ, единые шрифт/ширина/отступы и подпись
+«отправлено автоматически». Раньше эти строки дублировались в шести письмах,
+а письмо о сбросе пароля вообще было без charset.
+
+Блоки: body_style (можно переопределить), content (тело письма),
+footer (подпись; можно очистить).
+{% endcomment %}
+<!DOCTYPE html>
+<html lang="ru">
+<head><meta charset="UTF-8"></head>
+<body style="{% block body_style %}font-family: sans-serif; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;{% endblock %}">
+{% block content %}{% endblock %}
+{% block footer %}
+  <hr style="border:none; border-top:1px solid #eee; margin:24px 0;">
+  <p style="color:#999; font-size:0.85em;">Это письмо отправлено автоматически, отвечать на него не нужно.</p>
+{% endblock %}
+</body>
+</html>

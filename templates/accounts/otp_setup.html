@@ -33,9 +33,7 @@
 
   <form method="post" novalidate>
     {% csrf_token %}
-    {% for field in form %}
-      {% include "partials/form_field.html" %}
-    {% endfor %}
+    {% include "partials/form_fields.html" %}
     <button type="submit" class="btn btn-dark">Подтвердить и включить</button>
   </form>
 {% endif %}

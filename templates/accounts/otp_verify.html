@@ -11,9 +11,7 @@
 <form method="post" novalidate>
   {% csrf_token %}
   <input type="hidden" name="next" value="{{ next }}">
-  {% for field in form %}
-    {% include "partials/form_field.html" %}
-  {% endfor %}
+  {% include "partials/form_fields.html" %}
   <button type="submit" class="btn btn-dark w-100 mt-3">Подтвердить</button>
 </form>
 {% endblock %}

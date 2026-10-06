@@ -1,12 +1,7 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head><meta charset="UTF-8"></head>
-<body style="font-family: sans-serif; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
+{% extends "accounts/email/email_base.html" %}
+{% block content %}
   <h2 style="color: #555;">Email изменён</h2>
   <p>Email для вашего аккаунта на «Купи-Продай» изменён:</p>
   <p><strong>{{ old_email }}</strong> -&gt; <strong>{{ new_email }}</strong></p>
   <p style="color:#888; font-size:0.9em;">Если это сделали не вы — как можно скорее свяжитесь с поддержкой и восстановите доступ.</p>
-  <hr style="border:none; border-top:1px solid #eee; margin:24px 0;">
-  <p style="color:#999; font-size:0.85em;">Это письмо отправлено автоматически, отвечать на него не нужно.</p>
-</body>
-</html>
+{% endblock %}

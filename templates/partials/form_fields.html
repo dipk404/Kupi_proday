@@ -1,0 +1,11 @@
+{% comment %}
+Поля формы через partials/form_field.html. Раньше цикл
+`{% for field in form %}{% include "partials/form_field.html" %}{% endfor %}`
+повторялся в одиннадцати формах по всему проекту.
+
+CSRF-токен и кнопка отправки остаются в шаблоне формы.
+Контекст: form — форма для вывода.
+{% endcomment %}
+{% for field in form %}
+  {% include "partials/form_field.html" %}
+{% endfor %}
