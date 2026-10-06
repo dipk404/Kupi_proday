@@ -1,8 +1,8 @@
 {% extends "accounts/email/email_base.html" %}
 {% block content %}
-  <h2 style="color: #555;">Подтверждение регистрации</h2>
+  {% include "partials/email_heading.html" with title="Подтверждение регистрации" %}
   <p>Здравствуйте, {{ username }}!</p>
   <p>Для завершения регистрации на «Купи-Продай» перейдите по ссылке:</p>
-  <p><a href="{{ confirm_url }}" style="display:inline-block; padding:10px 20px; background:#333; color:#fff; text-decoration:none; border-radius:4px;">Подтвердить регистрацию</a></p>
+  {% include "partials/email_button.html" with url=confirm_url label="Подтвердить регистрацию" %}
   <p style="color:#888; font-size:0.9em;">Ссылка действительна 1 сутки (24 часа). Если вы не регистрировались на нашем сайте, просто проигнорируйте это письмо.</p>
 {% endblock %}

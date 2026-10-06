@@ -1,8 +1,8 @@
 {% extends "accounts/email/email_base.html" %}
 {% block content %}
-  <h2 style="color: #555;">Подтверждение нового email</h2>
+  {% include "partials/email_heading.html" with title="Подтверждение нового email" %}
   <p>Здравствуйте, {{ username }}!</p>
   <p>Текущий email: {{ current_email }}<br>Новый email: {{ new_email }}</p>
-  <p><a href="{{ confirm_url }}" style="display:inline-block; padding:10px 20px; background:#333; color:#fff; text-decoration:none; border-radius:4px;">Подтвердить новый email</a></p>
+  {% include "partials/email_button.html" with url=confirm_url label="Подтвердить новый email" %}
   <p style="color:#888; font-size:0.9em;">Ссылка действительна сутки. Если это были не вы — просто проигнорируйте письмо, email останется прежним.</p>
 {% endblock %}

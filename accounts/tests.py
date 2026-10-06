@@ -2134,6 +2134,105 @@ class EmailLayoutTests(TestCase):
         self.assertNotIn(note, without_note)
 
 
+class EmailPartialsTests(TestCase):
+    """Заголовок и кнопка письма выводятся общими partials."""
+
+    BUTTON_STYLE = "display:inline-block; padding:10px 20px; background:#333;"
+    HEADING = '<h2 style="color: #555;">'
+
+    def _render(self, name, context):
+        return render_to_string(f"accounts/email/{name}.html", context)
+
+    def test_all_emails_use_shared_heading(self):
+        cases = [
+            ("registration_confirmation", {"username": "u", "confirm_url": "https://x/c"}),
+            (
+                "email_change_confirmation",
+                {
+                    "username": "u",
+                    "current_email": "a@t.local",
+                    "new_email": "b@t.local",
+                    "confirm_url": "https://x/c",
+                },
+            ),
+            ("email_changed", {"old_email": "a@t.local", "new_email": "b@t.local"}),
+            (
+                "notification",
+                {
+                    "username": "u",
+                    "notification_text": "t",
+                    "notification_type": "info",
+                    "notifications_url": "https://x/n",
+                },
+            ),
+            ("already_registered", {"login_url": "https://x/l"}),
+            (
+                "password_reset_email",
+                {
+                    "user": SimpleNamespace(username="u"),
+                    "protocol": "https",
+                    "domain": "example.test",
+                    "uid": "abc",
+                    "token": "tok",
+                },
+            ),
+        ]
+        for name, context in cases:
+            with self.subTest(name=name):
+                self.assertIn(self.HEADING, self._render(name, context))
+
+    def test_all_emails_use_shared_button_style(self):
+        cases = [
+            ("registration_confirmation", {"username": "u", "confirm_url": "https://x/c"}),
+            (
+                "email_change_confirmation",
+                {
+                    "username": "u",
+                    "current_email": "a@t.local",
+                    "new_email": "b@t.local",
+                    "confirm_url": "https://x/c",
+                },
+            ),
+            (
+                "notification",
+                {
+                    "username": "u",
+                    "notification_text": "t",
+                    "notification_type": "info",
+                    "notifications_url": "https://x/n",
+                },
+            ),
+            ("already_registered", {"login_url": "https://x/l"}),
+            (
+                "password_reset_email",
+                {
+                    "user": SimpleNamespace(username="u"),
+                    "protocol": "https",
+                    "domain": "example.test",
+                    "uid": "abc",
+                    "token": "tok",
+                },
+            ),
+        ]
+        for name, context in cases:
+            with self.subTest(name=name):
+                self.assertIn(self.BUTTON_STYLE, self._render(name, context))
+
+    def test_password_reset_button_link_is_built(self):
+        html = self._render(
+            "password_reset_email",
+            {
+                "user": SimpleNamespace(username="u"),
+                "protocol": "https",
+                "domain": "example.test",
+                "uid": "abc",
+                "token": "tok",
+            },
+        )
+        self.assertIn("Задать новый пароль", html)
+        self.assertIn("https://example.test", html)
+
+
 class FormFieldsPartialTests(TestCase):
     """Поля формы выводятся через общий partials/form_fields.html."""
 

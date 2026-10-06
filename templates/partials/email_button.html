@@ -1,0 +1,7 @@
+{% comment %}
+Кнопка-ссылка в письме. Раньше inline-стиль кнопки копировался в каждом
+письме, а в письме о сбросе пароля кнопка была другого размера и цвета.
+
+Контекст: url, label.
+{% endcomment %}
+<p><a href="{{ url }}" style="display:inline-block; padding:10px 20px; background:#333; color:#fff; text-decoration:none; border-radius:4px;">{{ label }}</a></p>
