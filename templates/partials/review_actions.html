@@ -55,10 +55,7 @@ show_report.
           <div class="modal-body">
             {% include "partials/modal_reason.html" with placeholder="Опишите проблему" %}
           </div>
-          <div class="modal-footer">
-            {% include "partials/modal_cancel.html" with label="Отменить" %}
-            <button type="submit" class="btn btn-dark">Отправить</button>
-          </div>
+          {% include "partials/modal_footer.html" with submit_label="Отправить" submit_class="btn-dark" cancel_label="Отменить" %}
         </form>
       </div>
     </div>
@@ -77,10 +74,7 @@ show_report.
             <textarea name="comment" class="form-control" rows="3"
                       placeholder="Комментарий (необязательно)">{{ review.comment }}</textarea>
           </div>
-          <div class="modal-footer">
-            {% include "partials/modal_cancel.html" %}
-            <button type="submit" class="btn btn-dark">Сохранить</button>
-          </div>
+          {% include "partials/modal_footer.html" with submit_label="Сохранить" submit_class="btn-dark" %}
         </form>
       </div>
     </div>

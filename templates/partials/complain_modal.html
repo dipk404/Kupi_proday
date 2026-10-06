@@ -21,10 +21,7 @@ post_url — куда POST; title — заголовок модалки; owner �
           <div class="modal-body">
             {% include "partials/modal_reason.html" with placeholder="Опишите проблему" %}
           </div>
-          <div class="modal-footer">
-            {% include "partials/modal_cancel.html" with label="Отменить" %}
-            <button type="submit" class="btn btn-dark">Отправить</button>
-          </div>
+          {% include "partials/modal_footer.html" with submit_label="Отправить" submit_class="btn-dark" cancel_label="Отменить" %}
         </form>
       </div>
     </div>

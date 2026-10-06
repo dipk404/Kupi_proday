@@ -31,12 +31,11 @@ has_complaint — на строки висит жалоба: «Одобрить�
             {% include "partials/modal_reason.html" with label="Причина отклонения" %}
           {% endif %}
         </div>
-        <div class="modal-footer">
-          {% include "partials/modal_cancel.html" %}
-          <button type="submit" class="btn btn-danger">
-            {% if has_complaint %}Снять с публикации{% else %}Отклонить{% endif %}
-          </button>
-        </div>
+        {% if has_complaint %}
+          {% include "partials/modal_footer.html" with submit_label="Снять с публикации" %}
+        {% else %}
+          {% include "partials/modal_footer.html" with submit_label="Отклонить" %}
+        {% endif %}
       </form>
     </div>
   </div>

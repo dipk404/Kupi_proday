@@ -10,7 +10,7 @@
     <ul class="pagination pagination-sm mb-0">
       <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
         {% if page_obj.has_previous %}
-          <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% for key, value in request.GET.items %}{% if key != "page" %}&amp;{{ key|urlencode }}={{ value|urlencode }}{% endif %}{% endfor %}" aria-label="Предыдущая">&laquo;</a>
+          <a class="page-link" href="{% querystring page=page_obj.previous_page_number %}" aria-label="Предыдущая">&laquo;</a>
         {% else %}
           <span class="page-link">&laquo;</span>
         {% endif %}
@@ -21,7 +21,7 @@
             <li class="page-item active" aria-current="page"><span class="page-link">{{ number }}</span></li>
           {% else %}
             <li class="page-item">
-              <a class="page-link" href="?page={{ number }}{% for key, value in request.GET.items %}{% if key != "page" %}&amp;{{ key|urlencode }}={{ value|urlencode }}{% endif %}{% endfor %}">{{ number }}</a>
+              <a class="page-link" href="{% querystring page=number %}">{{ number }}</a>
             </li>
           {% endif %}
         {% else %}
@@ -30,7 +30,7 @@
       {% endfor %}
       <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
         {% if page_obj.has_next %}
-          <a class="page-link" href="?page={{ page_obj.next_page_number }}{% for key, value in request.GET.items %}{% if key != "page" %}&amp;{{ key|urlencode }}={{ value|urlencode }}{% endif %}{% endfor %}" aria-label="Следующая">&raquo;</a>
+          <a class="page-link" href="{% querystring page=page_obj.next_page_number %}" aria-label="Следующая">&raquo;</a>
         {% else %}
           <span class="page-link">&raquo;</span>
         {% endif %}

@@ -23,10 +23,7 @@ delete_url — куда POST; title — заголовок модалки.
         <div class="modal-body">
           {% include "partials/modal_reason.html" with label="Причина удаления" %}
         </div>
-        <div class="modal-footer">
-          {% include "partials/modal_cancel.html" %}
-          <button type="submit" class="btn btn-danger">Удалить</button>
-        </div>
+        {% include "partials/modal_footer.html" with submit_label="Удалить" %}
       </form>
     </div>
   </div>

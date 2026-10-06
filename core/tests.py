@@ -443,7 +443,7 @@ class AuditLogTests(TwoFactorAdminTestMixin, TestCase):
         self.assertTrue(resp.context["is_paginated"])
         self.assertEqual(len(resp.context["entries"]), 10)
         self.assertContains(resp, 'aria-current="page"')
-        self.assertContains(resp, "?page=2")
+        self.assertContains(resp, "page=2")
 
     def test_admin_panel_is_read_only(self):
         self.client.force_login(self.superuser)
@@ -745,9 +745,15 @@ class PaginationRenderingTests(TestCase):
     def test_page_numbers_and_range_are_rendered(self):
         resp = self.client.get(reverse("ads:my_ads"), {"page_size": 10, "page": 2})
         self.assertContains(resp, 'aria-current="page"')
-        self.assertContains(resp, "?page=3")
+        self.assertContains(resp, "page=3")
+        self.assertContains(resp, "page_size=10")
         self.assertContains(resp, "11&ndash;20")
         self.assertContains(resp, "из 25")
+
+    def test_page_links_preserve_other_query_params(self):
+        resp = self.client.get(reverse("ads:my_ads"), {"page_size": 10, "status": "published"})
+        self.assertContains(resp, "page=2")
+        self.assertContains(resp, "status=published")
 
     def test_context_is_provided_by_page_size_mixin(self):
         resp = self.client.get(reverse("ads:my_ads"), {"page_size": 20, "page": 2})
@@ -1751,6 +1757,8 @@ class ModalPartialsTests(TwoFactorAdminTestMixin, TestCase):
         self.assertTemplateUsed(resp, "partials/modal_cancel.html")
         self.assertTemplateUsed(resp, "partials/modal_header.html")
         self.assertTemplateUsed(resp, "partials/modal_reason.html")
+        self.assertTemplateUsed(resp, "partials/modal_footer.html")
+        self.assertContains(resp, 'class="btn btn-danger">Удалить</button>')
 
     def test_moderation_modal_uses_shared_reason_field(self):
         self.client.force_login(self.admin)

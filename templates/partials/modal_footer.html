@@ -1,0 +1,11 @@
+{% comment %}
+Подвал модалки: кнопка отмены и кнопка действия. Раньше связка
+modal-footer + modal_cancel + submit повторялась в нескольких модалках.
+
+Контекст: submit_label — подпись кнопки действия; submit_class — её класс
+(по умолчанию btn-danger); cancel_label — подпись отмены («Отмена»).
+{% endcomment %}
+<div class="modal-footer">
+  {% include "partials/modal_cancel.html" with label=cancel_label %}
+  <button type="submit" class="btn {{ submit_class|default:'btn-danger' }}">{{ submit_label }}</button>
+</div>
