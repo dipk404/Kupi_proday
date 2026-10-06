@@ -17,7 +17,7 @@
         <tr>
           <td>{{ review.author.username }}</td>
           <td>{{ review.target.username }}</td>
-          <td class="small">{{ review.stars_display }} <span class="text-muted">{{ review.comment }}</span></td>
+          <td class="small">{% include "partials/stars.html" with stars=review.stars_display %} <span class="text-muted">{{ review.comment }}</span></td>
           <td>{{ review.report_reason }}</td>
           <td class="text-nowrap">
             <form method="post" action="{% url 'deals:review_delete' review.pk %}" class="d-inline">

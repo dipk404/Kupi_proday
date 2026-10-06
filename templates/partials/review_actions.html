@@ -1,0 +1,101 @@
+{% comment %}
+Меню действий «⋮» для одного отзыва и связанные с ним модалки.
+
+Раньше в partials/review_list.html лежали три почти одинаковых блока
+«⋮» (автор, администратор, получатель), различавшиеся двумя пунктами
+меню. Теперь разметка одна, а набор пунктов задаётся флагами.
+
+Контекст: review; show_edit, show_delete_own, show_admin_delete,
+show_report.
+{% endcomment %}
+{% if show_edit or show_delete_own or show_admin_delete or show_report %}
+<div class="dropdown">
+  <button class="btn btn-sm btn-link text-dark" data-bs-toggle="dropdown">⋮</button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    {% if show_edit %}
+      <li>
+        <a class="dropdown-item" href="#" data-bs-toggle="modal"
+           data-bs-target="#editReviewModal{{ review.pk }}">Изменить</a>
+      </li>
+    {% endif %}
+    {% if show_delete_own %}
+      <li>
+        <form method="post" action="{% url 'deals:review_delete_own' review.pk %}">
+          {% csrf_token %}
+          <button type="submit" class="dropdown-item text-danger">Удалить</button>
+        </form>
+      </li>
+    {% endif %}
+    {% if show_admin_delete %}
+      <li>
+        <form method="post" action="{% url 'deals:review_delete' review.pk %}">
+          {% csrf_token %}
+          <button type="submit" class="dropdown-item text-danger">Удалить</button>
+        </form>
+      </li>
+    {% endif %}
+    {% if show_report %}
+      <li>
+        <button type="button" class="dropdown-item"
+                data-bs-toggle="modal" data-bs-target="#reportReviewModal{{ review.pk }}">
+          Пожаловаться
+        </button>
+      </li>
+    {% endif %}
+  </ul>
+</div>
+
+{% if show_report %}
+  <div class="modal fade" id="reportReviewModal{{ review.pk }}" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <form method="post" action="{% url 'deals:review_report' review.pk %}">
+          {% csrf_token %}
+          <div class="modal-header">
+            <h5 class="modal-title">Пожаловаться на отзыв</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <textarea name="reason" class="form-control" rows="3" required placeholder="Опишите проблему"></textarea>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отменить</button>
+            <button type="submit" class="btn btn-dark">Отправить</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+{% endif %}
+
+{% if show_edit %}
+  <div class="modal fade" id="editReviewModal{{ review.pk }}" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <form method="post" action="{% url 'deals:review_update' review.pk %}">
+          {% csrf_token %}
+          <div class="modal-header">
+            <h5 class="modal-title">Изменить отзыв</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <div class="star-rating mb-2">
+              {% for i in "54321" %}
+                <input type="radio" id="editStar{{ review.pk }}{{ i }}" name="rating" value="{{ i }}"
+                       {% if review.rating|stringformat:"s" == i %}checked{% endif %}>
+                <label for="editStar{{ review.pk }}{{ i }}">★</label>
+              {% endfor %}
+            </div>
+            <textarea name="comment" class="form-control" rows="3"
+                      placeholder="Комментарий (необязательно)">{{ review.comment }}</textarea>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
+            <button type="submit" class="btn btn-dark">Сохранить</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+{% endif %}
+{% endif %}

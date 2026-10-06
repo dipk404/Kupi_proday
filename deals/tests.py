@@ -640,3 +640,72 @@ class ReviewOwnershipTests(TwoFactorAdminTestMixin, TestCase):
         self.assertEqual(self.client.get(reverse("deals:reported_reviews")).status_code, 403)
         self.client.force_login(self.admin)
         self.assertEqual(self.client.get(reverse("deals:reported_reviews")).status_code, 200)
+
+
+class ReviewActionsTemplateTests(TwoFactorAdminTestMixin, TestCase):
+    """Общее меню «⋮» и звёзды отзыва (partials/review_actions.html,
+    partials/stars.html): набор пунктов зависит от роли зрителя, а оценка
+    выводится одним и тем же span во всех списках."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.seller = User.objects.create_user(
+            username="ra_seller",
+            email="ra_seller@test.local",
+            password="SellerPass123!",
+            first_name="Продавец",
+        )
+        cls.buyer = User.objects.create_user(
+            username="ra_buyer",
+            email="ra_buyer@test.local",
+            password="BuyerPass123!",
+            first_name="Покупатель",
+        )
+        cls.stranger = User.objects.create_user(
+            username="ra_stranger",
+            email="ra_stranger@test.local",
+            password="StrangerPass123!",
+            first_name="Посторонний",
+        )
+        cls.admin = User.objects.create_user(
+            username="ra_admin",
+            email="ra_admin@test.local",
+            password="AdminPass123!",
+        )
+        cls.admin.role = User.Role.ADMIN
+        cls.admin.save(update_fields=["role"])
+        cls.review = Review.objects.create(
+            author=cls.buyer, target=cls.seller, rating=4, comment="Нормально"
+        )
+        cls.profile_url = reverse("accounts:public_profile", args=[cls.seller.pk])
+
+    def test_author_menu_offers_edit_and_delete(self):
+        self.client.force_login(self.buyer)
+        resp = self.client.get(self.profile_url)
+        self.assertContains(resp, f"editReviewModal{self.review.pk}")
+        self.assertContains(resp, reverse("deals:review_delete_own", args=[self.review.pk]))
+        self.assertNotContains(resp, f"reportReviewModal{self.review.pk}")
+
+    def test_target_menu_offers_report(self):
+        self.client.force_login(self.seller)
+        resp = self.client.get(self.profile_url)
+        self.assertContains(resp, f"reportReviewModal{self.review.pk}")
+        self.assertContains(resp, reverse("deals:review_report", args=[self.review.pk]))
+        self.assertNotContains(resp, f"editReviewModal{self.review.pk}")
+
+    def test_admin_menu_offers_admin_delete(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(self.profile_url)
+        self.assertContains(resp, reverse("deals:review_delete", args=[self.review.pk]))
+
+    def test_stranger_sees_no_menu(self):
+        self.client.force_login(self.stranger)
+        resp = self.client.get(self.profile_url)
+        self.assertNotContains(resp, f"editReviewModal{self.review.pk}")
+        self.assertNotContains(resp, f"reportReviewModal{self.review.pk}")
+        self.assertNotContains(resp, "⋮")
+
+    def test_stars_share_warning_colour(self):
+        self.client.force_login(self.buyer)
+        resp = self.client.get(self.profile_url)
+        self.assertContains(resp, '<span class="text-warning text-nowrap">★★★★☆</span>')

@@ -22,9 +22,7 @@
                 <span class="text-muted ms-2">→ {{ review.target.first_name|default:review.target.username }}</span>
               </div>
               <div>
-                {% for i in "12345" %}
-                  {% if forloop.counter <= review.rating %}★{% else %}☆{% endif %}
-                {% endfor %}
+                {% include "partials/stars.html" with stars=review.stars_display %}
                 <span class="ms-1">{{ review.rating }}/5</span>
               </div>
             </div>
