@@ -22,7 +22,7 @@ cancel_link.
           {% block heading %}{{ heading|default:"Подтвердите действие" }}{% endblock %}
         </h1>
         {% block warning %}
-          {% if warning %}<div class="alert alert-danger">{{ warning }}</div>{% endif %}
+          <div class="alert alert-danger">{% block warning_text %}{{ warning }}{% endblock %}</div>
         {% endblock %}
         {% block intro %}{% endblock %}
         <form method="post">

@@ -2,10 +2,8 @@
 {% block title %}Удаление объявления — Купи-Продай{% endblock %}
 
 {% block heading %}Удалить объявление?{% endblock %}
-{% block warning %}
-  <div class="alert alert-danger">
-    Объявление будет удалено безвозвратно. Если это была ошибка, отменить
-    удаление не получится.
-  </div>
+{% block warning_text %}
+  Объявление будет удалено безвозвратно. Если это была ошибка, отменить
+  удаление не получится.
 {% endblock %}
 {% block hidden_fields %}<input type="hidden" name="next" value="{{ cancel_url }}">{% endblock %}

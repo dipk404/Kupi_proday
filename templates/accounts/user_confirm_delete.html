@@ -4,11 +4,9 @@
 {% comment %}Администратор удаляет чужую учётную запись: предупреждение длинное,
 поэтому подтверждение вынесено в текст, а имя жертвы — в заголовок.{% endcomment %}
 {% block heading %}Удалить учётную запись {{ target.username }}?{% endblock %}
-{% block warning %}
-  <div class="alert alert-danger">
-    Будут удалены учётная запись «{{ target.email }}» и все связанные с ней
-    объявления и запросы. Действие необратимо.
-  </div>
+{% block warning_text %}
+  Будут удалены учётная запись «{{ target.email }}» и все связанные с ней
+  объявления и запросы. Действие необратимо.
 {% endblock %}
 {% block submit_label %}Удалить учётную запись{% endblock %}
 {% block cancel_link %}{% url 'accounts:user_list' %}{% endblock %}

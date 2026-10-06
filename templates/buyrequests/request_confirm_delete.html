@@ -2,9 +2,7 @@
 {% block title %}Удаление запроса — Купи-Продай{% endblock %}
 
 {% block heading %}Удалить запрос?{% endblock %}
-{% block warning %}
-  <div class="alert alert-danger">
-    Запрос будет удалён безвозвратно, а покупатель об этом не узнает.
-  </div>
+{% block warning_text %}
+  Запрос будет удалён безвозвратно, а покупатель об этом не узнает.
 {% endblock %}
 {% block hidden_fields %}<input type="hidden" name="next" value="{{ cancel_url }}">{% endblock %}

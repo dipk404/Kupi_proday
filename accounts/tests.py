@@ -1907,3 +1907,16 @@ class ProfileStatsTests(TestCase):
         self._assert_stats(
             self.client.get(reverse("accounts:public_profile", args=[self.other.pk]))
         )
+
+
+class PasswordResetFieldRenderingTests(TestCase):
+    """Поле формы сброса пароля идёт через общий partials/form_field.html."""
+
+    def test_label_is_associated_with_input(self):
+        resp = self.client.get(reverse("accounts:password_reset"))
+        self.assertContains(resp, 'for="id_email"')
+        self.assertContains(resp, 'id="id_email"')
+
+    def test_field_errors_render_in_danger_text(self):
+        resp = self.client.post(reverse("accounts:password_reset"), {"email": ""})
+        self.assertContains(resp, "text-danger small")
