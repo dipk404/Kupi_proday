@@ -16,9 +16,7 @@ partials/status_badge.html, пагинация — partials/pagination.html.
         <tr>
           <td><a href="{{ row.url }}">{{ row.name }}</a></td>
           <td>{{ row.owner }}</td>
-          <td>{{ row.volume }}</td>
-          <td>{{ row.price }}</td>
-          <td>{{ row.payment }}</td>
+          {% include "partials/trade_cells.html" with volume=row.volume price=row.price payment=row.payment %}
           <td>{% include "partials/status_badge.html" with status=row.label_status display=row.label %}</td>
           <td class="text-nowrap">{{ row.created }}</td>
           <td class="text-nowrap">

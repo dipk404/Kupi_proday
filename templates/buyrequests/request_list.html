@@ -2,7 +2,7 @@
 {% load ui_tags %}
 {% block title %}{% if mine %}Мои запросы{% else %}Запросы покупателей{% endif %} — Купи-Продай{% endblock %}
 
-{% block heading %}{% if mine %}Мои запросы{% else %}Запросы покупателей{% endif %}{% endblock %}
+{% block heading_text %}{% if mine %}Мои запросы{% else %}Запросы покупателей{% endif %}{% endblock %}
 {% block add_url %}{% url 'buyrequests:add' %}{% endblock %}
 {% block add_label %}+ Добавить запрос{% endblock %}
 {% block nav_all_url %}{% url 'buyrequests:list' %}{% endblock %}

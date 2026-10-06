@@ -2,7 +2,7 @@
 {% load ui_tags %}
 {% block title %}{% if mine %}Мои объявления{% else %}Предложения продавцов{% endif %} — Купи-Продай{% endblock %}
 
-{% block heading %}{% if mine %}Мои объявления{% else %}Предложения продавцов{% endif %}{% endblock %}
+{% block heading_text %}{% if mine %}Мои объявления{% else %}Предложения продавцов{% endif %}{% endblock %}
 {% block add_url %}{% url 'ads:add' %}{% endblock %}
 {% block add_label %}+ Добавить предложение{% endblock %}
 {% block nav_all_url %}{% url 'ads:list' %}{% endblock %}

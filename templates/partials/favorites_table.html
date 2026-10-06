@@ -25,9 +25,7 @@ status_display/toggle_url. Пустое состояние — общая стр
         {% for row in rows %}
         <tr>
           <td><a href="{{ row.url }}">{{ row.name }}</a></td>
-          <td>{{ row.volume }}</td>
-          <td>{{ row.price }}</td>
-          <td>{{ row.payment }}</td>
+          {% include "partials/trade_cells.html" with volume=row.volume price=row.price payment=row.payment %}
           <td>{% include "partials/contact_cell.html" with contact=row.contact %}</td>
           <td>{% include "partials/status_badge.html" with status=row.status display=row.status_display %}</td>
           <td class="text-nowrap">{{ row.added }}</td>

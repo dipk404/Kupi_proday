@@ -1,23 +1,26 @@
-{% extends "base.html" %}
+{% extends "partials/table_page.html" %}
 
 {% comment %}
 Общий каркас страницы-списка объектов (объявления/запросы): заголовок с
-кнопкой «Добавить», переключатель «Все/Мои», вкладки статусов, панель
-фильтров, таблица и пагинация. Раньше ads/ad_list.html и
+кнопкой «Добавить», переключатель «Все/Мои», вкладки статусов и панель
+фильтров. Карточку с таблицей и пагинацию рисует partials/table_page.html;
+здесь только то, что стоит над таблицей. Раньше ads/ad_list.html и
 buyrequests/request_list.html повторяли эту разметку целиком.
 
-Блоки: heading, add_url, add_label, nav_all_url, nav_all_label,
+Блоки: heading_text, add_url, add_label, nav_all_url, nav_all_label,
 nav_mine_url, nav_mine_label, status_tabs, table_head, table_body.
 {% endcomment %}
 
-{% block content %}
+{% block heading %}
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-  <h1 class="h4 mb-0">{% block heading %}{% endblock %}</h1>
+  <h1 class="h4 mb-0">{% block heading_text %}{% endblock %}</h1>
   {% if user.is_authenticated and not user.is_admin_role %}
     <a href="{% block add_url %}#{% endblock %}" class="btn btn-dark btn-sm">{% block add_label %}{% endblock %}</a>
   {% endif %}
 </div>
+{% endblock %}
 
+{% block before_table %}
 {% if not user.is_admin_role %}
   <ul class="nav nav-pills mb-3">
     <li class="nav-item"><a class="nav-link {% if not mine %}active{% endif %}" href="{% block nav_all_url %}#{% endblock %}">{% block nav_all_label %}{% endblock %}</a></li>
@@ -28,17 +31,4 @@ nav_mine_url, nav_mine_label, status_tabs, table_head, table_body.
 {% if mine %}{% block status_tabs %}{% include "partials/status_tabs.html" %}{% endblock %}{% endif %}
 
 {% include "partials/filter_bar.html" with reset_url=list_url %}
-
-<div class="card shadow-sm">
-  <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
-      <thead class="table-light">
-        <tr>{% block table_head %}{% endblock %}</tr>
-      </thead>
-      <tbody>{% block table_body %}{% endblock %}</tbody>
-    </table>
-  </div>
-</div>
-
-{% include "partials/pagination.html" %}
 {% endblock %}

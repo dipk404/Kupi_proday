@@ -1596,6 +1596,7 @@ class CardTablePartialTests(TwoFactorAdminTestMixin, TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertTemplateUsed(resp, "partials/moderation_table.html")
         self.assertTemplateUsed(resp, "partials/card_table.html")
+        self.assertTemplateUsed(resp, "partials/trade_cells.html")
 
     def test_favorites_table_uses_card_table_and_shared_empty_row(self):
         self.client.force_login(self.buyer)
@@ -1657,6 +1658,7 @@ class EntityListLayoutTests(TestCase):
         resp = self.client.get(reverse("ads:list"))
         self.assertEqual(resp.status_code, 200)
         self.assertTemplateUsed(resp, "partials/entity_list.html")
+        self.assertTemplateUsed(resp, "partials/table_page.html")
         self.assertContains(resp, "Предложения продавцов")
 
     def test_request_list_uses_shared_layout(self):
@@ -1664,6 +1666,7 @@ class EntityListLayoutTests(TestCase):
         resp = self.client.get(reverse("buyrequests:list"))
         self.assertEqual(resp.status_code, 200)
         self.assertTemplateUsed(resp, "partials/entity_list.html")
+        self.assertTemplateUsed(resp, "partials/table_page.html")
         self.assertContains(resp, "Запросы покупателей")
 
     def test_my_lists_show_status_tabs(self):
