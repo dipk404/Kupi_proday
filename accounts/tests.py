@@ -1920,3 +1920,48 @@ class PasswordResetFieldRenderingTests(TestCase):
     def test_field_errors_render_in_danger_text(self):
         resp = self.client.post(reverse("accounts:password_reset"), {"email": ""})
         self.assertContains(resp, "text-danger small")
+
+
+class UserAdminActionsTemplateTests(TwoFactorAdminTestMixin, TestCase):
+    """Кнопки управления пользователем идут из одного партиала
+    partials/user_admin_actions.html и на профиле, и в списке."""
+
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(
+            username="root", email="root@test.local", password="RootPass123!"
+        )
+        self.admin = User.objects.create_user(
+            username="helper", email="helper@test.local", password="HelperPass123!"
+        )
+        self.admin.role = User.Role.ADMIN
+        self.admin.save(update_fields=["role"])
+        self.target = User.objects.create_user(
+            username="target", email="target@test.local", password="TargetPass123!"
+        )
+
+    def test_admin_sees_actions_on_profile(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("accounts:public_profile", args=[self.target.pk]))
+        self.assertContains(resp, reverse("accounts:user_block", args=[self.target.pk]))
+        self.assertContains(resp, reverse("accounts:user_ban", args=[self.target.pk]))
+        self.assertContains(resp, reverse("accounts:user_delete", args=[self.target.pk]))
+        self.assertContains(resp, "Бан + удаление")
+        self.assertNotContains(resp, reverse("accounts:user_promote", args=[self.target.pk]))
+
+    def test_superuser_sees_promote_on_profile(self):
+        self.client.force_login(self.superuser)
+        resp = self.client.get(reverse("accounts:public_profile", args=[self.target.pk]))
+        self.assertContains(resp, reverse("accounts:user_promote", args=[self.target.pk]))
+        self.assertContains(resp, "Сделать админом")
+
+    def test_superuser_target_is_protected_from_ordinary_admin(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("accounts:public_profile", args=[self.superuser.pk]))
+        self.assertContains(resp, "управление недоступно")
+        self.assertNotContains(resp, reverse("accounts:user_ban", args=[self.superuser.pk]))
+
+    def test_user_list_reuses_same_action_set(self):
+        self.client.force_login(self.superuser)
+        resp = self.client.get(reverse("accounts:user_list"), {"page_size": 50})
+        self.assertContains(resp, "Бан + удаление")
+        self.assertContains(resp, reverse("accounts:user_promote", args=[self.target.pk]))

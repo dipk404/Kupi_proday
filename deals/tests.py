@@ -709,3 +709,10 @@ class ReviewActionsTemplateTests(TwoFactorAdminTestMixin, TestCase):
         self.client.force_login(self.buyer)
         resp = self.client.get(self.profile_url)
         self.assertContains(resp, '<span class="text-warning text-nowrap">★★★★☆</span>')
+
+    def test_star_input_shared_by_profile_form_and_edit_modal(self):
+        self.client.force_login(self.buyer)
+        resp = self.client.get(self.profile_url)
+        self.assertContains(resp, 'id="star1"')
+        self.assertContains(resp, f'id="editStar{self.review.pk}1"')
+        self.assertEqual(resp.content.decode().count('name="rating"'), 10)

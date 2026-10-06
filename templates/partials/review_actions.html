@@ -79,13 +79,7 @@ show_report.
             <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
           </div>
           <div class="modal-body">
-            <div class="star-rating mb-2">
-              {% for i in "54321" %}
-                <input type="radio" id="editStar{{ review.pk }}{{ i }}" name="rating" value="{{ i }}"
-                       {% if review.rating|stringformat:"s" == i %}checked{% endif %}>
-                <label for="editStar{{ review.pk }}{{ i }}">★</label>
-              {% endfor %}
-            </div>
+            {% include "partials/star_input.html" with prefix="editStar" key=review.pk rating=review.rating %}
             <textarea name="comment" class="form-control" rows="3"
                       placeholder="Комментарий (необязательно)">{{ review.comment }}</textarea>
           </div>

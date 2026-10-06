@@ -75,27 +75,7 @@
           </td>
           <td class="text-nowrap small">{{ u.date_joined|date:"d.m.Y" }}</td>
           <td class="text-end text-nowrap">
-            {% if u.is_superuser and not user.is_superuser %}
-              <span class="text-muted small">управление недоступно</span>
-            {% else %}
-              <a href="{% url 'accounts:user_ban' u.pk %}" class="btn btn-sm btn-outline-secondary">Бан</a>
-              <a href="{% url 'accounts:user_ban_delete' u.pk %}" class="btn btn-sm btn-outline-danger">Удалить с баном</a>
-              <form method="post" action="{% url 'accounts:user_block' u.pk %}" class="d-inline">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-sm {% if u.is_blocked %}btn-outline-success{% else %}btn-outline-dark{% endif %}">
-                  {% if u.is_blocked %}Разблокировать{% else %}Блокировать{% endif %}
-                </button>
-              </form>
-              {% if user.is_superuser %}
-                <form method="post" action="{% url 'accounts:user_promote' u.pk %}" class="d-inline">
-                  {% csrf_token %}
-                  <button type="submit" class="btn btn-sm btn-outline-primary">
-                    {% if u.role == "admin" %}Снять админа{% else %}Сделать админом{% endif %}
-                  </button>
-                </form>
-              {% endif %}
-              <a href="{% url 'accounts:user_delete' u.pk %}" class="btn btn-sm btn-outline-danger">Удалить</a>
-            {% endif %}
+            {% include "partials/user_admin_actions.html" with u=u align_end=True %}
           </td>
         </tr>
         {% empty %}

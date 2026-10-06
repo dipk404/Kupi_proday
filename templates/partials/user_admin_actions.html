@@ -1,0 +1,39 @@
+{% comment %}
+Кнопки администратора для управления пользователем: блокировка входа,
+бан/разбан, выдача и снятие прав, удаление. Раньше этот набор почти
+дословно дублировался в accounts/user_list.html и accounts/public_profile.html,
+различаясь цветами кнопок и подписями.
+
+Контекст: u — пользователь, которым управляют; align_end — выровнять кнопки
+по правому краю (в таблице). Если цель — суперпользователь, а зритель нет,
+управление недоступно.
+{% endcomment %}
+{% if u.is_superuser and not request.user.is_superuser %}
+  <span class="text-muted small">управление недоступно</span>
+{% else %}
+  <div class="d-flex flex-wrap gap-2{% if align_end %} justify-content-end{% endif %}">
+    <form method="post" action="{% url 'accounts:user_block' u.pk %}">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-sm {% if u.is_blocked %}btn-outline-success{% else %}btn-outline-warning{% endif %}">
+        {% if u.is_blocked %}Разблокировать вход{% else %}Заблокировать вход{% endif %}
+      </button>
+    </form>
+    <a href="{% url 'accounts:user_ban' u.pk %}" class="btn btn-sm btn-outline-warning">Бан</a>
+    {% if u.is_currently_banned %}
+      <form method="post" action="{% url 'accounts:user_quick_unban' u.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-sm btn-outline-success">Разбан</button>
+      </form>
+    {% endif %}
+    {% if request.user.is_superuser %}
+      <form method="post" action="{% url 'accounts:user_promote' u.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-sm btn-outline-primary">
+          {% if u.role == "admin" %}Убрать права админа{% else %}Сделать админом{% endif %}
+        </button>
+      </form>
+    {% endif %}
+    <a href="{% url 'accounts:user_delete' u.pk %}" class="btn btn-sm btn-outline-danger">Удалить</a>
+    <a href="{% url 'accounts:user_ban_delete' u.pk %}" class="btn btn-sm btn-outline-dark">Бан + удаление</a>
+  </div>
+{% endif %}

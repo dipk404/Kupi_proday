@@ -1,0 +1,15 @@
+{% comment %}
+Звёздный ввод оценки: пять radio с подписями-звёздами. Общий для формы
+отзыва в профиле и модалки правки отзыва, чтобы разметка и доступность
+(label со связкой for/id) не расходились.
+
+Контекст: prefix — начало id; ключ key — необязательный суффикс (pk отзыва);
+rating — текущая оценка (необязательно).
+{% endcomment %}
+<div class="star-rating mb-2">
+  {% for i in "54321" %}
+    <input type="radio" id="{{ prefix }}{{ key }}{{ i }}" name="rating" value="{{ i }}"
+           {% if rating|stringformat:"s" == i %}checked{% endif %}>
+    <label for="{{ prefix }}{{ key }}{{ i }}">★</label>
+  {% endfor %}
+</div>
