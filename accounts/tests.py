@@ -1874,3 +1874,36 @@ class SettingsNavTests(TestCase):
                 resp = self.client.get(reverse(name))
                 self.assertContains(resp, reverse("accounts:settings"))
                 self.assertContains(resp, reverse("accounts:settings_password"))
+
+
+class ProfileStatsTests(TestCase):
+    """Блок показателей профиля общий для настроек и публичного профиля."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="stats_user", email="stats_user@test.local", password="StatsPass123!"
+        )
+        self.other = User.objects.create_user(
+            username="stats_other", email="stats_other@test.local", password="StatsPass123!"
+        )
+        for owner in (self.user, self.other):
+            owner.seller_profile.rating = 4.35
+            owner.seller_profile.save(update_fields=["rating"])
+
+    def _assert_stats(self, resp):
+        self.assertContains(resp, "Рейтинг")
+        self.assertContains(resp, "Предложений")
+        self.assertContains(resp, "Запросов")
+        self.assertContains(resp, "Отзывов")
+        # Рейтинг рисуется как в остальном интерфейсе: одна цифра после запятой.
+        self.assertContains(resp, "4,4")
+
+    def test_settings_page_shows_stats_block(self):
+        self.client.force_login(self.user)
+        self._assert_stats(self.client.get(reverse("accounts:settings")))
+
+    def test_public_profile_shows_stats_block(self):
+        self.client.force_login(self.user)
+        self._assert_stats(
+            self.client.get(reverse("accounts:public_profile", args=[self.other.pk]))
+        )

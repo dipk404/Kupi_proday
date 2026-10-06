@@ -1,0 +1,27 @@
+{% comment %}
+Блок из четырёх показателей профиля: рейтинг, предложения, запросы, отзывы.
+
+Раньше этот блок целиком повторялся в accounts/settings.html и
+accounts/public_profile.html — различалась только строка, откуда берётся
+рейтинг. Теперь разметка описана здесь.
+
+Контекст: rating, ads_count, requests_count, reviews_count.
+{% endcomment %}
+<div class="d-flex gap-4 text-center my-3">
+  <div>
+    <div class="h4 mb-0">{{ rating|default:0|floatformat:1 }}</div>
+    <div class="text-muted small">Рейтинг</div>
+  </div>
+  <div>
+    <div class="h4 mb-0">{{ ads_count }}</div>
+    <div class="text-muted small">Предложений</div>
+  </div>
+  <div>
+    <div class="h4 mb-0">{{ requests_count }}</div>
+    <div class="text-muted small">Запросов</div>
+  </div>
+  <div>
+    <div class="h4 mb-0">{{ reviews_count }}</div>
+    <div class="text-muted small">Отзывов</div>
+  </div>
+</div>

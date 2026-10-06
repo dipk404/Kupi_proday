@@ -55,29 +55,7 @@
               {% include "partials/status_badge.html" with status=req.status display=req.get_status_display %}
             </td>
           {% endif %}
-          <td class="text-nowrap">
-            {% if mine %}
-              <a href="{% url 'buyrequests:edit' req.pk %}" class="btn btn-sm btn-outline-secondary">Ред.</a>
-              <form method="post" action="{% url 'buyrequests:archive' req.pk %}" class="d-inline">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-sm btn-outline-secondary">{% if req.status == 'archived' %}Разархивировать{% else %}Архивировать{% endif %}</button>
-              </form>
-              <a href="{% url 'buyrequests:delete' req.pk %}?next={{ request.get_full_path|urlencode }}" class="btn btn-sm btn-outline-danger">Удал.</a>
-              {% include "partials/matches_button.html" with count=req.matches_count %}
-            {% elif user.is_authenticated and not user.is_admin_role %}
-              <form method="post" action="{% url 'buyrequests:toggle_favorite' req.pk %}" class="d-inline">
-                {% csrf_token %}
-                {% if req.pk in favorite_request_ids %}
-                  <button type="submit" class="btn btn-sm btn-outline-danger">★ Убрать</button>
-                {% else %}
-                  <button type="submit" class="btn btn-sm btn-outline-secondary">☆ В избранное</button>
-                {% endif %}
-              </form>
-            {% else %}
-              {% url 'buyrequests:admin_delete' req.pk as admin_delete_url %}
-              {% include "partials/admin_delete_modal.html" with pk=req.pk delete_url=admin_delete_url title="Удалить запрос?" %}
-            {% endif %}
-          </td>
+          {% include "partials/object_actions.html" with pk=req.pk mine=mine edit_name="buyrequests:edit" archive_name="buyrequests:archive" delete_name="buyrequests:delete" admin_delete_name="buyrequests:admin_delete" toggle_name="buyrequests:toggle_favorite" favorite_ids=favorite_request_ids status=req.status matches_count=req.matches_count delete_title="Удалить запрос?" %}
         </tr>
         {% empty %}
         <tr><td colspan="{% if mine %}7{% else %}6{% endif %}" class="text-center text-muted py-4">Ничего не найдено.</td></tr>

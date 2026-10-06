@@ -28,24 +28,7 @@
           &nbsp;·&nbsp; На платформе с {{ user.date_joined|date:"d.m.Y" }}
         </p>
 
-        <div class="d-flex gap-4 text-center my-3">
-          <div>
-            <div class="h4 mb-0">{{ user.seller_profile.rating|default:0|floatformat:1 }}</div>
-            <div class="text-muted small">Рейтинг</div>
-          </div>
-          <div>
-            <div class="h4 mb-0">{{ ads_count }}</div>
-            <div class="text-muted small">Предложений</div>
-          </div>
-          <div>
-            <div class="h4 mb-0">{{ requests_count }}</div>
-            <div class="text-muted small">Запросов</div>
-          </div>
-          <div>
-            <div class="h4 mb-0">{{ reviews_count }}</div>
-            <div class="text-muted small">Отзывов</div>
-          </div>
-        </div>
+        {% include "partials/profile_stats.html" with rating=user.seller_profile.rating ads_count=ads_count requests_count=requests_count reviews_count=reviews_count %}
 
         <form method="post" novalidate>
           {% csrf_token %}

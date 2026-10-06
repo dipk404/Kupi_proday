@@ -58,29 +58,7 @@
               {% include "partials/status_badge.html" with status=ad.status display=ad.get_status_display %}
             </td>
           {% endif %}
-          <td class="text-nowrap">
-            {% if mine %}
-              <a href="{% url 'ads:edit' ad.pk %}" class="btn btn-sm btn-outline-secondary">Ред.</a>
-              <form method="post" action="{% url 'ads:archive' ad.pk %}" class="d-inline">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-sm btn-outline-secondary">{% if ad.status == 'archived' %}Разархивировать{% else %}Архивировать{% endif %}</button>
-              </form>
-              <a href="{% url 'ads:delete' ad.pk %}?next={{ request.get_full_path|urlencode }}" class="btn btn-sm btn-outline-danger">Удал.</a>
-              {% include "partials/matches_button.html" with count=ad.matches_count %}
-            {% elif user.is_authenticated and not user.is_admin_role %}
-              <form method="post" action="{% url 'ads:toggle_favorite' ad.pk %}" class="d-inline">
-                {% csrf_token %}
-                {% if ad.pk in favorite_ad_ids %}
-                  <button type="submit" class="btn btn-sm btn-outline-danger">★ Убрать</button>
-                {% else %}
-                  <button type="submit" class="btn btn-sm btn-outline-secondary">☆ В избранное</button>
-                {% endif %}
-              </form>
-            {% else %}
-              {% url 'ads:admin_delete' ad.pk as admin_delete_url %}
-              {% include "partials/admin_delete_modal.html" with pk=ad.pk delete_url=admin_delete_url title="Удалить объявление?" %}
-            {% endif %}
-          </td>
+          {% include "partials/object_actions.html" with pk=ad.pk mine=mine edit_name="ads:edit" archive_name="ads:archive" delete_name="ads:delete" admin_delete_name="ads:admin_delete" toggle_name="ads:toggle_favorite" favorite_ids=favorite_ad_ids status=ad.status matches_count=ad.matches_count delete_title="Удалить объявление?" %}
         </tr>
         {% empty %}
         <tr><td colspan="{% if mine %}7{% else %}6{% endif %}" class="text-center text-muted py-4">Ничего не найдено.</td></tr>

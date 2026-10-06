@@ -1,0 +1,41 @@
+{% comment %}
+Общая ячейка «Действия» для списков объявлений и запросов.
+
+Раньше блок из ~22 строк дублировался в ads/ad_list.html и
+buyrequests/request_list.html: различались только имена URL и объект.
+Три ветки — «мои объекты», «чужой объект для пользователя», «админ» —
+описаны здесь один раз.
+
+Контекст:
+  pk            — идентификатор объекта (идёт в URL и в id модалки);
+  mine          — режим «мои»: доступны ред./архив/удаление/совпадения;
+  edit_name, archive_name, delete_name, admin_delete_name, toggle_name —
+                  имена URL (например, "ads:edit");
+  favorite_ids  — множество избранных pk;
+  status        — статус объекта (для кнопки «Разархивировать»);
+  matches_count — число совпадений;
+  delete_title  — заголовок модалки удаления.
+{% endcomment %}
+<td class="text-nowrap">
+  {% if mine %}
+    <a href="{% url edit_name pk %}" class="btn btn-sm btn-outline-secondary">Ред.</a>
+    <form method="post" action="{% url archive_name pk %}" class="d-inline">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-sm btn-outline-secondary">{% if status == "archived" %}Разархивировать{% else %}Архивировать{% endif %}</button>
+    </form>
+    <a href="{% url delete_name pk %}?next={{ request.get_full_path|urlencode }}" class="btn btn-sm btn-outline-danger">Удал.</a>
+    {% include "partials/matches_button.html" with count=matches_count %}
+  {% elif user.is_authenticated and not user.is_admin_role %}
+    <form method="post" action="{% url toggle_name pk %}" class="d-inline">
+      {% csrf_token %}
+      {% if pk in favorite_ids %}
+        <button type="submit" class="btn btn-sm btn-outline-danger">★ Убрать</button>
+      {% else %}
+        <button type="submit" class="btn btn-sm btn-outline-secondary">☆ В избранное</button>
+      {% endif %}
+    </form>
+  {% else %}
+    {% url admin_delete_name pk as admin_delete_url %}
+    {% include "partials/admin_delete_modal.html" with pk=pk delete_url=admin_delete_url title=delete_title %}
+  {% endif %}
+</td>

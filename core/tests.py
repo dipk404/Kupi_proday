@@ -1430,3 +1430,44 @@ class OwnerCardTests(TestCase):
         for page_url, _, _ in self._pages():
             with self.subTest(page_url=page_url):
                 self.assertContains(self.client.get(page_url), "В избранное")
+
+
+class ListObjectActionsTests(TestCase):
+    """Ячейка «Действия» в списках общая для объявлений и запросов."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.seller = User.objects.create_user(
+            username="act_seller", email="act_seller@test.local", password="ActPass123!"
+        )
+        cls.buyer = User.objects.create_user(
+            username="act_buyer", email="act_buyer@test.local", password="ActPass123!"
+        )
+        cls.other = User.objects.create_user(
+            username="act_other", email="act_other@test.local", password="ActPass123!"
+        )
+        cls.ad = make_ad(cls.seller)
+        cls.buy_request = make_request(cls.buyer)
+
+    def test_owner_sees_manage_actions_on_both_my_lists(self):
+        self.client.force_login(self.seller)
+        resp = self.client.get(reverse("ads:my_ads"))
+        self.assertContains(resp, "Ред.")
+        self.assertContains(resp, "Удал.")
+        self.assertContains(resp, "Архивировать")
+        self.assertContains(resp, f'action="{reverse("ads:archive", args=[self.ad.pk])}"')
+        self.client.force_login(self.buyer)
+        resp = self.client.get(reverse("buyrequests:my_requests"))
+        self.assertContains(
+            resp, f'action="{reverse("buyrequests:archive", args=[self.buy_request.pk])}"'
+        )
+
+    def test_other_user_sees_favorite_action_on_public_lists(self):
+        self.client.force_login(self.other)
+        resp = self.client.get(reverse("ads:list"))
+        self.assertContains(resp, "☆ В избранное")
+        self.assertContains(resp, f'action="{reverse("ads:toggle_favorite", args=[self.ad.pk])}"')
+        resp = self.client.get(reverse("buyrequests:list"))
+        self.assertContains(
+            resp, f'action="{reverse("buyrequests:toggle_favorite", args=[self.buy_request.pk])}"'
+        )
