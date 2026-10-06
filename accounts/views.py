@@ -239,6 +239,35 @@ class UserListView(AdminRequiredMixin, PageSizeMixin, ListView):
             ("banned", "В бане"),
         )
         ctx["role_choices"] = User.Role.choices
+        ctx["filter_fields"] = [
+            {
+                "name": "q",
+                "label": "Поиск",
+                "col": "col-md-4",
+                "value": ctx["query"],
+                "placeholder": "email, логин или телефон",
+                "maxlength": 100,
+            },
+            {
+                "name": "status",
+                "label": "Статус",
+                "col": "col-md-2",
+                "value": ctx["status_filter"],
+                "choices": ctx["status_choices"],
+                "empty_label": "любой",
+            },
+            {
+                "name": "role",
+                "label": "Роль",
+                "col": "col-md-4",
+                "value": ctx["role_filter"],
+                "choices": ctx["role_choices"],
+                "empty_label": "любая",
+            },
+        ]
+        ctx["filter_submit_label"] = "Найти"
+        ctx["filter_submit_col"] = "col-md-4"
+        ctx["filter_reset_url"] = reverse("accounts:user_list")
         return ctx
 
 

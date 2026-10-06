@@ -526,4 +526,32 @@ class AuditLogListView(AdminRequiredMixin, PageSizeMixin, ListView):
         ctx["actor_q"] = getattr(self, "actor_q", "")
         ctx["target_q"] = getattr(self, "target_q", "")
         ctx["action_choices"] = AuditLog.objects.values_list("action", flat=True).distinct()
+        ctx["filter_fields"] = [
+            {
+                "name": "action",
+                "label": "Действие",
+                "col": "col-md-4",
+                "value": ctx["action_filter"],
+                "choices": [(action, action) for action in ctx["action_choices"]],
+                "empty_label": "все действия",
+            },
+            {
+                "name": "actor",
+                "label": "Кто (email или логин)",
+                "col": "col-md-3",
+                "value": ctx["actor_q"],
+                "maxlength": 100,
+            },
+            {
+                "name": "target",
+                "label": "Объект",
+                "col": "col-md-3",
+                "value": ctx["target_q"],
+                "placeholder": "например ads.ad или 12",
+                "maxlength": 64,
+            },
+        ]
+        ctx["filter_submit_label"] = "Применить"
+        ctx["filter_submit_col"] = "col-md-2"
+        ctx["filter_reset_url"] = reverse("core:audit_log")
         return ctx

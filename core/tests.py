@@ -1580,3 +1580,65 @@ class DetailPageLayoutTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertTemplateUsed(resp, "partials/detail_page.html")
         self.assertContains(resp, "Вишня Шпанка")
+
+
+class EntityListLayoutTests(TestCase):
+    """Каркас страницы-списка общий для объявлений и запросов (partials/entity_list.html)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(
+            username="list_user",
+            email="list_user@test.local",
+            password="ListPass123!",
+            first_name="Пользователь",
+        )
+
+    def test_ad_list_uses_shared_layout(self):
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("ads:list"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertTemplateUsed(resp, "partials/entity_list.html")
+        self.assertContains(resp, "Предложения продавцов")
+
+    def test_request_list_uses_shared_layout(self):
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("buyrequests:list"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertTemplateUsed(resp, "partials/entity_list.html")
+        self.assertContains(resp, "Запросы покупателей")
+
+    def test_my_lists_show_status_tabs(self):
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("ads:my_ads"))
+        self.assertContains(resp, "На модерации")
+        resp = self.client.get(reverse("buyrequests:my_requests"))
+        self.assertContains(resp, "На модерации")
+
+
+class FilterCardTests(TwoFactorAdminTestMixin, TestCase):
+    """Общая карточка GET-фильтра для админских списков (partials/filter_card.html)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = User.objects.create_superuser(
+            username="filter_admin", email="filter_admin@test.local", password="FilterPass123!"
+        )
+
+    def test_user_list_filter_card(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("accounts:user_list"), {"q": "abc", "status": "blocked"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertTemplateUsed(resp, "partials/filter_card.html")
+        self.assertContains(resp, 'id="id_q"')
+        self.assertContains(resp, 'id="id_status"')
+        self.assertContains(resp, 'value="abc"')
+        self.assertContains(resp, 'value="blocked" selected')
+
+    def test_audit_log_filter_card(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("core:audit_log"), {"actor": "someone"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertTemplateUsed(resp, "partials/filter_card.html")
+        self.assertContains(resp, 'id="id_actor"')
+        self.assertContains(resp, 'value="someone"')

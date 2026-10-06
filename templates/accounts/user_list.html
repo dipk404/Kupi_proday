@@ -8,38 +8,7 @@
   <span class="text-muted small">найдено: {{ page_obj.paginator.count }}</span>
 </div>
 
-<form method="get" class="card shadow-sm mb-3">
-  <div class="card-body row g-2 align-items-end">
-    <div class="col-md-4">
-      <label class="form-label mb-1" for="id_q">Поиск</label>
-      <input type="text" name="q" id="id_q" value="{{ query }}"
-             class="form-control form-control-sm"
-             placeholder="email, логин или телефон" maxlength="100">
-    </div>
-    <div class="col-md-2">
-      <label class="form-label mb-1" for="id_status">Статус</label>
-      <select name="status" id="id_status" class="form-select form-select-sm">
-        <option value="">любой</option>
-        {% for value, label in status_choices %}
-          <option value="{{ value }}" {% if value == status_filter %}selected{% endif %}>{{ label }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="col-md-4">
-      <label class="form-label mb-1" for="id_role">Роль</label>
-      <select name="role" id="id_role" class="form-select form-select-sm">
-        <option value="">любая</option>
-        {% for value, label in role_choices %}
-          <option value="{{ value }}" {% if value == role_filter %}selected{% endif %}>{{ label }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="col-md-4 d-flex gap-2">
-      <button type="submit" class="btn btn-dark btn-sm">Найти</button>
-      <a href="{% url 'accounts:user_list' %}" class="btn btn-outline-secondary btn-sm">Сброс</a>
-    </div>
-  </div>
-</form>
+{% include "partials/filter_card.html" %}
 
 <div class="card shadow-sm">
   <div class="table-responsive">

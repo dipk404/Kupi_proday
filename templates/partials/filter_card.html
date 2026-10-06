@@ -1,0 +1,37 @@
+{% comment %}
+Общая карточка GET-фильтра для административных списков (пользователи,
+журнал действий). Раньше эти две формы с отступами, подписями, кнопками и
+сбросом были свёрстаны порознь.
+
+Поля приходят готовыми дескрипторами из представления:
+  label, name, value, col — обязательно;
+  placeholder, maxlength  — для текстового поля;
+  choices, empty_label    — для select.
+
+Контекст: filter_fields, filter_submit_label, filter_submit_col,
+filter_reset_url.
+{% endcomment %}
+<form method="get" class="card shadow-sm mb-3">
+  <div class="card-body row g-2 align-items-end">
+    {% for field in filter_fields %}
+      <div class="{{ field.col }}">
+        <label class="form-label mb-1" for="id_{{ field.name }}">{{ field.label }}</label>
+        {% if field.choices %}
+          <select name="{{ field.name }}" id="id_{{ field.name }}" class="form-select form-select-sm">
+            <option value="">{{ field.empty_label }}</option>
+            {% for value, label in field.choices %}
+              <option value="{{ value }}" {% if value == field.value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        {% else %}
+          <input type="text" name="{{ field.name }}" id="id_{{ field.name }}" value="{{ field.value }}"
+                 class="form-control form-control-sm"{% if field.placeholder %} placeholder="{{ field.placeholder }}"{% endif %}{% if field.maxlength %} maxlength="{{ field.maxlength }}"{% endif %}>
+        {% endif %}
+      </div>
+    {% endfor %}
+    <div class="{{ filter_submit_col }} d-flex gap-2">
+      <button type="submit" class="btn btn-dark btn-sm">{{ filter_submit_label }}</button>
+      <a href="{{ filter_reset_url }}" class="btn btn-outline-secondary btn-sm">Сброс</a>
+    </div>
+  </div>
+</form>

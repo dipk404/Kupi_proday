@@ -8,34 +8,7 @@
   Записи только читаются, их нельзя изменить или удалить.
 </p>
 
-<form method="get" class="card shadow-sm mb-3">
-  <div class="card-body row g-2 align-items-end">
-    <div class="col-md-4">
-      <label class="form-label mb-1" for="id_action">Действие</label>
-      <select name="action" id="id_action" class="form-select form-select-sm">
-        <option value="">все действия</option>
-        {% for value in action_choices %}
-          <option value="{{ value }}" {% if value == action_filter %}selected{% endif %}>{{ value }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="col-md-3">
-      <label class="form-label mb-1" for="id_actor">Кто (email или логин)</label>
-      <input type="text" name="actor" id="id_actor" value="{{ actor_q }}"
-             class="form-control form-control-sm" maxlength="100">
-    </div>
-    <div class="col-md-3">
-      <label class="form-label mb-1" for="id_target">Объект</label>
-      <input type="text" name="target" id="id_target" value="{{ target_q }}"
-             class="form-control form-control-sm" placeholder="например ads.ad или 12"
-             maxlength="64">
-    </div>
-    <div class="col-md-2 d-flex gap-2">
-      <button type="submit" class="btn btn-dark btn-sm">Применить</button>
-      <a href="{% url 'core:audit_log' %}" class="btn btn-outline-secondary btn-sm">Сброс</a>
-    </div>
-  </div>
-</form>
+{% include "partials/filter_card.html" %}
 
 <div class="card shadow-sm">
   <div class="table-responsive">
