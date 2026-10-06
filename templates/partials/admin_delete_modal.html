@@ -19,13 +19,9 @@ delete_url — куда POST; title — заголовок модалки.
     <div class="modal-content">
       <form method="post" action="{{ delete_url }}">
         {% csrf_token %}
-        <div class="modal-header">
-          <h5 class="modal-title">{{ title }}</h5>
-          {% include "partials/modal_close.html" %}
-        </div>
+        {% include "partials/modal_header.html" %}
         <div class="modal-body">
-          <label class="form-label">Причина удаления</label>
-          <textarea name="reason" class="form-control" rows="3" required></textarea>
+          {% include "partials/modal_reason.html" with label="Причина удаления" %}
         </div>
         <div class="modal-footer">
           {% include "partials/modal_cancel.html" %}

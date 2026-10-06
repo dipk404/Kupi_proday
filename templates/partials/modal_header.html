@@ -1,0 +1,10 @@
+{% comment %}
+Шапка модального окна с заголовком и кнопкой закрытия. Раньше связка
+`modal-title` + кнопка закрытия повторялась в каждой модалке.
+
+Контекст: title — заголовок модалки.
+{% endcomment %}
+<div class="modal-header">
+  <h5 class="modal-title">{{ title }}</h5>
+  {% include "partials/modal_close.html" %}
+</div>

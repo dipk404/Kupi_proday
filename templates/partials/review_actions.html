@@ -51,12 +51,9 @@ show_report.
       <div class="modal-content">
         <form method="post" action="{% url 'deals:review_report' review.pk %}">
           {% csrf_token %}
-          <div class="modal-header">
-            <h5 class="modal-title">Пожаловаться на отзыв</h5>
-            {% include "partials/modal_close.html" %}
-          </div>
+          {% include "partials/modal_header.html" with title="Пожаловаться на отзыв" %}
           <div class="modal-body">
-            <textarea name="reason" class="form-control" rows="3" required placeholder="Опишите проблему"></textarea>
+            {% include "partials/modal_reason.html" with placeholder="Опишите проблему" %}
           </div>
           <div class="modal-footer">
             {% include "partials/modal_cancel.html" with label="Отменить" %}
@@ -74,10 +71,7 @@ show_report.
       <div class="modal-content">
         <form method="post" action="{% url 'deals:review_update' review.pk %}">
           {% csrf_token %}
-          <div class="modal-header">
-            <h5 class="modal-title">Изменить отзыв</h5>
-            {% include "partials/modal_close.html" %}
-          </div>
+          {% include "partials/modal_header.html" with title="Изменить отзыв" %}
           <div class="modal-body">
             {% include "partials/star_input.html" with prefix="editStar" key=review.pk rating=review.rating %}
             <textarea name="comment" class="form-control" rows="3"

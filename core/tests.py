@@ -1676,6 +1676,7 @@ class ModalPartialsTests(TwoFactorAdminTestMixin, TestCase):
             first_name="Продавец",
         )
         cls.ad = make_ad(cls.seller, name="Яблоки Антоновка")
+        cls.pending_ad = make_ad(cls.seller, name="Груши Лесная", status=AdStatus.MODERATION)
 
     def test_auth_modal_uses_shared_close(self):
         resp = self.client.get(reverse("accounts:login"))
@@ -1687,6 +1688,15 @@ class ModalPartialsTests(TwoFactorAdminTestMixin, TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertTemplateUsed(resp, "partials/modal_close.html")
         self.assertTemplateUsed(resp, "partials/modal_cancel.html")
+        self.assertTemplateUsed(resp, "partials/modal_header.html")
+        self.assertTemplateUsed(resp, "partials/modal_reason.html")
+
+    def test_moderation_modal_uses_shared_reason_field(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("ads:moderation"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertTemplateUsed(resp, "partials/modal_header.html")
+        self.assertTemplateUsed(resp, "partials/modal_reason.html")
 
 
 class FilterCardTests(TwoFactorAdminTestMixin, TestCase):

@@ -23,15 +23,13 @@ has_complaint — на строки висит жалоба: «Одобрить�
     <div class="modal-content">
       <form method="post" action="{{ reject_url }}">
         {% csrf_token %}
-        <div class="modal-header">
-          <h5 class="modal-title">{{ modal_title }}</h5>
-          {% include "partials/modal_close.html" %}
-        </div>
+        {% include "partials/modal_header.html" with title=modal_title %}
         <div class="modal-body">
-          <label class="form-label">
-            {% if has_complaint %}Причина снятия с публикации{% else %}Причина отклонения{% endif %}
-          </label>
-          <textarea name="reason" class="form-control" rows="3" required></textarea>
+          {% if has_complaint %}
+            {% include "partials/modal_reason.html" with label="Причина снятия с публикации" %}
+          {% else %}
+            {% include "partials/modal_reason.html" with label="Причина отклонения" %}
+          {% endif %}
         </div>
         <div class="modal-footer">
           {% include "partials/modal_cancel.html" %}
