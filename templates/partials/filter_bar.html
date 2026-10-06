@@ -16,7 +16,7 @@ buyrequests/request_list.html, а поле category из формы фильтр
 {% endcomment %}
 <div class="card shadow-sm mb-4">
   <div class="card-body">
-    <p class="text-uppercase text-muted small mb-3">Фильтры</p>
+    {% include "partials/section_label.html" with text="Фильтры" mb="mb-3" %}
     {% if filter_form.non_field_errors %}
       <div class="alert alert-danger py-2 small" role="alert">
         {% for error in filter_form.non_field_errors %}{{ error }}<br>{% endfor %}

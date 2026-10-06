@@ -22,9 +22,7 @@
               <input type="hidden" name="next" value="{{ next }}">
               <button type="submit" class="btn btn-dark w-100">Войти</button>
             </form>
-            <div class="text-center mt-2">
-              <a href="{% url 'accounts:password_reset' %}" class="small">Забыли пароль?</a>
-            </div>
+            {% include "partials/password_reset_hint.html" %}
           </div>
           <div class="tab-pane fade" id="tab-register" role="tabpanel">
             <form method="post" action="{% url 'accounts:register' %}" novalidate>

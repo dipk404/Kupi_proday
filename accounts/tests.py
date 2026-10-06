@@ -2233,6 +2233,16 @@ class EmailPartialsTests(TestCase):
         self.assertIn("https://example.test", html)
 
 
+class PasswordResetHintTests(TestCase):
+    """Ссылка «Забыли пароль?» выводится общим partials/password_reset_hint.html."""
+
+    def test_login_page_uses_shared_hint(self):
+        resp = self.client.get(reverse("accounts:login"))
+        self.assertTemplateUsed(resp, "partials/password_reset_hint.html")
+        self.assertContains(resp, f'href="{reverse("accounts:password_reset")}"')
+        self.assertContains(resp, "Забыли пароль?")
+
+
 class FormFieldsPartialTests(TestCase):
     """Поля формы выводятся через общий partials/form_fields.html."""
 

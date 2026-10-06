@@ -54,7 +54,7 @@
 {% block settings_extra %}
 <div class="card shadow-sm mt-3">
   <div class="card-body">
-    <p class="text-uppercase text-muted small mb-2">Отзывы</p>
+    {% include "partials/section_label.html" with text="Отзывы" %}
     {% include "partials/review_list.html" %}
   </div>
 </div>

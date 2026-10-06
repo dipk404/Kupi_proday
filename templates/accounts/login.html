@@ -17,7 +17,5 @@
 <p class="text-center mt-3 mb-0">
   Нет аккаунта? <a href="{% url 'accounts:register' %}">Зарегистрироваться</a>
 </p>
-<div class="text-center mt-2">
-  <a href="{% url 'accounts:password_reset' %}" class="small">Забыли пароль?</a>
-</div>
+{% include "partials/password_reset_hint.html" %}
 {% endblock %}

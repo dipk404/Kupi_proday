@@ -828,6 +828,35 @@ class FilterBarRenderingTests(TestCase):
         self.assertContains(resp, 'name="payment_method"')
 
 
+class SectionLabelPartialTests(TestCase):
+    """Мелкие подписи секций выводятся общим partials/section_label.html."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.trader = User.objects.create_user(
+            username="label_trader", email="label_trader@test.local", password="LabelTrader123!"
+        )
+
+    def setUp(self):
+        self.client.force_login(self.trader)
+
+    def test_home_search_label(self):
+        resp = self.client.get(reverse("core:home"))
+        self.assertTemplateUsed(resp, "partials/section_label.html")
+        self.assertContains(
+            resp, '<p class="text-uppercase text-muted small mb-3">Быстрый поиск</p>'
+        )
+
+    def test_filter_bar_label_can_override_margin(self):
+        resp = self.client.get(reverse("ads:list"))
+        self.assertTemplateUsed(resp, "partials/section_label.html")
+        self.assertContains(resp, '<p class="text-uppercase text-muted small mb-3">Фильтры</p>')
+
+    def test_settings_extra_label_uses_default_margin(self):
+        resp = self.client.get(reverse("accounts:settings"))
+        self.assertContains(resp, '<p class="text-uppercase text-muted small mb-2">Отзывы</p>')
+
+
 class ArchiveSectionsTests(TestCase):
     """Архив собирается из однотипных секций, шаблон рисует их одним циклом."""
 

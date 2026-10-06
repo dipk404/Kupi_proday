@@ -7,7 +7,7 @@
   <p class="text-muted">Онлайн-платформа для оптовой торговли — сопоставление предложений продавцов и запросов покупателей.</p>
 
   <form method="get" action="{% url 'core:home' %}" class="mt-4" aria-label="Быстрый поиск">
-    <p class="text-uppercase text-muted small mb-3">Быстрый поиск</p>
+    {% include "partials/section_label.html" with text="Быстрый поиск" mb="mb-3" %}
 
     <div class="row g-3 align-items-end">
       <div class="col-md-4">

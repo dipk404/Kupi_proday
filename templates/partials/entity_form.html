@@ -24,7 +24,7 @@ enctype (необязательный).
           {% if form.fieldsets %}
             {% for name, fieldset in form.fieldsets.items %}
               {% if not forloop.first %}<hr class="my-4">{% endif %}
-              <p class="text-uppercase text-muted small mb-2">{{ fieldset.0 }}</p>
+              {% include "partials/section_label.html" with text=fieldset.0 %}
               {% for field in form|fieldset_fields:name %}
                 {% include "partials/form_field.html" %}
               {% endfor %}
