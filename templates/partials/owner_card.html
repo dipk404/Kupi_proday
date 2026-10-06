@@ -1,0 +1,47 @@
+{% comment %}
+Карточка владельца в правой колонке объявления и запроса: раньше она
+была скопирована в обе карточки целиком и расходилась в двух местах —
+рейтинг писался сырым float (профили показывали floatformat:1), а дата
+регистрации — «На сайте с марта 2026» вместо «На платформе с
+07.03.2026», как на профиле и в настройках.
+
+owner         — автор объекта (seller / buyer);
+rating        — его рейтинг из seller_profile / buyer_profile;
+count_label   — «Все объявления» либо «Все запросы»;
+count         — сколько у него таких объектов;
+reviews_count — сколько ему оценок;
+toggle_url    — куда POST кнопки «в избранное».
+Текущий пользователь и is_favorited берутся из контекста страницы.
+{% endcomment %}
+<div class="col-md-4">
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <h2 class="h6">
+        <a class="text-decoration-none" href="{% url 'accounts:public_profile' owner.pk %}">
+          {{ owner.first_name|default:owner.username }}
+        </a>
+      </h2>
+      <p class="mb-1">
+        {% if rating %}
+          <span class="text-warning">&#9733;</span> {{ rating|floatformat:1 }} &middot; Оценок: {{ reviews_count }}
+        {% else %}
+          <span class="text-muted small">Пока нет оценок</span>
+        {% endif %}
+      </p>
+      <p class="text-muted small mb-3">
+        {{ count_label }}: {{ count }}<br>
+        На платформе с {{ owner.date_joined|date:"d.m.Y" }}
+      </p>
+      {% if user.is_authenticated and user != owner %}
+        <form method="post" action="{{ toggle_url }}">
+          {% csrf_token %}
+          {% if is_favorited %}
+            <button type="submit" class="btn btn-sm btn-outline-danger w-100">★ Убрать</button>
+          {% else %}
+            <button type="submit" class="btn btn-sm btn-outline-secondary w-100">☆ В избранное</button>
+          {% endif %}
+        </form>
+      {% endif %}
+    </div>
+  </div>
+</div>

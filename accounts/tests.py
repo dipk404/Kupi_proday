@@ -1821,3 +1821,56 @@ class CaptchaContentSecurityPolicyTests(TestCase):
             for value in self.directives[directive]:
                 self.assertNotEqual(value, "*")
                 self.assertNotIn("unsafe-inline", value)
+
+
+class SettingsNavTests(TestCase):
+    """Сайдбар настроек: один на все страницы раздела, активный пункт подсвечен."""
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            username="nav_admin", email="nav_admin@test.local", password="NavAdmin123!"
+        )
+        self.trader = User.objects.create_user(
+            username="nav_trader", email="nav_trader@test.local", password="NavTrader123!"
+        )
+
+    def _nav(self, url):
+        html = self.client.get(url).content.decode()
+        return html.count("list-group-item list-group-item-action"), html.count(
+            "list-group-item-action active"
+        )
+
+    def test_admin_sees_full_nav_and_one_active_item_on_every_page(self):
+        self.client.force_login(self.admin)
+        for name in (
+            "accounts:settings",
+            "accounts:settings_password",
+            "accounts:sessions",
+            "accounts:otp_setup",
+            "accounts:otp_codes",
+            "accounts:otp_disable",
+        ):
+            with self.subTest(page=name):
+                links, active = self._nav(reverse(name))
+                self.assertEqual(links, 4)
+                self.assertEqual(active, 1)
+
+    def test_trader_sees_nav_without_2fa_item(self):
+        self.client.force_login(self.trader)
+        for name in ("accounts:settings", "accounts:settings_password", "accounts:sessions"):
+            with self.subTest(page=name):
+                links, active = self._nav(reverse(name))
+                self.assertEqual(links, 3)
+                self.assertEqual(active, 1)
+        self.assertNotContains(
+            self.client.get(reverse("accounts:settings")), reverse("accounts:otp_setup")
+        )
+
+    def test_sessions_and_backup_codes_pages_have_the_sidebar(self):
+        # Их открывают из сайдбара, но раньше на самих страницах его не было.
+        self.client.force_login(self.admin)
+        for name in ("accounts:sessions", "accounts:otp_codes"):
+            with self.subTest(page=name):
+                resp = self.client.get(reverse(name))
+                self.assertContains(resp, reverse("accounts:settings"))
+                self.assertContains(resp, reverse("accounts:settings_password"))

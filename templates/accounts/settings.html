@@ -3,26 +3,7 @@
 
 {% block content %}
 <div class="row">
-  <div class="col-md-3 mb-4">
-    <div class="card shadow-sm">
-      <div class="list-group list-group-flush">
-        <a href="{% url 'accounts:settings' %}" class="list-group-item list-group-item-action {% if active_section == 'profile' %}active{% endif %}">
-          Профиль
-        </a>
-        <a href="{% url 'accounts:settings_password' %}" class="list-group-item list-group-item-action {% if active_section == 'password' %}active{% endif %}">
-          Пароль
-        </a>
-        <a href="{% url 'accounts:sessions' %}" class="list-group-item list-group-item-action {% if active_section == 'sessions' %}active{% endif %}">
-          Активные сессии
-        </a>
-        {% if user.is_admin_role or user.is_superuser %}
-          <a href="{% url 'accounts:otp_setup' %}" class="list-group-item list-group-item-action {% if active_section == 'otp' %}active{% endif %}">
-            Двухфакторная вход
-          </a>
-        {% endif %}
-      </div>
-    </div>
-  </div>
+  {% include "partials/settings_nav.html" %}
 
   <div class="col-md-9">
     <div class="card shadow-sm">

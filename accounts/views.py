@@ -749,6 +749,7 @@ def otp_setup_view(request):
             "device": device,
             "config_url": config_url,
             "qr_svg": _qr_svg(config_url),
+            "active_section": "otp",
         },
     )
 
@@ -760,7 +761,11 @@ def otp_codes_view(request):
     и остаются активными до использования."""
     device = StaticDevice.objects.filter(user=request.user).first()
     tokens = list(device.token_set.order_by("id")) if device else []
-    return render(request, "accounts/otp_codes.html", {"backup_codes": tokens})
+    return render(
+        request,
+        "accounts/otp_codes.html",
+        {"backup_codes": tokens, "active_section": "otp"},
+    )
 
 
 @login_required
@@ -824,7 +829,7 @@ def otp_disable_view(request):
     return render(
         request,
         "accounts/otp_disable.html",
-        {"form": form, "device_count": device_count},
+        {"form": form, "device_count": device_count, "active_section": "otp"},
     )
 
 
@@ -854,6 +859,7 @@ def sessions_view(request):
             "sessions": rows,
             "other_sessions": [row for row in rows if not row["is_current"]],
             "current_fingerprint": current,
+            "active_section": "sessions",
         },
     )
 

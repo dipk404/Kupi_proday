@@ -17,40 +17,8 @@
     </div>
   </div>
 
-  <div class="col-md-4">
-    <div class="card shadow-sm mb-4">
-      <div class="card-body">
-        <h2 class="h6">
-          <a class="text-decoration-none" href="{% url 'accounts:public_profile' ad.seller.pk %}">
-            {{ ad.seller.first_name|default:ad.seller.username }}
-          </a>
-        </h2>
-        <p class="mb-1">
-          {% with rating=ad.seller.seller_profile.rating %}
-            {% if rating %}
-              &#9733; {{ rating }} &middot; Оценок: {{ seller_reviews_count }}
-            {% else %}
-              <span class="text-muted small">Пока нет оценок</span>
-            {% endif %}
-          {% endwith %}
-        </p>
-        <p class="text-muted small mb-3">
-          Все объявления: {{ seller_ads_count }}<br>
-          На сайте с {{ ad.seller.date_joined|date:"F Y" }}
-        </p>
-        {% if user.is_authenticated and user != ad.seller %}
-          <form method="post" action="{% url 'ads:toggle_favorite' ad.pk %}">
-            {% csrf_token %}
-            {% if is_favorited %}
-              <button type="submit" class="btn btn-sm btn-outline-danger w-100">★ Убрать</button>
-            {% else %}
-              <button type="submit" class="btn btn-sm btn-outline-secondary w-100">☆ В избранное</button>
-            {% endif %}
-          </form>
-        {% endif %}
-      </div>
-    </div>
-  </div>
+  {% url 'ads:toggle_favorite' ad.pk as toggle_url %}
+  {% include "partials/owner_card.html" with owner=ad.seller rating=ad.seller.seller_profile.rating count_label="Все объявления" count=seller_ads_count reviews_count=seller_reviews_count toggle_url=toggle_url %}
 </div>
 
 <a href="{% url 'ads:list' %}" class="btn btn-outline-secondary">&larr; Назад к списку</a>

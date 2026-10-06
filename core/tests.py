@@ -17,6 +17,7 @@ from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 
 from accounts.models import BannedContact, User
 from ads.models import Ad, AdStatus
@@ -1352,3 +1353,80 @@ class ComplainModalTests(TestCase):
                 resp = self.client.get(page_url)
                 self.assertNotContains(resp, "Пожаловаться")
                 self.assertEqual(resp.content.decode().count('id="complainModal"'), 0)
+
+
+class OwnerCardTests(TestCase):
+    """Карточка владельца одна на обе карточки: рейтинг, дата, избранное."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.seller = User.objects.create_user(
+            username="card_seller", email="card_seller@test.local", password="CardPass123!"
+        )
+        cls.buyer = User.objects.create_user(
+            username="card_buyer", email="card_buyer@test.local", password="CardPass123!"
+        )
+        cls.stranger = User.objects.create_user(
+            username="card_stranger", email="card_stranger@test.local", password="CardPass123!"
+        )
+        cls.ad = make_ad(cls.seller)
+        cls.buy_request = make_request(cls.buyer)
+
+    def setUp(self):
+        for profile in (self.seller.seller_profile, self.buyer.buyer_profile):
+            profile.rating = 4.35
+            profile.save(update_fields=["rating"])
+
+    def _pages(self):
+        return [
+            (reverse("ads:detail", args=[self.ad.pk]), self.seller, "Все объявления"),
+            (
+                reverse("buyrequests:detail", args=[self.buy_request.pk]),
+                self.buyer,
+                "Все запросы",
+            ),
+        ]
+
+    def test_rating_is_rounded_the_same_way_as_on_profile(self):
+        for page_url, _, _ in self._pages():
+            with self.subTest(page_url=page_url):
+                resp = self.client.get(page_url)
+                self.assertContains(resp, "4,4")
+                self.assertNotContains(resp, "4.35")
+
+    def test_registration_date_is_shown_like_on_profile(self):
+        for page_url, owner, _ in self._pages():
+            with self.subTest(page_url=page_url):
+                resp = self.client.get(page_url)
+                self.assertContains(
+                    resp, f"На платформе с {date_format(owner.date_joined, 'd.m.Y')}"
+                )
+                self.assertNotContains(resp, "На сайте с")
+
+    def test_card_links_to_profile_and_counts_objects(self):
+        for page_url, owner, count_label in self._pages():
+            with self.subTest(page_url=page_url):
+                resp = self.client.get(page_url)
+                self.assertContains(
+                    resp, f'href="{reverse("accounts:public_profile", args=[owner.pk])}"'
+                )
+                self.assertContains(resp, f"{count_label}: 1")
+
+    def test_owner_card_is_rendered_exactly_once(self):
+        for page_url, _, _ in self._pages():
+            with self.subTest(page_url=page_url):
+                resp = self.client.get(page_url)
+                self.assertEqual(resp.content.decode().count("На платформе с"), 1)
+
+    def test_favorite_button_hidden_from_owner_shown_to_stranger(self):
+        for owner, page_url in (
+            (self.seller, reverse("ads:detail", args=[self.ad.pk])),
+            (self.buyer, reverse("buyrequests:detail", args=[self.buy_request.pk])),
+        ):
+            with self.subTest(username=owner.username):
+                self.client.force_login(owner)
+                self.assertNotContains(self.client.get(page_url), "В избранное")
+        self.client.force_login(self.stranger)
+        for page_url, _, _ in self._pages():
+            with self.subTest(page_url=page_url):
+                self.assertContains(self.client.get(page_url), "В избранное")

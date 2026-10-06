@@ -3,15 +3,7 @@
 
 {% block content %}
 <div class="row">
-  <div class="col-md-3 mb-4">
-    <div class="card shadow-sm">
-      <div class="list-group list-group-flush">
-        <a href="{% url 'accounts:settings' %}" class="list-group-item list-group-item-action">Профиль</a>
-        <a href="{% url 'accounts:settings_password' %}" class="list-group-item list-group-item-action">Пароль</a>
-        <a href="{% url 'accounts:otp_setup' %}" class="list-group-item list-group-item-action active">Двухфакторная вход</a>
-      </div>
-    </div>
-  </div>
+  {% include "partials/settings_nav.html" %}
 
   <div class="col-md-9">
     <div class="card shadow-sm">
