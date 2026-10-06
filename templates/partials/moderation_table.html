@@ -31,11 +31,7 @@ partials/status_badge.html, пагинация — partials/pagination.html.
           </td>
         </tr>
         {% empty %}
-        <tr>
-          <td colspan="{{ table.columns|length }}" class="text-center text-muted py-4">
-            {{ table.empty }}
-          </td>
-        </tr>
+        {% include "partials/table_empty.html" with colspan=table.columns|length text=table.empty %}
         {% endfor %}
       </tbody>
     </table>

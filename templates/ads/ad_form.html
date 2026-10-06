@@ -1,38 +1,7 @@
 {% extends "base.html" %}
-{% load form_tags %}
 {% block title %}{% if object %}Редактировать{% else %}Добавить{% endif %} предложение — Купи-Продай{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center">
-  <div class="col-md-7">
-    <div class="card shadow-sm">
-      <div class="card-body p-4">
-        <h1 class="h4 mb-4">{% if object %}Редактировать предложение{% else %}Добавить предложение продавца{% endif %}</h1>
-
-        <form method="post" enctype="multipart/form-data" novalidate>
-          {% csrf_token %}
-
-          {% include "partials/non_field_errors.html" %}
-
-          <p class="text-uppercase text-muted small mb-2">{{ form.fieldsets.product.0 }}</p>
-          {% for field in form|fieldset_fields:"product" %}
-            {% include "partials/form_field.html" %}
-          {% endfor %}
-
-          <hr class="my-4">
-
-          <p class="text-uppercase text-muted small mb-2">{{ form.fieldsets.commercial.0 }}</p>
-          {% for field in form|fieldset_fields:"commercial" %}
-            {% include "partials/form_field.html" %}
-          {% endfor %}
-
-          <div class="d-flex gap-2 mt-4">
-            <button type="submit" class="btn btn-dark">Сохранить</button>
-            <a href="{% url 'ads:my_ads' %}" class="btn btn-outline-secondary">Отмена</a>
-          </div>
-        </form>
-      </div>
-    </div>
-  </div>
-</div>
+{% url 'ads:my_ads' as cancel_url %}
+{% include "partials/entity_form.html" with form=form object=object heading_add="Добавить предложение продавца" heading_edit="Редактировать предложение" cancel_url=cancel_url enctype="multipart/form-data" %}
 {% endblock %}

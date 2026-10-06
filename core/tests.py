@@ -1471,3 +1471,61 @@ class ListObjectActionsTests(TestCase):
         self.assertContains(
             resp, f'action="{reverse("buyrequests:toggle_favorite", args=[self.buy_request.pk])}"'
         )
+
+
+class EntityFormTests(TestCase):
+    """Карточка формы общая для объявления и запроса (partials/entity_form.html)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.seller = User.objects.create_user(
+            username="form_seller",
+            email="form_seller@test.local",
+            password="FormPass123!",
+            first_name="Продавец",
+        )
+        cls.buyer = User.objects.create_user(
+            username="form_buyer",
+            email="form_buyer@test.local",
+            password="FormPass123!",
+            first_name="Покупатель",
+        )
+
+    def test_ad_form_groups_fields_into_fieldsets(self):
+        self.client.force_login(self.seller)
+        resp = self.client.get(reverse("ads:add"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Данные о товаре")
+        self.assertContains(resp, "Коммерческие условия и контакт")
+        self.assertContains(resp, 'enctype="multipart/form-data"')
+        self.assertContains(resp, f'href="{reverse("ads:my_ads")}"')
+
+    def test_request_form_renders_flat_fields(self):
+        self.client.force_login(self.buyer)
+        resp = self.client.get(reverse("buyrequests:add"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, "Данные о товаре")
+        self.assertContains(resp, f'href="{reverse("buyrequests:my_requests")}"')
+
+
+class TableEmptyRowTests(TwoFactorAdminTestMixin, TestCase):
+    """Строка «пусто» общая для табличных списков (partials/table_empty.html)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = User.objects.create_superuser(
+            username="empty_admin", email="empty_admin@test.local", password="EmptyPass123!"
+        )
+
+    def test_empty_lists_use_shared_row(self):
+        self.client.force_login(self.admin)
+        cases = [
+            (reverse("core:audit_log"), "Записей нет."),
+            (reverse("accounts:banned_contacts"), "Заблокированных контактов нет."),
+        ]
+        for url, text in cases:
+            with self.subTest(url=url):
+                resp = self.client.get(url)
+                self.assertEqual(resp.status_code, 200)
+                self.assertContains(resp, text)
+                self.assertContains(resp, 'class="text-center text-muted py-4"')

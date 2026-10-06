@@ -31,7 +31,7 @@
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="5" class="text-center text-muted py-4">Нет отзывов с жалобами.</td></tr>
+        {% include "partials/table_empty.html" with colspan=5 text="Нет отзывов с жалобами." %}
         {% endfor %}
       </tbody>
     </table>

@@ -1,0 +1,46 @@
+{% load form_tags %}
+{% comment %}
+Общая карточка формы объявления или запроса (создание либо правка).
+
+Раньше ads/ad_form.html и buyrequests/request_form.html дублировали карточку,
+вывод полей и кнопки; различались только заголовки, набор полей и адрес
+отмены. Если у формы задан fieldsets, поля выводятся сгруппированными,
+иначе — плоским списком.
+
+Контекст: form, object, heading_add, heading_edit, cancel_url,
+enctype (необязательный).
+{% endcomment %}
+<div class="row justify-content-center">
+  <div class="col-md-7">
+    <div class="card shadow-sm">
+      <div class="card-body p-4">
+        <h1 class="h4 mb-4">{% if object %}{{ heading_edit }}{% else %}{{ heading_add }}{% endif %}</h1>
+
+        <form method="post"{% if enctype %} enctype="{{ enctype }}"{% endif %} novalidate>
+          {% csrf_token %}
+
+          {% include "partials/non_field_errors.html" %}
+
+          {% if form.fieldsets %}
+            {% for name, fieldset in form.fieldsets.items %}
+              {% if not forloop.first %}<hr class="my-4">{% endif %}
+              <p class="text-uppercase text-muted small mb-2">{{ fieldset.0 }}</p>
+              {% for field in form|fieldset_fields:name %}
+                {% include "partials/form_field.html" %}
+              {% endfor %}
+            {% endfor %}
+          {% else %}
+            {% for field in form %}
+              {% include "partials/form_field.html" %}
+            {% endfor %}
+          {% endif %}
+
+          <div class="d-flex gap-2 mt-4">
+            <button type="submit" class="btn btn-dark">Сохранить</button>
+            <a href="{{ cancel_url }}" class="btn btn-outline-secondary">Отмена</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>

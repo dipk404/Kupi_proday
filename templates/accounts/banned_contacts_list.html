@@ -29,7 +29,7 @@
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="6" class="text-center text-muted py-4">Заблокированных контактов нет.</td></tr>
+        {% include "partials/table_empty.html" with colspan=6 text="Заблокированных контактов нет." %}
         {% endfor %}
       </tbody>
     </table>

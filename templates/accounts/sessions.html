@@ -58,11 +58,7 @@
                   </td>
                 </tr>
               {% empty %}
-                <tr>
-                  <td colspan="4" class="text-center text-muted py-4">
-                    Активных сессий не найдено.
-                  </td>
-                </tr>
+                {% include "partials/table_empty.html" with colspan=4 text="Активных сессий не найдено." %}
               {% endfor %}
             </tbody>
           </table>

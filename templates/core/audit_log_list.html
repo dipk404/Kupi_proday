@@ -71,7 +71,7 @@
           <td class="text-nowrap small">{{ entry.ip|default:"-" }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="6" class="text-center text-muted py-4">Записей нет.</td></tr>
+        {% include "partials/table_empty.html" with colspan=6 text="Записей нет." %}
         {% endfor %}
       </tbody>
     </table>

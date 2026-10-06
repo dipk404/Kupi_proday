@@ -2,28 +2,6 @@
 {% block title %}{% if object %}Редактировать{% else %}Добавить{% endif %} запрос — Купи-Продай{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center">
-  <div class="col-md-7">
-    <div class="card shadow-sm">
-      <div class="card-body p-4">
-        <h1 class="h4 mb-4">{% if object %}Редактировать запрос{% else %}Добавить запрос покупателя{% endif %}</h1>
-
-        <form method="post" novalidate>
-          {% csrf_token %}
-
-          {% include "partials/non_field_errors.html" %}
-
-          {% for field in form %}
-            {% include "partials/form_field.html" %}
-          {% endfor %}
-
-          <div class="d-flex gap-2 mt-4">
-            <button type="submit" class="btn btn-dark">Сохранить</button>
-            <a href="{% url 'buyrequests:my_requests' %}" class="btn btn-outline-secondary">Отмена</a>
-          </div>
-        </form>
-      </div>
-    </div>
-  </div>
-</div>
+{% url 'buyrequests:my_requests' as cancel_url %}
+{% include "partials/entity_form.html" with form=form object=object heading_add="Добавить запрос покупателя" heading_edit="Редактировать запрос" cancel_url=cancel_url %}
 {% endblock %}
