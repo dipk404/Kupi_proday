@@ -7,18 +7,14 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
 from django.db import models
-from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
-from django.utils.decorators import method_decorator
-from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
-from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
+from django.views.generic import CreateView, DeleteView, DetailView, UpdateView
 from django_ratelimit.decorators import ratelimit
 
 from accounts.models import User
 from accounts.permissions import (
-    AdminRequiredMixin,
     NotBannedMixin,
     ObjectOwnerRequiredMixin,
     OwnerOrAdminRequiredMixin,
@@ -31,12 +27,11 @@ from core.models import Complaint
 from core.safety import safe_referer
 from core.views import (
     FilterListView,
-    PageSizeMixin,
+    ModerationListView,
     RequireFirstNameMixin,
     SafeNextDeleteViewMixin,
     detail_specs,
     favorites_table,
-    moderation_table,
 )
 from notifications.models import Notification, NotificationType
 
@@ -262,36 +257,18 @@ def request_admin_delete_view(request, pk):
     return redirect("buyrequests:list")
 
 
-@method_decorator(never_cache, name="dispatch")
-class RequestModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
+class RequestModerationListView(ModerationListView):
     model = BuyRequest
     template_name = "buyrequests/request_moderation_list.html"
     context_object_name = "requests"
-
-    def get_queryset(self):
-        return (
-            BuyRequest.objects.filter(
-                Q(status=RequestStatus.MODERATION) | Q(has_pending_complaint=True)
-            )
-            .select_related("buyer")
-            .distinct()
-        )
-
-    def get_context_data(self, **kwargs):
-        ctx = super().get_context_data(**kwargs)
-        ctx.update(
-            moderation_table(
-                title="Запросы на модерации",
-                objects=ctx["requests"],
-                owner_field="buyer",
-                detail_url_name="buyrequests:detail",
-                approve_url_name="buyrequests:moderate_approve",
-                reject_url_name="buyrequests:moderate_reject",
-                modal_title="Отклонить запрос?",
-                empty="Нет запросов на модерации.",
-            )
-        )
-        return ctx
+    owner_field = "buyer"
+    moderation_status = RequestStatus.MODERATION
+    moderation_title = "Запросы на модерации"
+    detail_url_name = "buyrequests:detail"
+    approve_url_name = "buyrequests:moderate_approve"
+    reject_url_name = "buyrequests:moderate_reject"
+    modal_title = "Отклонить запрос?"
+    empty = "Нет запросов на модерации."
 
 
 @require_POST

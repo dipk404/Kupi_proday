@@ -162,6 +162,49 @@ class FilterListView(LoginRequiredMixin, PageSizeMixin, ListView):
         return ctx
 
 
+@method_decorator(never_cache, name="dispatch")
+class ModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
+    """Очередь модерации: объекты на модерации или с активной жалобой.
+
+    Наследники задают model, template_name, context_object_name, owner_field,
+    moderation_status и параметры таблицы (заголовок, имена URL, пустой текст).
+    """
+
+    owner_field = ""
+    moderation_status = ""
+    moderation_title = ""
+    detail_url_name = ""
+    approve_url_name = ""
+    reject_url_name = ""
+    modal_title = ""
+    empty = ""
+
+    def get_queryset(self):
+        return (
+            self.model.objects.filter(
+                Q(status=self.moderation_status) | Q(has_pending_complaint=True)
+            )
+            .select_related(self.owner_field)
+            .distinct()
+        )
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx.update(
+            moderation_table(
+                title=self.moderation_title,
+                objects=ctx[self.context_object_name],
+                owner_field=self.owner_field,
+                detail_url_name=self.detail_url_name,
+                approve_url_name=self.approve_url_name,
+                reject_url_name=self.reject_url_name,
+                modal_title=self.modal_title,
+                empty=self.empty,
+            )
+        )
+        return ctx
+
+
 class RequireFirstNameMixin:
     """Перед размещением объекта требует заполнить имя в настройках профиля.
 
