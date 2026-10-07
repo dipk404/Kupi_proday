@@ -21,7 +21,6 @@ from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, DetailView, UpdateView
 from django_ratelimit.decorators import ratelimit
 
-from accounts.models import User
 from accounts.permissions import (
     NotBannedMixin,
     ObjectOwnerRequiredMixin,
@@ -45,6 +44,7 @@ from core.views import (
 )
 from deals.models import Review
 from notifications.models import Notification, NotificationType
+from notifications.services import notify_admins
 
 from .forms import AdFilterForm, AdForm
 from .models import Ad, AdStatus, FavoriteAd
@@ -120,15 +120,12 @@ class AdCreateView(RequireFirstNameMixin, NotBannedMixin, TraderRequiredMixin, C
     def form_valid(self, form):
         form.instance.seller = self.request.user
         response = super().form_valid(form)
-        admins = list(User.objects.filter(role=User.Role.ADMIN))
-        for admin in admins:
-            Notification.objects.create(
-                user=admin,
-                notif_type=NotificationType.NEW_AD_PENDING,
-                ad=self.object,
-                text=f"Новое объявление «{self.object.product_name}» ожидает модерации.",
-            )
-        if not admins:
+        admin_count = notify_admins(
+            notif_type=NotificationType.NEW_AD_PENDING,
+            text=f"Новое объявление «{self.object.product_name}» ожидает модерации.",
+            ad=self.object,
+        )
+        if not admin_count:
             messages.warning(
                 self.request,
                 "Предложение отправлено на модерацию, но в системе нет "
@@ -211,18 +208,14 @@ def ad_complain_view(request, pk):
     ad.has_pending_complaint = True
     ad.save(update_fields=["has_pending_complaint"])
 
-    admins = list(User.objects.filter(role=User.Role.ADMIN))
-    if not admins:
+    admin_count = notify_admins(
+        notif_type=NotificationType.COMPLAINT_RECEIVED,
+        text=(f"Жалоба от {request.user.username} на объявление «{ad.product_name}»: {reason}"),
+        ad=ad,
+    )
+    if not admin_count:
         messages.warning(request, "Жалоба принята, но в системе нет администраторов.")
         return redirect("ads:detail", pk=pk)
-
-    for admin in admins:
-        Notification.objects.create(
-            user=admin,
-            notif_type=NotificationType.COMPLAINT_RECEIVED,
-            ad=ad,
-            text=(f"Жалоба от {request.user.username} на объявление «{ad.product_name}»: {reason}"),
-        )
     messages.success(request, "Жалоба отправлена администратору.")
     return redirect("ads:detail", pk=pk)
 

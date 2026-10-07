@@ -14,7 +14,8 @@ from accounts.permissions import AdminRequiredMixin, admin_required
 from core.audit import log_action
 from core.models import Complaint
 from matching.models import MatchStatus
-from notifications.models import Notification, NotificationType
+from notifications.models import NotificationType
+from notifications.services import notify_admins
 
 from .models import Deal, Review
 from .services import update_profile_rating, update_profile_rating_by_pk
@@ -199,15 +200,13 @@ def review_report_view(request, pk):
     review.report_reason = reason
     review.save(update_fields=["reported", "report_reason"])
     Complaint.objects.create(user=request.user, content_object=review, reason=reason)
-    for admin in User.objects.filter(role=User.Role.ADMIN):
-        Notification.objects.create(
-            user=admin,
-            notif_type=NotificationType.REVIEW_COMPLAINT_RECEIVED,
-            text=(
-                f"Жалоба от {request.user.username} на отзыв "
-                f"пользователя {review.author.username}: {reason}"
-            ),
-        )
+    notify_admins(
+        notif_type=NotificationType.REVIEW_COMPLAINT_RECEIVED,
+        text=(
+            f"Жалоба от {request.user.username} на отзыв "
+            f"пользователя {review.author.username}: {reason}"
+        ),
+    )
     messages.success(request, "Жалоба на отзыв отправлена администратору.")
     return redirect("accounts:public_profile", pk=review.target_id)
 
