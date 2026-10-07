@@ -1,0 +1,11 @@
+{% comment %}
+Форма регистрации — общая для страницы accounts/register.html и вкладки
+«Регистрация» в accounts/auth_modal.html.
+Контекст: form — форма регистрации.
+{% endcomment %}
+<form method="post" action="{% url 'accounts:register' %}" novalidate>
+  {% csrf_token %}
+  {% include "partials/non_field_errors.html" %}
+  {% include "partials/form_fields.html" with form=form %}
+  <button type="submit" class="btn btn-dark w-100">Зарегистрироваться</button>
+</form>

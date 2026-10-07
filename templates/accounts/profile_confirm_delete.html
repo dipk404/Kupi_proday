@@ -7,11 +7,7 @@
   объявления/запросы. Для подтверждения введите текущий пароль.
 {% endblock %}
 {% block fields %}
-  <div class="mb-3">
-    <label class="form-label">Пароль</label>
-    <input type="password" name="password" class="form-control" required>
-    {% if error %}<div class="text-danger small">{{ error }}</div>{% endif %}
-  </div>
+  {% include "partials/manual_field.html" with name="password" label="Пароль" type="password" required="1" error=error %}
 {% endblock %}
 {% block submit_label %}Удалить мой аккаунт{% endblock %}
 {% block cancel_link %}{% url 'accounts:settings' %}{% endblock %}

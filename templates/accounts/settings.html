@@ -35,13 +35,7 @@
     {% include "partials/form_fields.html" with form=seller_form %}
   {% endif %}
 
-  <div class="mb-3">
-    <label for="id_password" class="form-label">Текущий пароль</label>
-    <input type="password" name="password" id="id_password" class="form-control"
-           autocomplete="current-password"
-           placeholder="Нужен для смены email или телефона">
-    <div class="form-text">Для смены email или телефона необходимо ввести текущий пароль.</div>
-  </div>
+  {% include "partials/manual_field.html" with name="password" label="Текущий пароль" type="password" id="id_password" autocomplete="current-password" placeholder="Нужен для смены email или телефона" help="Для смены email или телефона необходимо ввести текущий пароль." %}
 
   <button type="submit" class="btn btn-dark w-100 mt-3">Сохранить изменения</button>
 </form>

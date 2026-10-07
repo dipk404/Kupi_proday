@@ -1,0 +1,12 @@
+{% comment %}
+Форма входа — общая для страницы accounts/login.html и вкладки «Вход»
+в accounts/auth_modal.html, чтобы поля, скрытый next и кнопка не расходились.
+Контекст: form — форма входа.
+{% endcomment %}
+<form method="post" action="{% url 'accounts:login' %}" novalidate>
+  {% csrf_token %}
+  {% include "partials/non_field_errors.html" %}
+  {% include "partials/form_fields.html" with form=form %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <button type="submit" class="btn btn-dark w-100">Войти</button>
+</form>

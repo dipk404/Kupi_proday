@@ -2372,3 +2372,63 @@ class FormFieldsPartialTests(TestCase):
         self.client.force_login(user)
         resp = self.client.get(reverse("accounts:settings_password"))
         self.assertTemplateUsed(resp, "partials/form_fields.html")
+
+    def test_login_uses_shared_form(self):
+        resp = self.client.get(reverse("accounts:login"))
+        self.assertTemplateUsed(resp, "partials/login_form.html")
+        self.assertContains(resp, "Войти")
+
+    def test_register_uses_shared_form(self):
+        resp = self.client.get(reverse("accounts:register"))
+        self.assertTemplateUsed(resp, "partials/register_form.html")
+        self.assertContains(resp, "Зарегистрироваться")
+
+    def test_auth_modal_uses_shared_forms(self):
+        resp = self.client.get(reverse("core:home"))
+        self.assertTemplateUsed(resp, "partials/login_form.html")
+        self.assertTemplateUsed(resp, "partials/register_form.html")
+
+
+class ManualFieldPartialTests(TwoFactorAdminTestMixin, TestCase):
+    """Ручные поля форм выводятся через общий partials/manual_field.html."""
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            username="mf_root", email="mf_root@test.local", password="RootPass123!"
+        )
+        self.target = User.objects.create_user(
+            username="mf_target", email="mf_target@test.local", password="TargetPass123!"
+        )
+
+    def test_settings_password_field_uses_partial(self):
+        user = User.objects.create_user(
+            username="mf_user", email="mf_user@test.local", password="UserPass123!"
+        )
+        self.client.force_login(user)
+        resp = self.client.get(reverse("accounts:settings"))
+        self.assertTemplateUsed(resp, "partials/manual_field.html")
+        self.assertContains(resp, 'id="id_password"')
+        self.assertContains(resp, 'autocomplete="current-password"')
+
+    def test_user_ban_field_uses_partial(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("accounts:user_ban", args=[self.target.pk]))
+        self.assertTemplateUsed(resp, "partials/manual_field.html")
+        self.assertContains(resp, 'name="days"')
+        self.assertContains(resp, 'min="1"')
+
+    def test_profile_delete_uses_partial(self):
+        user = User.objects.create_user(
+            username="mf_del", email="mf_del@test.local", password="UserPass123!"
+        )
+        self.client.force_login(user)
+        resp = self.client.get(reverse("accounts:profile_delete"))
+        self.assertTemplateUsed(resp, "partials/manual_field.html")
+        self.assertContains(resp, 'name="password"')
+
+    def test_user_ban_delete_uses_textarea(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("accounts:user_ban_delete", args=[self.target.pk]))
+        self.assertTemplateUsed(resp, "partials/manual_field.html")
+        self.assertContains(resp, "<textarea")
+        self.assertContains(resp, 'name="reason"')

@@ -4,13 +4,7 @@
 {% block card %}
 <h1 class="h4 mb-4">Регистрация</h1>
 
-<form method="post" novalidate>
-  {% csrf_token %}
-
-  {% include "partials/form_fields.html" %}
-
-  <button type="submit" class="btn btn-dark w-100">Зарегистрироваться</button>
-</form>
+{% include "partials/register_form.html" with form=form %}
 
 <p class="text-center mt-3 mb-0">
   Уже есть аккаунт? <a href="{% url 'accounts:login' %}">Войти</a>

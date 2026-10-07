@@ -16,20 +16,11 @@
       <div class="modal-body">
         <div class="tab-content">
           <div class="tab-pane fade show active" id="tab-login" role="tabpanel">
-            <form method="post" action="{% url 'accounts:login' %}" novalidate>
-              {% csrf_token %}
-              {% include "partials/form_fields.html" with form=login_form %}
-              <input type="hidden" name="next" value="{{ next }}">
-              <button type="submit" class="btn btn-dark w-100">Войти</button>
-            </form>
+            {% include "partials/login_form.html" with form=login_form %}
             {% include "partials/password_reset_hint.html" %}
           </div>
           <div class="tab-pane fade" id="tab-register" role="tabpanel">
-            <form method="post" action="{% url 'accounts:register' %}" novalidate>
-              {% csrf_token %}
-              {% include "partials/form_fields.html" with form=register_form %}
-              <button type="submit" class="btn btn-dark w-100">Зарегистрироваться</button>
-            </form>
+            {% include "partials/register_form.html" with form=register_form %}
           </div>
         </div>
       </div>
