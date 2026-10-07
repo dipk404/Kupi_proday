@@ -164,6 +164,24 @@ class FilterListView(LoginRequiredMixin, PageSizeMixin, ListView):
         return ctx
 
 
+class VisibleDetailViewMixin:
+    """DetailView, показывающий опубликованный объект всем, а свой — владельцу.
+
+    Наследники задают public_status (статус для публичного показа) и
+    owner_field («seller»/«buyer»).
+    """
+
+    public_status = ""
+    owner_field = ""
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        user = self.request.user
+        if user.is_authenticated:
+            return qs.filter(Q(status=self.public_status) | Q(**{self.owner_field: user}))
+        return qs.filter(status=self.public_status)
+
+
 @method_decorator(never_cache, name="dispatch")
 class ModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
     """Очередь модерации: объекты на модерации или с активной жалобой.

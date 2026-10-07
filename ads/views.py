@@ -15,7 +15,6 @@ AdDeleteView  — полное удаление (только автор). Ар�
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
-from django.db import models
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.views.decorators.http import require_POST
@@ -38,11 +37,13 @@ from core.views import (
     ModerationListView,
     RequireFirstNameMixin,
     SafeNextDeleteViewMixin,
+    VisibleDetailViewMixin,
     admin_delete_view,
     detail_specs,
     favorites_table,
     toggle_favorite,
 )
+from deals.models import Review
 from notifications.models import Notification, NotificationType
 
 from .forms import AdFilterForm, AdForm
@@ -87,22 +88,14 @@ class AdListView(FilterListView):
         return ctx
 
 
-class AdDetailView(DetailView):
+class AdDetailView(VisibleDetailViewMixin, DetailView):
     model = Ad
     template_name = "ads/ad_detail.html"
     context_object_name = "ad"
-
-    def get_queryset(self):
-        qs = super().get_queryset()
-        if self.request.user.is_authenticated:
-            return qs.filter(
-                models.Q(status=AdStatus.PUBLISHED) | models.Q(seller=self.request.user)
-            )
-        return qs.filter(status=AdStatus.PUBLISHED)
+    public_status = AdStatus.PUBLISHED
+    owner_field = "seller"
 
     def get_context_data(self, **kwargs):
-        from deals.models import Review
-
         ctx = super().get_context_data(**kwargs)
         seller = self.object.seller
         ctx["spec_rows"] = detail_specs(self.object)

@@ -20,8 +20,9 @@ import logging
 from datetime import timedelta
 
 from django.contrib import messages
-from django.contrib.auth import login, logout
+from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.tokens import default_token_generator
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 from django.db import transaction
@@ -43,6 +44,7 @@ from django_ratelimit.decorators import ratelimit
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
 from core.audit import log_action
+from core.safety import safe_next
 from core.views import PageSizeMixin
 from deals.models import Review
 from notifications.models import Notification, NotificationType
@@ -686,14 +688,10 @@ def confirm_contact_change_view(request, payload):
 
 @login_required
 def settings_password_view(request):
-    from django.contrib.auth.forms import PasswordChangeForm
-
     if request.method == "POST":
         form = PasswordChangeForm(user=request.user, data=request.POST)
         if form.is_valid():
             form.save()
-            from django.contrib.auth import update_session_auth_hash
-
             update_session_auth_hash(request, request.user)
             messages.success(request, "Пароль успешно изменён.")
             return redirect("accounts:settings_password")
@@ -820,8 +818,7 @@ def otp_verify_view(request):
                     device=device.model_label(),
                 )
                 messages.success(request, "Второй фактор подтверждён.")
-                nxt = request.GET.get("next") or request.POST.get("next") or ""
-                return redirect(nxt if nxt.startswith("/") else reverse("core:admin_dashboard"))
+                return redirect(safe_next(request, reverse("core:admin_dashboard")))
             form.add_error("token", "Неверный код. Проверьте его или используйте резервный код.")
     else:
         form = TOTPVerifyForm()
