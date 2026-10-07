@@ -63,13 +63,6 @@ class PageSizeMixin:
         return self.get_page_size()
 
     def get_context_data(self, **kwargs):
-        """
-        Кладёт в контекст всё, что нужно partials/pagination.html.
-
-        Раньше каждое представление повторяло строку
-        ctx["page_size"] = self.get_page_size(), а список размеров страницы
-        и окно номеров страниц шаблон был обязан повторить сам.
-        """
         ctx = super().get_context_data(**kwargs)
         ctx.setdefault("page_size", self.get_page_size())
         ctx.setdefault("page_sizes", self.PAGE_SIZES)
@@ -80,24 +73,17 @@ class PageSizeMixin:
 
 
 def page_window(current, total, radius=2):
-    """
-    Номера страниц для кнопок пагинации с многоточиями.
-
-    Возвращает список чисел и None на месте разрыва:
-    [1, None, 5, 6, 7, None, 20]. Благодаря этому шаблону не нужно знать
-    арифметику, а нумерация остаётся короткой на любом количестве страниц.
-    """
+    """Номера страниц для кнопок пагинации с многоточиями."""
     if total <= 1:
         return []
     first = max(1, current - radius)
     last = min(total, current + radius)
-    pages = list(range(first, last + 1))
     window = []
     if first > 1:
         window.append(1)
         if first > 2:
             window.append(None)
-    window.extend(pages)
+    window.extend(range(first, last + 1))
     if last < total:
         if last < total - 1:
             window.append(None)
