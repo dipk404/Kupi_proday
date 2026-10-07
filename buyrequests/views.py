@@ -5,14 +5,12 @@ buyrequests/views.py — по аналогии с ads/views.py, но для за
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.contrib.contenttypes.models import ContentType
 from django.db import models
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
-from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
@@ -23,6 +21,7 @@ from accounts.permissions import (
     AdminRequiredMixin,
     NotBannedMixin,
     ObjectOwnerRequiredMixin,
+    OwnerOrAdminRequiredMixin,
     TraderRequiredMixin,
     admin_required,
     object_owner_required,
@@ -33,6 +32,7 @@ from core.safety import safe_referer
 from core.views import (
     FilterListView,
     PageSizeMixin,
+    SafeNextDeleteViewMixin,
     detail_specs,
     favorites_table,
     moderation_table,
@@ -73,8 +73,6 @@ class BuyRequestListView(FilterListView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         if self.request.user.is_authenticated:
-            from .models import FavoriteRequest
-
             ctx["favorite_request_ids"] = set(
                 FavoriteRequest.objects.filter(user=self.request.user).values_list(
                     "request_id", flat=True
@@ -176,54 +174,14 @@ class BuyRequestUpdateView(RequestOwnerMixin, UpdateView):
         return super().form_valid(form)
 
 
-class RequestDeletePermissionMixin(LoginRequiredMixin, UserPassesTestMixin):
-    raise_exception = True
-
-    def test_func(self):
-        req = self.get_object()
-        return (
-            self.request.user.is_superuser
-            or self.request.user.is_admin_role
-            or req.buyer_id == self.request.user.id
-        )
-
-
-class BuyRequestDeleteView(RequestDeletePermissionMixin, DeleteView):
-    object = None
+class BuyRequestDeleteView(OwnerOrAdminRequiredMixin, SafeNextDeleteViewMixin, DeleteView):
+    owner_field = "buyer"
+    fallback_url = "buyrequests:my_requests"
+    admin_message = "Запрос удалён администратором."
+    owner_message = "Запрос полностью удалён."
 
     model = BuyRequest
     template_name = "buyrequests/request_confirm_delete.html"
-
-    def _safe_next(self):
-        next_url = self.request.GET.get("next") or self.request.POST.get("next")
-        if next_url and url_has_allowed_host_and_scheme(
-            next_url,
-            allowed_hosts={self.request.get_host()},
-            require_https=self.request.is_secure(),
-        ):
-            return next_url
-        return reverse_lazy("buyrequests:my_requests")
-
-    def get_success_url(self):
-        return self._safe_next()
-
-    def get_context_data(self, **kwargs):
-        ctx = super().get_context_data(**kwargs)
-        ctx["cancel_url"] = self._safe_next()
-        return ctx
-
-    def form_valid(self, form):
-        is_admin_action = self.request.user.is_admin_role or self.request.user.is_superuser
-        if is_admin_action and self.object.buyer_id != self.request.user.id:
-            messages.success(self.request, "Запрос удалён администратором.")
-        else:
-            messages.success(self.request, "Запрос полностью удалён.")
-        return super().form_valid(form)
-
-    def get_object(self, queryset=None):
-        if self.object is None:
-            self.object = super().get_object(queryset)
-        return self.object
 
 
 @object_owner_required(BuyRequest, "buyer", "buyrequests:my_requests", select_related=("buyer",))
@@ -433,8 +391,6 @@ def request_toggle_favorite_view(request, pk):
     if request.method != "POST":
         return redirect("buyrequests:list")
     obj = get_object_or_404(BuyRequest, pk=pk, status=RequestStatus.ACTIVE)
-    from .models import FavoriteRequest
-
     fav, created = FavoriteRequest.objects.get_or_create(user=request.user, request=obj)
     if not created:
         fav.delete()
@@ -446,8 +402,6 @@ def request_toggle_favorite_view(request, pk):
 
 @login_required
 def favorites_view(request):
-    from .models import FavoriteRequest
-
     favorites = FavoriteRequest.objects.filter(user=request.user).select_related("request")
     return render(
         request,

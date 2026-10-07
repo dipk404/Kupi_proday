@@ -17,13 +17,14 @@ healthz_view  — healthcheck для Docker и балансировщика: п�
                 база отвечает.
 """
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import DatabaseError, connection
 from django.db.models import Count, Q
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
-from django.urls import reverse
+from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.utils.formats import date_format
@@ -39,6 +40,7 @@ from buyrequests.models import BuyRequest, RequestStatus
 from core.choices import PaymentMethod
 from core.formatting import day, money, price_range, volume
 from core.models import AuditLog
+from core.safety import safe_next
 from deals.models import Deal, Review
 
 
@@ -158,6 +160,46 @@ class FilterListView(LoginRequiredMixin, PageSizeMixin, ListView):
         if self.list_url_name is not None:
             ctx["list_url"] = reverse(self.list_url_name)
         return ctx
+
+
+class SafeNextDeleteViewMixin:
+    """DeleteView с безопасным `next` и сообщением об удалении.
+
+    Наследники задают fallback_url (имя маршрута) и owner_field; текст
+    сообщения выбирается по тому, действовал ли администратор.
+    """
+
+    owner_field = ""
+    fallback_url = ""
+    admin_message = ""
+    owner_message = ""
+
+    object = None
+
+    def _safe_next(self):
+        return safe_next(self.request, reverse_lazy(self.fallback_url))
+
+    def get_success_url(self):
+        return self._safe_next()
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["cancel_url"] = self._safe_next()
+        return ctx
+
+    def form_valid(self, form):
+        user = self.request.user
+        owner_id = getattr(self.object, f"{self.owner_field}_id", None)
+        if (user.is_admin_role or user.is_superuser) and owner_id != user.id:
+            messages.success(self.request, self.admin_message)
+        else:
+            messages.success(self.request, self.owner_message)
+        return super().form_valid(form)
+
+    def get_object(self, queryset=None):
+        if self.object is None:
+            self.object = super().get_object(queryset)
+        return self.object
 
 
 def home_view(request):

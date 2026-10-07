@@ -14,14 +14,12 @@ AdDeleteView  — полное удаление (только автор). Ар�
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.contrib.contenttypes.models import ContentType
 from django.db import models
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
-from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
@@ -32,6 +30,7 @@ from accounts.permissions import (
     AdminRequiredMixin,
     NotBannedMixin,
     ObjectOwnerRequiredMixin,
+    OwnerOrAdminRequiredMixin,
     TraderRequiredMixin,
     admin_required,
     object_owner_required,
@@ -42,6 +41,7 @@ from core.safety import safe_referer
 from core.views import (
     FilterListView,
     PageSizeMixin,
+    SafeNextDeleteViewMixin,
     detail_specs,
     favorites_table,
     moderation_table,
@@ -82,8 +82,6 @@ class AdListView(FilterListView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         if self.request.user.is_authenticated:
-            from .models import FavoriteAd
-
             ctx["favorite_ad_ids"] = set(
                 FavoriteAd.objects.filter(user=self.request.user).values_list("ad_id", flat=True)
             )
@@ -184,56 +182,16 @@ class AdUpdateView(AdOwnerMixin, UpdateView):
         return super().form_valid(form)
 
 
-class AdDeletePermissionMixin(LoginRequiredMixin, UserPassesTestMixin):
-    raise_exception = True
-
-    def test_func(self):
-        ad = self.get_object()
-        return (
-            self.request.user.is_superuser
-            or self.request.user.is_admin_role
-            or ad.seller_id == self.request.user.id
-        )
-
-
-class AdDeleteView(AdDeletePermissionMixin, DeleteView):
+class AdDeleteView(OwnerOrAdminRequiredMixin, SafeNextDeleteViewMixin, DeleteView):
     """Полное удаление (используется при отказе от услуг, п. ТЗ)."""
 
-    object = None
+    owner_field = "seller"
+    fallback_url = "ads:my_ads"
+    admin_message = "Объявление удалено администратором."
+    owner_message = "Объявление полностью удалено."
 
     model = Ad
     template_name = "ads/ad_confirm_delete.html"
-
-    def _safe_next(self):
-        next_url = self.request.GET.get("next") or self.request.POST.get("next")
-        if next_url and url_has_allowed_host_and_scheme(
-            next_url,
-            allowed_hosts={self.request.get_host()},
-            require_https=self.request.is_secure(),
-        ):
-            return next_url
-        return reverse_lazy("ads:my_ads")
-
-    def get_success_url(self):
-        return self._safe_next()
-
-    def get_context_data(self, **kwargs):
-        ctx = super().get_context_data(**kwargs)
-        ctx["cancel_url"] = self._safe_next()
-        return ctx
-
-    def form_valid(self, form):
-        is_admin_action = self.request.user.is_admin_role or self.request.user.is_superuser
-        if is_admin_action and self.object.seller_id != self.request.user.id:
-            messages.success(self.request, "Объявление удалено администратором.")
-        else:
-            messages.success(self.request, "Объявление полностью удалено.")
-        return super().form_valid(form)
-
-    def get_object(self, queryset=None):
-        if self.object is None:
-            self.object = super().get_object(queryset)
-        return self.object
 
 
 @object_owner_required(Ad, "seller", "ads:my_ads", select_related=("seller",))
@@ -442,8 +400,6 @@ def ad_toggle_favorite_view(request, pk):
     if request.method != "POST":
         return redirect("ads:list")
     ad = get_object_or_404(Ad, pk=pk, status=AdStatus.PUBLISHED)
-    from .models import FavoriteAd
-
     fav, created = FavoriteAd.objects.get_or_create(user=request.user, ad=ad)
     if not created:
         fav.delete()
@@ -455,8 +411,6 @@ def ad_toggle_favorite_view(request, pk):
 
 @login_required
 def favorites_view(request):
-    from .models import FavoriteAd
-
     favorites = FavoriteAd.objects.filter(user=request.user).select_related("ad")
     return render(
         request,

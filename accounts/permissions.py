@@ -7,6 +7,7 @@ accounts/permissions.py
     - TraderRequiredMixin     — миксин для CBV (участники торговли)
     - AdminRequiredMixin      — миксин для CBV (администраторы)
     - ObjectOwnerRequiredMixin— миксин для CBV (владелец объекта)
+    - OwnerOrAdminRequiredMixin — миксин для CBV (владелец объекта или администратор)
 """
 
 from functools import wraps
@@ -91,6 +92,22 @@ class ObjectOwnerRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
         user = self.request.user
         owner_id = getattr(obj, f"{self.owner_field}_id", None)
         return user.is_superuser or owner_id == user.id
+
+
+class OwnerOrAdminRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
+    """Миксин: владелец объекта, администратор или суперпользователь.
+
+    owner_field — имя ForeignKey-поля на модели ('seller', 'buyer').
+    """
+
+    raise_exception = True
+    owner_field: str = ""
+
+    def test_func(self):
+        obj = self.get_object()
+        user = self.request.user
+        owner_id = getattr(obj, f"{self.owner_field}_id", None)
+        return user.is_superuser or user.is_admin_role or owner_id == user.id
 
 
 class NotBannedMixin:
