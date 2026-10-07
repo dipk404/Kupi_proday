@@ -1,0 +1,11 @@
+{% comment %}
+Инлайн POST-форма с одной кнопкой-действием (для таблиц и карточек). Раньше
+csrf и разметку кнопки повторяли вручную и кнопки расходились классом и
+выравниванием. Контекст: action — URL; label — подпись; button_class —
+классы кнопки (по умолчанию «btn-sm btn-outline-secondary»); disabled — если
+задано, кнопка неактивна.
+{% endcomment %}
+<form method="post" action="{{ action }}" class="d-inline">
+  {% csrf_token %}
+  <button type="submit" class="btn {{ button_class|default:'btn-sm btn-outline-secondary' }}"{% if disabled %} disabled{% endif %}>{{ label }}</button>
+</form>

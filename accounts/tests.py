@@ -1992,6 +1992,17 @@ class CenteredCardLayoutTests(TestCase):
         resp = self.client.get(reverse("accounts:password_reset_complete"))
         self.assertTemplateUsed(resp, "partials/centered_card.html")
 
+    def test_public_profile_uses_shared_layout(self):
+        user = User.objects.create_user(
+            username="card_layout_user",
+            email="centered_card@test.local",
+            password="CclPass123!",
+        )
+        self.client.force_login(user)
+        resp = self.client.get(reverse("accounts:public_profile", args=[user.pk]))
+        self.assertTemplateUsed(resp, "partials/centered_card.html")
+        self.assertContains(resp, "На платформе с")
+
 
 class InfoCardLayoutTests(TestCase):
     """«Проверьте почту» и «ссылка недействительна» используют общий каркас

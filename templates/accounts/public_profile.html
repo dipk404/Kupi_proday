@@ -1,52 +1,46 @@
-{% extends "base.html" %}
+{% extends "partials/centered_card.html" %}
 {% block title %}{{ profile_user.first_name|default:profile_user.username }} — профиль{% endblock %}
 
-{% block content %}
-<div class="row justify-content-center">
-  <div class="col-md-6">
-    <div class="card shadow-sm">
-      <div class="card-body p-4">
-        <h1 class="h4 mb-1">{{ profile_user.first_name|default:profile_user.username }}</h1>
-        <p class="text-muted mb-4">
-          @{{ profile_user.username }}
-          &nbsp;·&nbsp; На платформе с {{ profile_user.date_joined|date:"d.m.Y" }}
-        </p>
+{% block card %}
+<h1 class="h4 mb-1">{{ profile_user.first_name|default:profile_user.username }}</h1>
+<p class="text-muted mb-4">
+  @{{ profile_user.username }}
+  &nbsp;·&nbsp; На платформе с {{ profile_user.date_joined|date:"d.m.Y" }}
+</p>
 
-        {% if profile_user.is_currently_banned %}
-          <div class="alert alert-danger py-2 small">
-            Пользователь заблокирован до
-            {{ profile_user.banned_until|date:"d.m.Y H:i" }}.
-          </div>
-        {% endif %}
+{% if profile_user.is_currently_banned %}
+  <div class="alert alert-danger py-2 small">
+    Пользователь заблокирован до
+    {{ profile_user.banned_until|date:"d.m.Y H:i" }}.
+  </div>
+{% endif %}
 
-        {% include "partials/profile_stats.html" with rating=profile_user.seller_profile.rating ads_count=ads_count requests_count=requests_count reviews_count=reviews_count %}
-      </div>
-    </div>
+{% include "partials/profile_stats.html" with rating=profile_user.seller_profile.rating ads_count=ads_count requests_count=requests_count reviews_count=reviews_count %}
+{% endblock %}
 
-    {% if request.user.is_authenticated and request.user != profile_user %}
-      <div class="card shadow-sm mt-3">
-        <div class="card-body">
-          {% include "partials/section_label.html" with text="Оставить отзыв" %}
-          <form method="post" action="{% url 'deals:profile_review_create' profile_user.pk %}">
-            {% csrf_token %}
+{% block after_card %}
+{% if request.user.is_authenticated and request.user != profile_user %}
+  <div class="card shadow-sm mt-3">
+    <div class="card-body">
+      {% include "partials/section_label.html" with text="Оставить отзыв" %}
+      <form method="post" action="{% url 'deals:profile_review_create' profile_user.pk %}">
+        {% csrf_token %}
 {% include "partials/star_input.html" with prefix="star" %}
-            <textarea name="comment" class="form-control mb-2" rows="2"
-                      placeholder="Комментарий (необязательно)"></textarea>
-            <button type="submit" class="btn btn-dark btn-sm">Отправить</button>
-          </form>
-        </div>
-      </div>
-    {% endif %}
-
-{% if viewer_is_admin and request.user != profile_user %}
-        <div class="mt-3">
-          {% include "partials/user_admin_actions.html" with u=profile_user %}
-        </div>
-      {% endif %}
-
-    <div class="mt-3">
-      {% include "partials/review_list.html" %}
+        <textarea name="comment" class="form-control mb-2" rows="2"
+                  placeholder="Комментарий (необязательно)"></textarea>
+        <button type="submit" class="btn btn-dark btn-sm">Отправить</button>
+      </form>
     </div>
   </div>
+{% endif %}
+
+{% if viewer_is_admin and request.user != profile_user %}
+  <div class="mt-3">
+    {% include "partials/user_admin_actions.html" with u=profile_user %}
+  </div>
+{% endif %}
+
+<div class="mt-3">
+  {% include "partials/review_list.html" %}
 </div>
 {% endblock %}

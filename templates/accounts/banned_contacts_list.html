@@ -17,10 +17,8 @@
   <td>{{ c.banned_by.email|default:"—" }}</td>
   <td>{{ c.created_at|date:"d.m.Y H:i" }}</td>
   <td>
-    <form method="post" action="{% url 'accounts:banned_contact_unban' c.pk %}">
-      {% csrf_token %}
-      <button type="submit" class="btn btn-sm btn-outline-success">Разблокировать</button>
-    </form>
+    {% url 'accounts:banned_contact_unban' c.pk as unban_url %}
+    {% include "partials/inline_form.html" with action=unban_url label="Разблокировать" button_class="btn-sm btn-outline-success" %}
   </td>
 </tr>
 {% empty %}

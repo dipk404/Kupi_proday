@@ -43,12 +43,8 @@
           <td>{{ row.created_at|date:"d.m.Y H:i" }}</td>
           <td class="text-end">
             {% if not row.is_current %}
-              <form method="post" action="{% url 'accounts:logout_other_sessions' %}">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-sm btn-outline-secondary">
-                  Завершить
-                </button>
-              </form>
+              {% url 'accounts:logout_other_sessions' as end_session_url %}
+              {% include "partials/inline_form.html" with action=end_session_url label="Завершить" %}
             {% endif %}
           </td>
         </tr>

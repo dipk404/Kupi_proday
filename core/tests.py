@@ -1391,6 +1391,38 @@ class MatchDetailPartialTests(TestCase):
         self.assertTemplateUsed(resp, "partials/match_mark.html")
 
 
+class InlineFormPartialTests(TestCase):
+    """Кнопки-действия в таблицах и карточках идут из partials/inline_form.html:
+    csrf и разметка кнопки больше не дублируются вручную."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.seller = User.objects.create_user(
+            username="ifp_seller", email="ifp_seller@test.local", password="IfpPass123!"
+        )
+        cls.buyer = User.objects.create_user(
+            username="ifp_buyer", email="ifp_buyer@test.local", password="IfpPass123!"
+        )
+        cls.ad = make_ad(cls.seller)
+        cls.buy_request = make_request(cls.buyer)
+        cls.match = Match.objects.create(
+            ad=cls.ad,
+            request=cls.buy_request,
+            match_percentage=100,
+            status=MatchStatus.FOUND,
+        )
+
+    def test_match_detail_actions_use_shared_partial(self):
+        self.client.force_login(self.seller)
+        resp = self.client.get(reverse("matching:detail", args=[self.match.pk]))
+        self.assertTemplateUsed(resp, "partials/inline_form.html")
+        self.assertContains(resp, "csrfmiddlewaretoken")
+        self.assertContains(resp, 'class="btn btn-dark"')
+        self.assertContains(resp, "Подтвердить сделку")
+        self.assertContains(resp, 'class="btn btn-outline-danger"')
+        self.assertContains(resp, "Отклонить")
+
+
 class ComplainModalTests(TestCase):
     """Жалоба: одна модалка на обе карточки, автору объекта не показывается."""
 

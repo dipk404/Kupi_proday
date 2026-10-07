@@ -15,14 +15,10 @@
   <td class="small">{% include "partials/stars.html" with stars=review.stars_display %} <span class="text-muted">{{ review.comment }}</span></td>
   <td>{{ review.report_reason }}</td>
   <td class="text-nowrap">
-    <form method="post" action="{% url 'deals:review_delete' review.pk %}" class="d-inline">
-      {% csrf_token %}
-      <button type="submit" class="btn btn-sm btn-outline-danger">Удалить отзыв</button>
-    </form>
-    <form method="post" action="{% url 'deals:review_dismiss_report' review.pk %}" class="d-inline">
-      {% csrf_token %}
-      <button type="submit" class="btn btn-sm btn-outline-secondary">Отклонить жалобу</button>
-    </form>
+    {% url 'deals:review_delete' review.pk as delete_url %}
+    {% url 'deals:review_dismiss_report' review.pk as dismiss_url %}
+    {% include "partials/inline_form.html" with action=delete_url label="Удалить отзыв" button_class="btn-sm btn-outline-danger" %}
+    {% include "partials/inline_form.html" with action=dismiss_url label="Отклонить жалобу" %}
   </td>
 </tr>
 {% empty %}

@@ -107,18 +107,14 @@
   {% endif %}
 
   {% if match.status == 'found' or match.status == 'notified' %}
-    <form method="post" action="{% url 'matching:confirm' match.pk %}" class="d-inline">
-      {% csrf_token %}
-      {% if actor_side_confirmed %}
-        <button type="submit" class="btn btn-success" disabled>Согласие зафиксировано</button>
-      {% else %}
-        <button type="submit" class="btn btn-dark">Подтвердить сделку</button>
-      {% endif %}
-    </form>
-    <form method="post" action="{% url 'matching:decline' match.pk %}" class="d-inline">
-      {% csrf_token %}
-      <button type="submit" class="btn btn-outline-danger">Отклонить</button>
-    </form>
+    {% url 'matching:confirm' match.pk as confirm_url %}
+    {% url 'matching:decline' match.pk as decline_url %}
+    {% if actor_side_confirmed %}
+      {% include "partials/inline_form.html" with action=confirm_url label="Согласие зафиксировано" button_class="btn-success" disabled="1" %}
+    {% else %}
+      {% include "partials/inline_form.html" with action=confirm_url label="Подтвердить сделку" button_class="btn-dark" %}
+    {% endif %}
+    {% include "partials/inline_form.html" with action=decline_url label="Отклонить" button_class="btn-outline-danger" %}
   {% endif %}
 </div>
 {% endblock %}
