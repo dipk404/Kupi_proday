@@ -51,6 +51,14 @@ def _filtered(queryset, request, category_field: str = "category"):
     return queryset
 
 
+READ_PARAMS = [
+    OpenApiParameter("category", int, description="Идентификатор категории товара"),
+    OpenApiParameter("search", str, description="Поиск по наименованию товара"),
+    OpenApiParameter("page", int, description="Номер страницы"),
+    OpenApiParameter("page_size", int, description="Размер страницы: 10, 20 или 50"),
+]
+
+
 class AdListView(generics.ListAPIView):
     """Публичный список объявлений: только прошедшие модерацию."""
 
@@ -62,14 +70,7 @@ class AdListView(generics.ListAPIView):
         queryset = Ad.objects.filter(status=AdStatus.PUBLISHED).select_related("seller", "category")
         return _filtered(queryset, self.request).order_by("-created_at")
 
-    @extend_schema(
-        parameters=[
-            OpenApiParameter("category", int, description="Идентификатор категории товара"),
-            OpenApiParameter("search", str, description="Поиск по наименованию товара"),
-            OpenApiParameter("page", int, description="Номер страницы"),
-            OpenApiParameter("page_size", int, description="Размер страницы: 10, 20 или 50"),
-        ]
-    )
+    @extend_schema(parameters=READ_PARAMS)
     def get(self, request, *args, **kwargs):
         return super().get(request, *args, **kwargs)
 
@@ -159,14 +160,7 @@ class BuyRequestListView(generics.ListAPIView):
         )
         return _filtered(queryset, self.request).order_by("-created_at")
 
-    @extend_schema(
-        parameters=[
-            OpenApiParameter("category", int, description="Идентификатор категории товара"),
-            OpenApiParameter("search", str, description="Поиск по наименованию товара"),
-            OpenApiParameter("page", int, description="Номер страницы"),
-            OpenApiParameter("page_size", int, description="Размер страницы: 10, 20 или 50"),
-        ]
-    )
+    @extend_schema(parameters=READ_PARAMS)
     def get(self, request, *args, **kwargs):
         return super().get(request, *args, **kwargs)
 
