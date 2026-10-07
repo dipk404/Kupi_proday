@@ -21,7 +21,4 @@ def auth_forms(request):
         return {}
     from accounts.forms import LoginForm, RegistrationForm
 
-    return {
-        "login_form": LoginForm(),
-        "register_form": RegistrationForm(),
-    }
+    return {"login_form": LoginForm(), "register_form": RegistrationForm()}
