@@ -857,6 +857,36 @@ class SectionLabelPartialTests(TestCase):
         self.assertContains(resp, '<p class="text-uppercase text-muted small mb-2">Отзывы</p>')
 
 
+class SectionHeadingPartialTests(TwoFactorAdminTestMixin, TestCase):
+    """Подзаголовки разделов выводятся общим partials/section_heading.html."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = User.objects.create_superuser(
+            username="heading_admin", email="heading_admin@test.local", password="HeadingAdmin123!"
+        )
+        cls.trader = User.objects.create_user(
+            username="heading_trader",
+            email="heading_trader@test.local",
+            password="HeadingTrader123!",
+        )
+
+    def test_admin_dashboard_uses_shared_heading(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("core:admin_dashboard"))
+        self.assertTemplateUsed(resp, "partials/section_heading.html")
+        self.assertContains(resp, '<h2 class="h6 text-uppercase text-muted">Требуют внимания</h2>')
+
+    def test_settings_uses_shared_heading_and_extra_class(self):
+        self.client.force_login(self.trader)
+        resp = self.client.get(reverse("accounts:settings"))
+        self.assertTemplateUsed(resp, "partials/section_heading.html")
+        self.assertContains(resp, '<h2 class="h6 text-uppercase text-muted">Контактные данные</h2>')
+        self.assertContains(
+            resp, '<h2 class="h6 text-uppercase text-muted mt-4">Данные продавца</h2>'
+        )
+
+
 class ArchiveSectionsTests(TestCase):
     """Архив собирается из однотипных секций, шаблон рисует их одним циклом."""
 
@@ -1708,6 +1738,16 @@ class DetailPageLayoutTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertTemplateUsed(resp, "partials/detail_page.html")
         self.assertContains(resp, "Вишня Шпанка")
+
+    def test_detail_pages_use_shared_back_link(self):
+        for url in (
+            reverse("ads:detail", args=[self.ad.pk]),
+            reverse("buyrequests:detail", args=[self.request.pk]),
+        ):
+            with self.subTest(url=url):
+                resp = self.client.get(url)
+                self.assertTemplateUsed(resp, "partials/back_link.html")
+                self.assertContains(resp, "Назад к списку")
 
 
 class EntityListLayoutTests(TestCase):

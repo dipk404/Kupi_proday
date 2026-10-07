@@ -6,7 +6,7 @@
 ниже кнопка возврата и модалки «Пожаловаться»/«Удалить». Раньше
 ads/ad_detail.html и buyrequests/request_detail.html повторяли её целиком.
 
-Блоки: heading, media, owner_card, back_url, modals.
+Блоки: heading, media, owner_card, back, modals.
 {% endcomment %}
 
 {% block content %}
@@ -26,7 +26,7 @@ ads/ad_detail.html и buyrequests/request_detail.html повторяли её ц
   {% block owner_card %}{% endblock %}
 </div>
 
-<a href="{% block back_url %}#{% endblock %}" class="btn btn-outline-secondary">&larr; Назад к списку</a>
+{% block back %}{% include "partials/back_link.html" %}{% endblock %}
 
 {% block modals %}{% endblock %}
 {% endblock %}

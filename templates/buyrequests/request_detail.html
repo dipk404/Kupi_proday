@@ -8,7 +8,7 @@
 {% include "partials/owner_card.html" with owner=req.buyer rating=req.buyer.buyer_profile.rating count_label="Все запросы" count=buyer_requests_count reviews_count=buyer_reviews_count toggle_url=toggle_url %}
 {% endblock %}
 
-{% block back_url %}{% url 'buyrequests:list' %}{% endblock %}
+{% block back %}{% include "partials/back_link.html" with url="buyrequests:list" %}{% endblock %}
 
 {% block modals %}
 {% url 'buyrequests:complain' req.pk as complain_url %}

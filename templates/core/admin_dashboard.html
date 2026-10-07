@@ -14,7 +14,7 @@
 </div>
 
 {% for group in groups %}
-<h2 class="h6 text-uppercase text-muted">{{ group.title }}</h2>
+{% include "partials/section_heading.html" with text=group.title %}
 <div class="row g-3 mb-4">
   {% for card in group.cards %}
     <div class="col-md-4">

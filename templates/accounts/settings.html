@@ -27,11 +27,11 @@
 <form method="post" novalidate>
   {% csrf_token %}
 
-  <h2 class="h6 text-uppercase text-muted">Контактные данные</h2>
+  {% include "partials/section_heading.html" with text="Контактные данные" %}
   {% include "partials/form_fields.html" with form=user_form %}
 
   {% if seller_form %}
-    <h2 class="h6 text-uppercase text-muted mt-4">Данные продавца</h2>
+    {% include "partials/section_heading.html" with text="Данные продавца" extra="mt-4" %}
     {% include "partials/form_fields.html" with form=seller_form %}
   {% endif %}
 

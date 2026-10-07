@@ -54,7 +54,7 @@
       {% endif %}
     {% endif %}
 
-    <a href="{% url 'core:archive' %}" class="btn btn-outline-secondary mt-3">← Назад к архиву</a>
+    {% include "partials/back_link.html" with url="core:archive" label="Назад к архиву" mt="1" %}
   </div>
 </div>
 {% endblock %}

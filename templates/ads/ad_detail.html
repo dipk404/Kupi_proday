@@ -14,7 +14,7 @@
 {% include "partials/owner_card.html" with owner=ad.seller rating=ad.seller.seller_profile.rating count_label="Все объявления" count=seller_ads_count reviews_count=seller_reviews_count toggle_url=toggle_url %}
 {% endblock %}
 
-{% block back_url %}{% url 'ads:list' %}{% endblock %}
+{% block back %}{% include "partials/back_link.html" with url="ads:list" %}{% endblock %}
 
 {% block modals %}
 {% url 'ads:complain' ad.pk as complain_url %}
