@@ -623,13 +623,10 @@ def archive_view(request):
 @admin_required
 @never_cache
 def admin_dashboard_view(request):
-    """
-    Панель администратора.
+    """Панель администратора.
 
-    Показатели сгруппированы по смыслу, а очереди, которые нужно разобрать
-    сейчас (модерация, жалобы, забаненные контакты), помечены alert — раньше
-    все шесть плиток выглядели одинаково, и ноль в очереди не отличался от
-    двадцати неразобранных объявлений.
+    Показатели сгруппированы по смыслу, очереди на модерацию/жалобы помечены
+    как требующие внимания.
     """
     cards = [
         {
@@ -679,7 +676,7 @@ def admin_dashboard_view(request):
             {"title": "Участники и безопасность", "cards": users},
             {"title": "Активность", "cards": activity},
         ],
-        "attention_count": sum(card["value"] for card in cards + users if card["alert"]),
+        "attention_count": sum(c["value"] for c in cards + users if c["alert"]),
     }
     return render(request, "core/admin_dashboard.html", context)
 
