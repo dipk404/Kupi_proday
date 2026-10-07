@@ -2023,6 +2023,20 @@ class InfoCardLayoutTests(TestCase):
         self.assertTemplateUsed(resp, "partials/centered_card.html")
         self.assertContains(resp, "Проверьте почту")
 
+    def test_check_email_hero_uses_shared_partial(self):
+        resp = self.client.post(
+            reverse("accounts:register"),
+            {
+                "username": "infohero_user",
+                "email": "infohero_user@test.local",
+                "phone": "+375290000126",
+                "password1": "S3cretPassw0rd!",
+                "password2": "S3cretPassw0rd!",
+            },
+        )
+        self.assertTemplateUsed(resp, "partials/info_hero.html")
+        self.assertContains(resp, "bi bi-check-circle text-success hero-icon")
+
     def test_invalid_link_uses_shared_layout(self):
         payload = urlsafe_base64_encode(force_bytes("not-a-valid-token"))
         resp = self.client.get(
@@ -2035,6 +2049,7 @@ class InfoCardLayoutTests(TestCase):
     def test_password_reset_done_uses_info_card_with_icon(self):
         resp = self.client.get(reverse("accounts:password_reset_done"))
         self.assertTemplateUsed(resp, "partials/info_card.html")
+        self.assertTemplateUsed(resp, "partials/info_hero.html")
         self.assertContains(resp, "Проверьте почту")
         self.assertContains(resp, "bi-envelope")
         self.assertContains(resp, "bootstrap-icons")

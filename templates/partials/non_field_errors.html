@@ -1,5 +1,10 @@
+{% comment %}
+Ошибки формы, не привязанные к отдельному полю: один и тот же блок в формах
+входа, регистрации, объекта и фильтрах. Контекст: form; small — компактный
+вариант (например, для панели фильтров).
+{% endcomment %}
 {% if form.non_field_errors %}
-  <div class="alert alert-danger">
+  <div class="alert alert-danger{% if small %} py-2 small{% endif %}" role="alert">
     {% for error in form.non_field_errors %}
       <p class="mb-0">{{ error }}</p>
     {% endfor %}

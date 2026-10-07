@@ -827,6 +827,12 @@ class FilterBarRenderingTests(TestCase):
         self.assertContains(resp, f'href="{reverse("buyrequests:list")}"')
         self.assertContains(resp, 'name="payment_method"')
 
+    def test_filter_errors_render_through_shared_partial(self):
+        # Форма фильтра больше не рисует alert вручную: используется общий
+        # partials/non_field_errors.html (тот же, что в формах входа и объекта).
+        resp = self.client.get(reverse("ads:list"))
+        self.assertTemplateUsed(resp, "partials/non_field_errors.html")
+
 
 class SectionLabelPartialTests(TestCase):
     """Мелкие подписи секций выводятся общим partials/section_label.html."""

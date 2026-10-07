@@ -1,11 +1,7 @@
 {% extends "partials/info_card.html" %}
 {% block title %}Проверьте почту — Купи-Продай{% endblock %}
 
-{% block hero %}
-<div class="mb-3">
-  <i class="bi bi-check-circle text-success hero-icon"></i>
-</div>
-{% endblock %}
+{% block hero %}{% include "partials/info_hero.html" with icon="bi-check-circle" tone="text-success" %}{% endblock %}
 
 {% block heading %}Проверьте почту{% endblock %}
 

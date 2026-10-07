@@ -1,0 +1,9 @@
+{% comment %}
+Иконка-«герой» вверху информационной карточки (partials/info_card.html).
+Раньше одинаковый блок с обёрткой и размером копировался на страницах
+«Проверьте почту» и «Проверьте почту (сброс пароля)». Контекст: icon — класс
+bi-*; tone — цветовой класс (по умолчанию text-primary).
+{% endcomment %}
+<div class="mb-3">
+  <i class="bi {{ icon }} {{ tone|default:'text-primary' }} hero-icon"></i>
+</div>

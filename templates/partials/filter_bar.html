@@ -17,11 +17,7 @@ buyrequests/request_list.html, а поле category из формы фильтр
 <div class="card shadow-sm mb-4">
   <div class="card-body">
     {% include "partials/section_label.html" with text="Фильтры" mb="mb-3" %}
-    {% if filter_form.non_field_errors %}
-      <div class="alert alert-danger py-2 small" role="alert">
-        {% for error in filter_form.non_field_errors %}{{ error }}<br>{% endfor %}
-      </div>
-    {% endif %}
+    {% include "partials/non_field_errors.html" with form=filter_form small=True %}
     <form method="get" class="row g-2 align-items-end">
       {% for field in filter_form %}
         <div class="col-12 col-sm-6 col-lg-3">
