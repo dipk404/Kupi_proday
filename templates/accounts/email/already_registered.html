@@ -4,6 +4,6 @@
   <p>Кто-то попытался зарегистрироваться на сайте «Купи-Продай», указав ваш email.</p>
   <p>Если это были вы — просто войдите в свой аккаунт:</p>
   {% include "partials/email_button.html" with url=login_url label="Войти в аккаунт" %}
-  <p style="color:#888; font-size:0.9em;">Если это не вы — проигнорируйте это письмо. Ваш аккаунт в безопасности.</p>
+  {% include "partials/email_note.html" with text="Если это не вы — проигнорируйте это письмо. Ваш аккаунт в безопасности." %}
 {% endblock %}
 {% block footer %}{% endblock %}

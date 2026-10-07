@@ -2241,6 +2241,92 @@ class EmailPartialsTests(TestCase):
         self.assertIn("Задать новый пароль", html)
         self.assertIn("https://example.test", html)
 
+    def test_all_emails_use_shared_note_style(self):
+        cases = [
+            ("registration_confirmation", {"username": "u", "confirm_url": "https://x/c"}),
+            (
+                "email_change_confirmation",
+                {
+                    "username": "u",
+                    "current_email": "a@t.local",
+                    "new_email": "b@t.local",
+                    "confirm_url": "https://x/c",
+                },
+            ),
+            ("email_changed", {"old_email": "a@t.local", "new_email": "b@t.local"}),
+            (
+                "notification",
+                {
+                    "username": "u",
+                    "notification_text": "t",
+                    "notification_type": "info",
+                    "notifications_url": "https://x/n",
+                },
+            ),
+            ("already_registered", {"login_url": "https://x/l"}),
+            (
+                "password_reset_email",
+                {
+                    "user": SimpleNamespace(username="u"),
+                    "protocol": "https",
+                    "domain": "example.test",
+                    "uid": "abc",
+                    "token": "tok",
+                },
+            ),
+        ]
+        for name, context in cases:
+            with self.subTest(name=name):
+                self.assertIn('style="color:#888; font-size:0.9em;"', self._render(name, context))
+
+    def test_emails_use_shared_greeting(self):
+        cases = [
+            ("registration_confirmation", {"username": "u", "confirm_url": "https://x/c"}),
+            (
+                "email_change_confirmation",
+                {
+                    "username": "u",
+                    "current_email": "a@t.local",
+                    "new_email": "b@t.local",
+                    "confirm_url": "https://x/c",
+                },
+            ),
+            (
+                "notification",
+                {
+                    "username": "u",
+                    "notification_text": "t",
+                    "notification_type": "info",
+                    "notifications_url": "https://x/n",
+                },
+            ),
+            (
+                "password_reset_email",
+                {
+                    "user": SimpleNamespace(username="u"),
+                    "protocol": "https",
+                    "domain": "example.test",
+                    "uid": "abc",
+                    "token": "tok",
+                },
+            ),
+        ]
+        for name, context in cases:
+            with self.subTest(name=name):
+                self.assertIn("<p>Здравствуйте, u!</p>", self._render(name, context))
+
+    def test_notification_note_keeps_type_prefix(self):
+        rendered = self._render(
+            "notification",
+            {
+                "username": "u",
+                "notification_text": "t",
+                "notification_type": "info",
+                "notifications_url": "https://x/n",
+            },
+        )
+        self.assertIn("Тип уведомления: info", rendered)
+
 
 class PasswordResetHintTests(TestCase):
     """Ссылка «Забыли пароль?» выводится общим partials/password_reset_hint.html."""

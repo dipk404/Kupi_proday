@@ -1,8 +1,8 @@
 {% extends "accounts/email/email_base.html" %}
 {% block content %}
   {% include "partials/email_heading.html" with title="Новое уведомление" %}
-  <p>Здравствуйте, {{ username }}!</p>
+  {% include "partials/email_greeting.html" %}
   <p>{{ notification_text }}</p>
-  <p style="color:#888; font-size:0.9em;">Тип уведомления: {{ notification_type }}</p>
+  {% include "partials/email_note.html" with label="Тип уведомления" text=notification_type %}
   {% include "partials/email_button.html" with url=notifications_url label="Открыть уведомления" %}
 {% endblock %}

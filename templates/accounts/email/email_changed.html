@@ -3,5 +3,5 @@
   {% include "partials/email_heading.html" with title="Email изменён" %}
   <p>Email для вашего аккаунта на «Купи-Продай» изменён:</p>
   <p><strong>{{ old_email }}</strong> -&gt; <strong>{{ new_email }}</strong></p>
-  <p style="color:#888; font-size:0.9em;">Если это сделали не вы — как можно скорее свяжитесь с поддержкой и восстановите доступ.</p>
+  {% include "partials/email_note.html" with text="Если это сделали не вы — как можно скорее свяжитесь с поддержкой и восстановите доступ." %}
 {% endblock %}
