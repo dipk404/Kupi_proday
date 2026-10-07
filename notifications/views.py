@@ -34,30 +34,36 @@ def notification_read_view(request, pk):
     notif = get_object_or_404(Notification, pk=pk, user=request.user)
     if request.method == "POST":
         notif.mark_as_read()
-        if notif.notif_type == NotificationType.NEW_AD_PENDING:
-            return redirect("ads:moderation")
-        if notif.notif_type == NotificationType.NEW_REQUEST_PENDING:
-            return redirect("buyrequests:moderation")
-        if notif.notif_type == NotificationType.COMPLAINT_RECEIVED:
-            if notif.ad_id:
-                return redirect("ads:moderation")
-            if notif.buy_request_id:
-                return redirect("buyrequests:moderation")
-            return redirect("notifications:list")
-        if notif.notif_type == NotificationType.REVIEW_COMPLAINT_RECEIVED:
-            notif.mark_as_read()
-            return redirect("deals:reported_reviews")
-        if notif.notif_type in (
-            NotificationType.AD_DELETED_BY_ADMIN,
-            NotificationType.REQUEST_DELETED_BY_ADMIN,
-        ):
-            return redirect("notifications:list")
+        return _notification_redirect(notif)
+    return redirect("notifications:list")
+
+
+def _notification_redirect(notif):
+    """Куда ведёт переход по уведомлению: очередь модерации, жалобы или объект."""
+    ntype = notif.notif_type
+    if ntype == NotificationType.NEW_AD_PENDING:
+        return redirect("ads:moderation")
+    if ntype == NotificationType.NEW_REQUEST_PENDING:
+        return redirect("buyrequests:moderation")
+    if ntype == NotificationType.COMPLAINT_RECEIVED:
         if notif.ad_id:
-            return redirect("ads:detail", pk=notif.ad_id)
+            return redirect("ads:moderation")
         if notif.buy_request_id:
-            return redirect("buyrequests:detail", pk=notif.buy_request_id)
-        if notif.match_id:
-            return redirect("matching:detail", pk=notif.match_id)
+            return redirect("buyrequests:moderation")
+        return redirect("notifications:list")
+    if ntype == NotificationType.REVIEW_COMPLAINT_RECEIVED:
+        return redirect("deals:reported_reviews")
+    if ntype in (
+        NotificationType.AD_DELETED_BY_ADMIN,
+        NotificationType.REQUEST_DELETED_BY_ADMIN,
+    ):
+        return redirect("notifications:list")
+    if notif.ad_id:
+        return redirect("ads:detail", pk=notif.ad_id)
+    if notif.buy_request_id:
+        return redirect("buyrequests:detail", pk=notif.buy_request_id)
+    if notif.match_id:
+        return redirect("matching:detail", pk=notif.match_id)
     return redirect("notifications:list")
 
 

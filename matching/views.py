@@ -25,6 +25,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 from django.views.generic import ListView
 
+from accounts.models import BuyerProfile, SellerProfile
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
 from core.choices import Unit
@@ -275,8 +276,6 @@ def confirm_match_view(request, pk, match):
             else:
                 buy_request.archive()
                 request_left_text = "запрос закрыт полностью"
-
-            from accounts.models import BuyerProfile, SellerProfile
 
             SellerProfile.objects.filter(user=ad.seller).update(deals_count=F("deals_count") + 1)
             BuyerProfile.objects.filter(user=buy_request.buyer).update(

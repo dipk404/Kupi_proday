@@ -82,6 +82,15 @@ def _get_other_participant(deal, user):
     return None
 
 
+def _parse_rating(value):
+    """Оценка 1..5 из POST; None, если значение отсутствует или некорректно."""
+    try:
+        rating = int(value)
+    except TypeError, ValueError:
+        return None
+    return rating if 1 <= rating <= 5 else None
+
+
 @ratelimit(key="user", rate="20/h", method="POST", block=True)
 @require_POST
 @login_required
@@ -104,14 +113,11 @@ def profile_review_create_view(request, target_pk):
         messages.error(request, "Оставить отзыв можно только участнику завершённой сделки.")
         return redirect("accounts:public_profile", pk=target_pk)
 
-    rating = request.POST.get("rating")
-    comment = request.POST.get("comment", "").strip()
-    try:
-        rating = int(rating)
-        assert 1 <= rating <= 5
-    except TypeError, ValueError, AssertionError:
+    rating = _parse_rating(request.POST.get("rating"))
+    if rating is None:
         messages.error(request, "Выберите оценку от 1 до 5 звёзд.")
         return redirect("accounts:public_profile", pk=target_pk)
+    comment = request.POST.get("comment", "").strip()
 
     Review.objects.create(author=request.user, target=target, rating=rating, comment=comment)
     messages.success(request, "Отзыв опубликован.")
@@ -124,11 +130,8 @@ def review_update_view(request, pk):
     if request.user != review.author:
         raise PermissionDenied
     if request.method == "POST":
-        rating = request.POST.get("rating")
-        try:
-            rating = int(rating)
-            assert 1 <= rating <= 5
-        except TypeError, ValueError, AssertionError:
+        rating = _parse_rating(request.POST.get("rating"))
+        if rating is None:
             messages.error(request, "Выберите оценку от 1 до 5 звёзд.")
             return redirect("accounts:public_profile", pk=review.target_id)
         review.rating = rating

@@ -22,6 +22,10 @@ from django.contrib.auth.forms import (
     SetPasswordForm,
     UserCreationForm,
 )
+from django.contrib.auth.tokens import default_token_generator
+from django.urls import reverse
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 
 from .captcha import TurnstileField, captcha_enabled, verify_turnstile
 from .models import BannedContact, SellerProfile, User
@@ -238,11 +242,6 @@ class StyledPasswordResetForm(PasswordResetForm):
         SMTP недоступен, — из-за этого форма сброса пароля переставала бы
         работать при временной проблеме с почтой.
         """
-        from django.contrib.auth.tokens import default_token_generator
-        from django.urls import reverse
-        from django.utils.encoding import force_bytes
-        from django.utils.http import urlsafe_base64_encode
-
         from .tasks import send_password_reset
 
         email = self.cleaned_data["email"]
