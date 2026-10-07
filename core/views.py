@@ -23,7 +23,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import DatabaseError, connection
 from django.db.models import Count, Q
 from django.http import JsonResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -37,11 +37,13 @@ from accounts.models import BannedContact, User
 from accounts.permissions import AdminRequiredMixin, admin_required
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
+from core.audit import log_action
 from core.choices import PaymentMethod
 from core.formatting import day, money, price_range, volume
 from core.models import AuditLog
-from core.safety import safe_next
+from core.safety import safe_next, safe_referer
 from deals.models import Deal, Review
+from notifications.models import Notification
 
 
 class PageSizeMixin:
@@ -267,6 +269,73 @@ class SafeNextDeleteViewMixin:
         if self.object is None:
             self.object = super().get_object(queryset)
         return self.object
+
+
+def toggle_favorite(request, pk, *, model, status, favorite_model, field, list_url_name):
+    """Переключить объект (объявление/запрос) в избранном текущего пользователя.
+
+    field — имя FK модели избранного на объект («ad» или «request»),
+    list_url_name — резервный маршрут для безопасного редиректа.
+    """
+    if request.method != "POST":
+        return redirect(list_url_name)
+    obj = get_object_or_404(model, pk=pk, status=status)
+    fav, created = favorite_model.objects.get_or_create(user=request.user, **{field: obj})
+    if created:
+        messages.success(request, "Добавлено в избранное.")
+    else:
+        fav.delete()
+        messages.info(request, "Убрано из избранного.")
+    return redirect(safe_referer(request, list_url_name))
+
+
+def admin_delete_view(
+    request,
+    pk,
+    *,
+    model,
+    owner_field,
+    list_url_name,
+    action,
+    target_type,
+    notification_type,
+    notification_text,
+    success_message,
+):
+    """Удаление объекта администратором: причина, уведомление автору, журнал.
+
+    notification_text — шаблон строки уведомления с полями {name} и {reason}
+    (тексты у объявления и запроса отличаются родом существительного).
+    """
+    obj = get_object_or_404(model, pk=pk)
+    if request.method != "POST":
+        return redirect(list_url_name)
+    reason = request.POST.get("reason", "").strip()
+    if not reason:
+        messages.error(request, "Укажите причину удаления.")
+        return redirect(safe_referer(request, list_url_name))
+    owner = getattr(obj, owner_field)
+    product_name = obj.product_name
+    status_before = obj.status
+    obj_pk = obj.pk
+    obj.delete()
+    Notification.objects.create(
+        user=owner,
+        notif_type=notification_type,
+        text=notification_text.format(name=product_name, reason=reason),
+    )
+    log_action(
+        request,
+        action,
+        None,
+        target_type=target_type,
+        target_id=obj_pk,
+        product_name=product_name,
+        previous_status=status_before,
+        reason=reason,
+    )
+    messages.success(request, success_message)
+    return redirect(list_url_name)
 
 
 def home_view(request):

@@ -33,14 +33,15 @@ from accounts.permissions import (
 )
 from core.audit import log_action
 from core.models import Complaint
-from core.safety import safe_referer
 from core.views import (
     FilterListView,
     ModerationListView,
     RequireFirstNameMixin,
     SafeNextDeleteViewMixin,
+    admin_delete_view,
     detail_specs,
     favorites_table,
+    toggle_favorite,
 )
 from notifications.models import Notification, NotificationType
 
@@ -238,33 +239,18 @@ def ad_complain_view(request, pk):
 
 @admin_required
 def ad_admin_delete_view(request, pk):
-    ad = get_object_or_404(Ad, pk=pk)
-    if request.method == "POST":
-        reason = request.POST.get("reason", "").strip()
-        if not reason:
-            messages.error(request, "Укажите причину удаления.")
-            return redirect(safe_referer(request, "ads:list"))
-        seller, product_name = ad.seller, ad.product_name
-        status_before = ad.status
-        ad_pk = ad.pk
-        ad.delete()
-        Notification.objects.create(
-            user=seller,
-            notif_type=NotificationType.AD_DELETED_BY_ADMIN,
-            text=f"Ваше объявление «{product_name}» удалено администратором. Причина: {reason}",
-        )
-        log_action(
-            request,
-            "ad.delete_by_admin",
-            None,
-            target_type="ads.ad",
-            target_id=ad_pk,
-            product_name=product_name,
-            previous_status=status_before,
-            reason=reason,
-        )
-        messages.success(request, "Объявление удалено, продавец уведомлён.")
-    return redirect("ads:list")
+    return admin_delete_view(
+        request,
+        pk,
+        model=Ad,
+        owner_field="seller",
+        list_url_name="ads:list",
+        action="ad.delete_by_admin",
+        target_type="ads.ad",
+        notification_type=NotificationType.AD_DELETED_BY_ADMIN,
+        notification_text=("Ваше объявление «{name}» удалено администратором. Причина: {reason}"),
+        success_message="Объявление удалено, продавец уведомлён.",
+    )
 
 
 class AdModerationListView(ModerationListView):
@@ -364,16 +350,15 @@ def ad_moderate_reject_view(request, pk):
 
 @login_required
 def ad_toggle_favorite_view(request, pk):
-    if request.method != "POST":
-        return redirect("ads:list")
-    ad = get_object_or_404(Ad, pk=pk, status=AdStatus.PUBLISHED)
-    fav, created = FavoriteAd.objects.get_or_create(user=request.user, ad=ad)
-    if not created:
-        fav.delete()
-        messages.info(request, "Убрано из избранного.")
-    else:
-        messages.success(request, "Добавлено в избранное.")
-    return redirect(safe_referer(request, "ads:list"))
+    return toggle_favorite(
+        request,
+        pk,
+        model=Ad,
+        status=AdStatus.PUBLISHED,
+        favorite_model=FavoriteAd,
+        field="ad",
+        list_url_name="ads:list",
+    )
 
 
 @login_required

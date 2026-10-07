@@ -24,14 +24,15 @@ from accounts.permissions import (
 )
 from core.audit import log_action
 from core.models import Complaint
-from core.safety import safe_referer
 from core.views import (
     FilterListView,
     ModerationListView,
     RequireFirstNameMixin,
     SafeNextDeleteViewMixin,
+    admin_delete_view,
     detail_specs,
     favorites_table,
+    toggle_favorite,
 )
 from notifications.models import Notification, NotificationType
 
@@ -228,33 +229,18 @@ def request_complain_view(request, pk):
 
 @admin_required
 def request_admin_delete_view(request, pk):
-    obj = get_object_or_404(BuyRequest, pk=pk)
-    if request.method == "POST":
-        reason = request.POST.get("reason", "").strip()
-        if not reason:
-            messages.error(request, "Укажите причину удаления.")
-            return redirect(safe_referer(request, "buyrequests:list"))
-        buyer, product_name = obj.buyer, obj.product_name
-        status_before = obj.status
-        obj_pk = obj.pk
-        obj.delete()
-        Notification.objects.create(
-            user=buyer,
-            notif_type=NotificationType.REQUEST_DELETED_BY_ADMIN,
-            text=f"Ваш запрос «{product_name}» удалён администратором. Причина: {reason}",
-        )
-        log_action(
-            request,
-            "request.delete_by_admin",
-            None,
-            target_type="buyrequests.buyrequest",
-            target_id=obj_pk,
-            product_name=product_name,
-            previous_status=status_before,
-            reason=reason,
-        )
-        messages.success(request, "Запрос удалён, покупатель уведомлён.")
-    return redirect("buyrequests:list")
+    return admin_delete_view(
+        request,
+        pk,
+        model=BuyRequest,
+        owner_field="buyer",
+        list_url_name="buyrequests:list",
+        action="request.delete_by_admin",
+        target_type="buyrequests.buyrequest",
+        notification_type=NotificationType.REQUEST_DELETED_BY_ADMIN,
+        notification_text="Ваш запрос «{name}» удалён администратором. Причина: {reason}",
+        success_message="Запрос удалён, покупатель уведомлён.",
+    )
 
 
 class RequestModerationListView(ModerationListView):
@@ -353,16 +339,15 @@ def request_moderate_reject_view(request, pk):
 
 @login_required
 def request_toggle_favorite_view(request, pk):
-    if request.method != "POST":
-        return redirect("buyrequests:list")
-    obj = get_object_or_404(BuyRequest, pk=pk, status=RequestStatus.ACTIVE)
-    fav, created = FavoriteRequest.objects.get_or_create(user=request.user, request=obj)
-    if not created:
-        fav.delete()
-        messages.info(request, "Убрано из избранного.")
-    else:
-        messages.success(request, "Добавлено в избранное.")
-    return redirect(safe_referer(request, "buyrequests:list"))
+    return toggle_favorite(
+        request,
+        pk,
+        model=BuyRequest,
+        status=RequestStatus.ACTIVE,
+        favorite_model=FavoriteRequest,
+        field="request",
+        list_url_name="buyrequests:list",
+    )
 
 
 @login_required
