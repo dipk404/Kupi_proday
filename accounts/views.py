@@ -151,6 +151,28 @@ def confirm_email_view(request, uidb64, token):
     return render(request, "accounts/confirm_invalid.html")
 
 
+def profile_summary(user):
+    """Счётчики профиля: предложения, запросы, отзывы.
+
+    Публичная страница профиля и настройки собирали эти три почти
+    одинаковых запроса вручную — теперь общий помощник.
+    """
+    return {
+        "ads_count": Ad.objects.filter(
+            seller=user, status__in=[AdStatus.PUBLISHED, AdStatus.ARCHIVED]
+        ).count(),
+        "requests_count": BuyRequest.objects.filter(
+            buyer=user, status__in=[RequestStatus.ACTIVE, RequestStatus.ARCHIVED]
+        ).count(),
+        "reviews_count": Review.objects.filter(target=user).count(),
+    }
+
+
+def profile_reviews(user):
+    """Отзывы о пользователе: сначала новые, автор подтягивается одним запросом."""
+    return Review.objects.filter(target=user).select_related("author").order_by("-created_at")
+
+
 def public_profile_view(request, pk):
     """Публичная страница профиля пользователя (доступна без входа)."""
 
@@ -160,26 +182,15 @@ def public_profile_view(request, pk):
     )
     if not viewer_is_admin and not user.is_active:
         raise Http404("Профиль недоступен.")
-    ads_count = Ad.objects.filter(
-        seller=user, status__in=[AdStatus.PUBLISHED, AdStatus.ARCHIVED]
-    ).count()
-    requests_count = BuyRequest.objects.filter(
-        buyer=user, status__in=[RequestStatus.ACTIVE, RequestStatus.ARCHIVED]
-    ).count()
-    reviews_count = Review.objects.filter(target=user).count()
     return render(
         request,
         "accounts/public_profile.html",
         {
             "profile_user": user,
             "profiles": user.get_profiles(),
-            "ads_count": ads_count,
-            "requests_count": requests_count,
-            "reviews_count": reviews_count,
             "viewer_is_admin": viewer_is_admin,
-            "reviews": Review.objects.filter(target=user)
-            .select_related("author")
-            .order_by("-created_at"),
+            "reviews": profile_reviews(user),
+            **profile_summary(user),
         },
     )
 
@@ -615,16 +626,8 @@ def settings_view(request):
                 if user.pending_change_requested_at
                 else None
             ),
-            "ads_count": Ad.objects.filter(
-                seller=user, status__in=[AdStatus.PUBLISHED, AdStatus.ARCHIVED]
-            ).count(),
-            "requests_count": BuyRequest.objects.filter(
-                buyer=user, status__in=[RequestStatus.ACTIVE, RequestStatus.ARCHIVED]
-            ).count(),
-            "reviews_count": Review.objects.filter(target=user).count(),
-            "reviews": (
-                Review.objects.filter(target=user).select_related("author").order_by("-created_at")
-            ),
+            "reviews": profile_reviews(user),
+            **profile_summary(user),
         },
     )
 

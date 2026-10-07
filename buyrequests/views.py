@@ -32,6 +32,7 @@ from core.safety import safe_referer
 from core.views import (
     FilterListView,
     PageSizeMixin,
+    RequireFirstNameMixin,
     SafeNextDeleteViewMixin,
     detail_specs,
     favorites_table,
@@ -113,25 +114,12 @@ class BuyRequestDetailView(DetailView):
         return ctx
 
 
-class BuyRequestCreateView(NotBannedMixin, TraderRequiredMixin, CreateView):
+class BuyRequestCreateView(RequireFirstNameMixin, NotBannedMixin, TraderRequiredMixin, CreateView):
     model = BuyRequest
     form_class = BuyRequestForm
     template_name = "buyrequests/request_form.html"
     success_url = reverse_lazy("buyrequests:my_requests")
-
-    def dispatch(self, request, *args, **kwargs):
-        response = super().dispatch(request, *args, **kwargs)
-        if (
-            request.user.is_authenticated
-            and request.method == "GET"
-            and not request.user.first_name.strip()
-        ):
-            messages.warning(
-                request,
-                "Чтобы разместить запрос, сначала укажите ваше имя в настройках профиля.",
-            )
-            return redirect("accounts:settings")
-        return response
+    document_label = "запрос"
 
     def form_valid(self, form):
         form.instance.buyer = self.request.user

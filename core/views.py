@@ -162,6 +162,30 @@ class FilterListView(LoginRequiredMixin, PageSizeMixin, ListView):
         return ctx
 
 
+class RequireFirstNameMixin:
+    """Перед размещением объекта требует заполнить имя в настройках профиля.
+
+    document_label — «объявление» или «запрос», подставляется в сообщение.
+    """
+
+    document_label = ""
+
+    def dispatch(self, request, *args, **kwargs):
+        response = super().dispatch(request, *args, **kwargs)
+        if (
+            request.user.is_authenticated
+            and request.method == "GET"
+            and not request.user.first_name.strip()
+        ):
+            messages.warning(
+                request,
+                f"Чтобы разместить {self.document_label}, сначала укажите "
+                f"ваше имя в настройках профиля.",
+            )
+            return redirect("accounts:settings")
+        return response
+
+
 class SafeNextDeleteViewMixin:
     """DeleteView с безопасным `next` и сообщением об удалении.
 
