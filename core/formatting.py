@@ -19,21 +19,30 @@ from django.utils.formats import date_format, number_format
 MONEY_DECIMALS = 2
 
 
-def volume(value, unit_label):
-    """«500,000 кг» — локализованное число с единицей измерения."""
-    return f"{number_format(value)} {unit_label}"
-
-
 def money(value):
     """«80,00 руб.» — локализованная сумма."""
-    return f"{number_format(value, decimal_pos=MONEY_DECIMALS)} руб."
+    try:
+        return f"{number_format(value, decimal_pos=MONEY_DECIMALS)} руб."
+    except TypeError, ValueError:
+        return ""
 
 
 def price_range(minimum, maximum):
     """«70,00–90,00 руб.» — приемлемый диапазон цены запроса."""
-    low = number_format(minimum, decimal_pos=MONEY_DECIMALS)
-    high = number_format(maximum, decimal_pos=MONEY_DECIMALS)
+    try:
+        low = number_format(minimum, decimal_pos=MONEY_DECIMALS)
+        high = number_format(maximum, decimal_pos=MONEY_DECIMALS)
+    except TypeError, ValueError:
+        return ""
     return f"{low}–{high} руб."
+
+
+def volume(value, unit_label):
+    """«500,000 кг» — локализованное число с единицей измерения."""
+    try:
+        return f"{number_format(value)} {unit_label or ''}".strip()
+    except TypeError, ValueError:
+        return ""
 
 
 def day(value):

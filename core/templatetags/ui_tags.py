@@ -69,7 +69,9 @@ FALLBACK_PERCENTAGE_TONE = "danger"
 @register.filter
 def status_class(status):
     """Класс Bootstrap-бейджа для состояния."""
-    return STATUS_BADGE_CLASSES.get(status, FALLBACK_BADGE_CLASS)
+    if status is None:
+        return FALLBACK_BADGE_CLASS
+    return STATUS_BADGE_CLASSES.get(str(status), FALLBACK_BADGE_CLASS)
 
 
 @register.filter
@@ -104,6 +106,6 @@ def price_range(minimum, maximum):
 
 
 @register.simple_tag
-def volume(value, unit_label):
+def volume(value, unit_label=None):
     """«500,000 кг» — локализованный объём с единицей измерения."""
     return formatting.volume(value, unit_label)
