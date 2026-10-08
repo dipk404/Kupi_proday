@@ -4,7 +4,9 @@
 
 Контекст: matched — bool; label — название параметра (для подсказки).
 {% endcomment %}
-<span class="{% if matched %}text-success{% else %}text-warning{% endif %}"
+{% with mark=matched|yesno:'✓,✗' hint=matched|yesno:'совпадает,расхождение' %}
+<span class="fw-bold text-{{ matched|yesno:'success,danger' }}"
       role="img"
-      aria-label="{{ label }}: {% if matched %}совпадает{% else %}расхождение{% endif %}"
-      title="{{ label }}: {% if matched %}совпадает{% else %}расхождение{% endif %}">{% if matched %}✓{% else %}✗{% endif %}</span>
+      aria-label="{{ label }}: {{ hint }}"
+      title="{{ label }}: {{ hint }}">{{ mark }}</span>
+{% endwith %}

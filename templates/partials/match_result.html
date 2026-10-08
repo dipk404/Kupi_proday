@@ -4,6 +4,4 @@
 
 Контекст: matched — bool.
 {% endcomment %}
-<span class="badge {% if matched %}text-bg-success{% else %}text-bg-warning{% endif %}">
-  {% if matched %}Совпадает{% else %}Расхождение{% endif %}
-</span>
+<span class="badge text-bg-{{ matched|yesno:'success,danger' }}">{{ matched|yesno:'Совпадает,Расхождение' }}</span>
