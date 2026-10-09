@@ -27,7 +27,6 @@ from django.urls import reverse
 from accounts.models import User
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
-from core.models import Category
 
 
 def make_user(username="user", email=None, password="AlicePass123!", **kwargs):
@@ -128,13 +127,6 @@ class AnonymousReadTests(ApiTestMixin, TestCase):
         response = self.client.get(self.ad_list_url, {"search": "куку"})
         self.assertEqual(response.data["count"], 1)
         self.assertEqual(response.data["results"][0]["product_name"], "Кукуруза")
-
-    def test_category_filter(self):
-        category = Category.objects.create(name="Зерно", slug="zerno")
-        make_ad(self.seller, product_name="Рожь", category=category)
-        response = self.client.get(self.ad_list_url, {"category": str(category.pk)})
-        self.assertEqual(response.data["count"], 1)
-        self.assertEqual(response.data["results"][0]["product_name"], "Рожь")
 
 
 class PaginationTests(ApiTestMixin, TestCase):

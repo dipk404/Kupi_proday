@@ -40,11 +40,8 @@ READ_THROTTLES = [AnonRateThrottle, UserRateThrottle]
 WRITE_THROTTLES = [AnonRateThrottle, UserRateThrottle, WriteRateThrottle]
 
 
-def _filtered(queryset, request, category_field: str = "category"):
-    """Фильтры ?category= и ?search=, одинаковые для объявлений и запросов."""
-    category = request.query_params.get("category")
-    if category and category.isdigit():
-        queryset = queryset.filter(**{f"{category_field}_id": int(category)})
+def _filtered(queryset, request):
+    """Фильтр ?search=, одинаковый для объявлений и запросов."""
     search = request.query_params.get("search")
     if search:
         queryset = queryset.filter(product_name__icontains=search)
@@ -52,7 +49,6 @@ def _filtered(queryset, request, category_field: str = "category"):
 
 
 READ_PARAMS = [
-    OpenApiParameter("category", int, description="Идентификатор категории товара"),
     OpenApiParameter("search", str, description="Поиск по наименованию товара"),
     OpenApiParameter("page", int, description="Номер страницы"),
     OpenApiParameter("page_size", int, description="Размер страницы: 10, 20 или 50"),
@@ -67,7 +63,7 @@ class AdListView(generics.ListAPIView):
     throttle_classes = READ_THROTTLES
 
     def get_queryset(self):
-        queryset = Ad.objects.filter(status=AdStatus.PUBLISHED).select_related("seller", "category")
+        queryset = Ad.objects.filter(status=AdStatus.PUBLISHED).select_related("seller")
         return _filtered(queryset, self.request).order_by("-created_at")
 
     @extend_schema(parameters=READ_PARAMS)
@@ -85,7 +81,7 @@ class AdDetailView(generics.RetrieveAPIView):
     def get_queryset(self):
         # Чужое объявление на модерации, отклонённое или архивное наружу не
         # выдаём: его не существует для постороннего.
-        return Ad.objects.filter(status=AdStatus.PUBLISHED).select_related("seller", "category")
+        return Ad.objects.filter(status=AdStatus.PUBLISHED).select_related("seller")
 
 
 class MyAdListCreateView(generics.ListCreateAPIView):
@@ -98,7 +94,7 @@ class MyAdListCreateView(generics.ListCreateAPIView):
         return AdWriteSerializer if self.request.method == "POST" else AdSerializer
 
     def get_queryset(self):
-        return Ad.objects.filter(seller=self.request.user).select_related("seller", "category")
+        return Ad.objects.filter(seller=self.request.user).select_related("seller")
 
     @extend_schema(responses={201: AdSerializer})
     def post(self, request, *args, **kwargs):
@@ -123,9 +119,7 @@ class AdOwnerDetailView(APIView):
     serializer_class = AdWriteSerializer
 
     def _get_object(self, request, pk):
-        return get_object_or_404(
-            Ad.objects.select_related("seller", "category"), pk=pk, seller=request.user
-        )
+        return get_object_or_404(Ad.objects.select_related("seller"), pk=pk, seller=request.user)
 
     @extend_schema(request=AdWriteSerializer, responses={200: AdSerializer})
     def patch(self, request, pk):
@@ -155,9 +149,7 @@ class BuyRequestListView(generics.ListAPIView):
     throttle_classes = READ_THROTTLES
 
     def get_queryset(self):
-        queryset = BuyRequest.objects.filter(status=RequestStatus.ACTIVE).select_related(
-            "buyer", "category"
-        )
+        queryset = BuyRequest.objects.filter(status=RequestStatus.ACTIVE).select_related("buyer")
         return _filtered(queryset, self.request).order_by("-created_at")
 
     @extend_schema(parameters=READ_PARAMS)
@@ -173,9 +165,7 @@ class BuyRequestDetailView(generics.RetrieveAPIView):
     throttle_classes = READ_THROTTLES
 
     def get_queryset(self):
-        return BuyRequest.objects.filter(status=RequestStatus.ACTIVE).select_related(
-            "buyer", "category"
-        )
+        return BuyRequest.objects.filter(status=RequestStatus.ACTIVE).select_related("buyer")
 
 
 class MyBuyRequestListCreateView(generics.ListCreateAPIView):
@@ -188,9 +178,7 @@ class MyBuyRequestListCreateView(generics.ListCreateAPIView):
         return BuyRequestWriteSerializer if self.request.method == "POST" else BuyRequestSerializer
 
     def get_queryset(self):
-        return BuyRequest.objects.filter(buyer=self.request.user).select_related(
-            "buyer", "category"
-        )
+        return BuyRequest.objects.filter(buyer=self.request.user).select_related("buyer")
 
     @extend_schema(responses={201: BuyRequestSerializer})
     def post(self, request, *args, **kwargs):
@@ -212,7 +200,7 @@ class BuyRequestOwnerDetailView(APIView):
 
     def _get_object(self, request, pk):
         return get_object_or_404(
-            BuyRequest.objects.select_related("buyer", "category"),
+            BuyRequest.objects.select_related("buyer"),
             pk=pk,
             buyer=request.user,
         )

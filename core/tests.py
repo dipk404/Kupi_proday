@@ -10,8 +10,7 @@ from decimal import Decimal
 from unittest import mock
 
 from django.core.cache import cache
-from django.core.management import call_command
-from django.db import DatabaseError, IntegrityError, connection
+from django.db import DatabaseError, connection
 from django.template.loader import render_to_string
 from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
@@ -23,8 +22,7 @@ from accounts.models import BannedContact, User
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
 from core.audit import log_action
-from core.forms import CategoryLeafChoiceField
-from core.models import AuditLog, Category
+from core.models import AuditLog
 from core.templatetags.ui_tags import (
     FALLBACK_BADGE_CLASS,
     STATUS_BADGE_CLASSES,
@@ -202,12 +200,10 @@ class ListQueryCountTests(TestCase):
         )
 
     def test_my_ads_list_query_count(self):
-        # 7, а не 6: выбор категории в блоке фильтров стоит одного SELECT.
-        self.assertEqual(self._selects(reverse("ads:my_ads"), self.trader), 7)
+        self.assertEqual(self._selects(reverse("ads:my_ads"), self.trader), 6)
 
     def test_my_requests_list_query_count(self):
-        # +1 SELECT: список листовых категорий для поля «Категория» фильтра.
-        self.assertEqual(self._selects(reverse("buyrequests:my_requests"), self.trader), 7)
+        self.assertEqual(self._selects(reverse("buyrequests:my_requests"), self.trader), 6)
 
     def test_matching_list_query_count(self):
         self.assertEqual(self._selects(reverse("matching:list"), self.trader), 5)
@@ -273,44 +269,6 @@ class UnitConversionTests(TestCase):
         self.assertEqual(format_volume(Decimal("0.3")), "0.3")
         self.assertEqual(format_volume(Decimal("500")), "500")
         self.assertEqual(format_price(convert_price(Decimal("80"), "kg", "t")), "80000.00")
-
-
-class CategoryModelTests(TestCase):
-    """Категории: автослаг, отступы в дереве и выбор только листьев."""
-
-    @classmethod
-    def setUpTestData(cls):
-        cls.root = Category.objects.create(name="Продукты")
-        cls.child = Category.objects.create(name="Овощи", parent=cls.root)
-
-    def test_slug_and_labels_are_generated(self):
-        self.assertEqual(self.root.slug, "продукты")
-        self.assertEqual(self.root.label(), "Продукты")
-        self.assertEqual(self.child.label(), "— Овощи")
-
-    def test_same_name_is_rejected(self):
-        with self.assertRaises(IntegrityError):
-            Category.objects.create(name="Овощи")
-
-    def test_leaves_returns_only_childless_categories(self):
-        self.assertEqual(list(Category.objects.leaves()), [self.child])
-
-    def test_leaf_choice_field_offers_only_leaves(self):
-        field = CategoryLeafChoiceField()
-        self.assertEqual(list(field.queryset), [self.child])
-        self.assertEqual(field.label_from_instance(self.child), "— Овощи")
-
-
-class SeedCategoriesCommandTests(TestCase):
-    """Справочник категорий наполняется идемпотентно."""
-
-    def test_command_is_idempotent(self):
-        call_command("seed_categories", verbosity=0)
-        first = list(Category.objects.order_by("pk").values_list("pk", flat=True))
-        self.assertGreater(len(first), 1)
-        call_command("seed_categories", verbosity=0)
-        second = list(Category.objects.order_by("pk").values_list("pk", flat=True))
-        self.assertEqual(first, second)
 
 
 class AuditLogTests(TestCase):
@@ -772,31 +730,16 @@ class FilterBarRenderingTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        cls.root = Category.objects.create(name="Продукты")
-        cls.fruit = Category.objects.create(name="Яблоки", parent=cls.root)
         cls.trader = User.objects.create_user(
             username="filter_trader",
             email="filter_trader@test.local",
             password="FilterTrader123!",
         )
-        cls.ad_with_category = make_ad(cls.trader, name="Яблоки сорт Фуджи")
-        cls.ad_with_category.category = cls.fruit
-        cls.ad_with_category.save(update_fields=["category"])
+        make_ad(cls.trader, name="Яблоки сорт Фуджи")
         make_ad(cls.trader, name="Гречневая крупа")
 
     def setUp(self):
         self.client.force_login(self.trader)
-
-    def test_category_filter_is_visible_in_both_lists(self):
-        for url in (reverse("ads:list"), reverse("buyrequests:list")):
-            with self.subTest(url=url):
-                resp = self.client.get(url)
-                self.assertContains(resp, 'name="category"')
-                self.assertContains(resp, "— Яблоки")
-
-    def test_category_filter_narrows_the_list(self):
-        resp = self.client.get(reverse("ads:list"), {"category": self.fruit.pk})
-        self.assertEqual([ad.pk for ad in resp.context["ads"]], [self.ad_with_category.pk])
 
     def test_invalid_filter_shows_error_instead_of_silent_reset(self):
         resp = self.client.get(reverse("ads:list"), {"price_from": "не-цена"})
@@ -1196,7 +1139,6 @@ class DetailSpecsTests(TestCase):
         self.assertEqual(
             labels,
             [
-                "Категория",
                 "Объём партии",
                 "Цена за единицу",
                 "Условия продажи-отгрузки",
@@ -1211,7 +1153,6 @@ class DetailSpecsTests(TestCase):
         self.assertEqual(
             labels,
             [
-                "Категория",
                 "Объём партии",
                 "Приемлемая цена",
                 "Форма оплаты",

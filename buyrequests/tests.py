@@ -6,7 +6,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from accounts.models import User
-from core.models import AuditLog, Category, Complaint
+from core.models import AuditLog, Complaint
 from core.templatetags.ui_tags import status_class
 from notifications.models import Notification, NotificationType
 
@@ -239,70 +239,6 @@ class BuyRequestFieldValidatorTests(TestCase):
                 payment_method="card",
                 contact="+375000000001",
             )
-
-
-class RequestCategoryTests(TestCase):
-    """Категория запроса: в форме — только листья, в фильтре — точное равенство."""
-
-    @classmethod
-    def setUpTestData(cls):
-        cls.buyer = User.objects.create_user(
-            username="cat_buyer",
-            email="cat_buyer@test.local",
-            password="BuyerPass123!",
-            first_name="Покупатель",
-        )
-        cls.root = Category.objects.create(name="Продукты")
-        cls.apples = Category.objects.create(name="Яблоки", parent=cls.root)
-        cls.carrots = Category.objects.create(name="Морковь", parent=cls.root)
-        cls.apple_request = make_active_request(
-            cls.buyer, product_name="Яблки Гала", category=cls.apples
-        )
-        cls.carrot_request = make_active_request(
-            cls.buyer, product_name="Морковь отборная", category=cls.carrots
-        )
-        cls.no_category_request = make_active_request(cls.buyer, product_name="Картофель ранний")
-        cache.clear()
-
-    def tearDown(self):
-        cache.clear()
-
-    def test_form_accepts_leaf_category(self):
-        form = BuyRequestForm(data=_valid_request_form_data(category=self.carrots.pk))
-        self.assertTrue(form.is_valid(), form.errors)
-        self.assertEqual(form.cleaned_data["category"], self.carrots)
-
-    def test_form_rejects_parent_category(self):
-        form = BuyRequestForm(data=_valid_request_form_data(category=self.root.pk))
-        self.assertFalse(form.is_valid())
-        self.assertIn("category", form.errors)
-
-    def test_form_allows_empty_category(self):
-        form = BuyRequestForm(data=_valid_request_form_data(category=""))
-        self.assertTrue(form.is_valid(), form.errors)
-        self.assertIsNone(form.cleaned_data["category"])
-
-    def test_list_filters_by_category(self):
-        self.client.force_login(self.buyer)
-        resp = self.client.get(reverse("buyrequests:list"), {"category": self.carrots.pk})
-        self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "Морковь отборная")
-        self.assertNotContains(resp, "Яблоки Гала")
-
-    def test_pages_with_category_field_render(self):
-        self.client.force_login(self.buyer)
-        self.assertEqual(self.client.get(reverse("buyrequests:add")).status_code, 200)
-        self.assertEqual(
-            self.client.get(reverse("buyrequests:edit", args=[self.carrot_request.pk])).status_code,
-            200,
-        )
-        self.assertEqual(
-            self.client.get(
-                reverse("buyrequests:detail", args=[self.carrot_request.pk])
-            ).status_code,
-            200,
-        )
-        self.assertEqual(self.client.get(reverse("buyrequests:my_requests")).status_code, 200)
 
 
 class RequestAdminActionTests(TestCase):

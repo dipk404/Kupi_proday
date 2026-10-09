@@ -6,7 +6,6 @@ from django.urls import reverse
 from accounts.models import BuyerProfile, SellerProfile, User
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
-from core.models import Category
 from deals.models import Deal
 from notifications.models import Notification
 
@@ -221,8 +220,6 @@ def make_pair(
     req_unit="kg",
     price_min=40,
     price_max=60,
-    ad_category=None,
-    req_category=None,
     seller="s",
     buyer="b",
 ):
@@ -239,7 +236,6 @@ def make_pair(
         price=ad_price,
         payment_method="cash",
         contact="+375000000000",
-        category=ad_category,
         status=AdStatus.PUBLISHED,
     )
     buy_request = BuyRequest.objects.create(
@@ -255,7 +251,6 @@ def make_pair(
         price_max=price_max,
         payment_method="cash",
         contact="+375000000001",
-        category=req_category,
         status=RequestStatus.ACTIVE,
     )
     return ad, buy_request
@@ -304,58 +299,12 @@ class PrefilterTests(TestCase):
 
     def test_all_significant_tokens_are_combined_with_or(self):
         # Токены «яблоки» и «фудзи» -> префиксы «ябл» и «фудз», объединены OR.
-        qs = _prefilter_queryset(Ad.objects.all(), "Яблоки Фудзи", None)
+        qs = _prefilter_queryset(Ad.objects.all(), "Яблоки Фудзи")
         self.assertEqual(set(qs), {self.apple, self.fuji})
 
-    def test_category_narrows_candidates_exactly(self):
-        fruit = Category.objects.create(name="Фрукты")
-        qs = _prefilter_queryset(Ad.objects.all(), "Яблоки Фудзи", fruit)
-        self.assertEqual(list(qs), [])
-
     def test_name_without_significant_tokens_gives_no_candidates(self):
-        qs = _prefilter_queryset(Ad.objects.all(), "Я а", None)
+        qs = _prefilter_queryset(Ad.objects.all(), "Я а")
         self.assertEqual(list(qs), [])
-
-
-class CategoryMatchingTests(TestCase):
-    """Категории учитываются, только если заданы у обеих сторон."""
-
-    @classmethod
-    def setUpTestData(cls):
-        cls.fruit = Category.objects.create(name="Фрукты и ягоды")
-        cls.vegetables = Category.objects.create(name="Овощи")
-
-    def test_different_categories_do_not_match(self):
-        ad, req = make_pair(
-            ad_category=self.fruit,
-            req_category=self.vegetables,
-            seller="cat1",
-            buyer="cat1",
-        )
-        self.assertEqual(find_matches_for_ad(ad), [])
-        self.assertFalse(Match.objects.exists())
-
-    def test_same_category_matches(self):
-        ad, req = make_pair(
-            ad_category=self.fruit,
-            req_category=self.fruit,
-            seller="cat2",
-            buyer="cat2",
-        )
-        self.assertEqual(len(find_matches_for_ad(ad)), 1)
-
-    def test_category_skipped_when_not_set_on_one_side(self):
-        ad, req = make_pair(
-            ad_category=None,
-            req_category=self.fruit,
-            seller="cat3",
-            buyer="cat3",
-        )
-        self.assertEqual(len(find_matches_for_ad(ad)), 1)
-
-    def test_category_skipped_when_not_set_on_both_sides(self):
-        ad, req = make_pair(seller="cat4", buyer="cat4")
-        self.assertEqual(len(find_matches_for_ad(ad)), 1)
 
 
 class UnitAwareMatchingTests(TestCase):

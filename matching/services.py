@@ -10,15 +10,11 @@ matching/services.py
 Экране 4 (LABA_21.html) со значками [✓] / [!].
 
 Правила отбора кандидатов:
-    1. предварительное сужение выборки средствами БД (категория либо
-       значимые токены названия) — полный перебор всех активных записей
-       не делается;
+    1. предварительное сужение выборки средствами БД по значимым токенам
+       названия — полный перебор всех активных записей не делается;
     2. нечёткое сравнение названий через rapidfuzz (token_set_ratio) с
        учётом нормализации (регистр, «ё», знаки препинания);
-    3. категории, если они заданы у обеих сторон, должны совпадать;
-       если категория не задана хотя бы у одной стороны, проверка
-       категории пропускается;
-    4. объём и цена сравниваются после перевода в сопоставимые единицы
+    3. объём и цена сравниваются после перевода в сопоставимые единицы
        (см. core/units.py): кг и т взаимно конвертируемы, л и шт — нет.
 """
 
@@ -74,33 +70,23 @@ def _product_tokens(name: str) -> set:
     return {token for token in _normalize_product(name).split() if len(token) >= MIN_NAME_LENGTH}
 
 
-def _product_names_match(name_a: str, name_b: str, category_a=None, category_b=None) -> bool:
-    """
-    Нечёткое сравнение названий товара.
-
-    Категории учитываются, только если заданы у обеих сторон и различаются;
-    иерархия категорий (родитель/потомок) не учитывается.
-    """
-    if category_a is not None and category_b is not None:
-        if category_a.pk != category_b.pk:
-            return False
+def _product_names_match(name_a: str, name_b: str) -> bool:
+    """Нечёткое сравнение названий товара."""
     a, b = _normalize_product(name_a), _normalize_product(name_b)
     if len(a) < MIN_NAME_LENGTH or len(b) < MIN_NAME_LENGTH:
         return False
     return fuzz.token_set_ratio(a, b) >= FUZZY_THRESHOLD
 
 
-def _prefilter_queryset(qs, product_name: str, category):
+def _prefilter_queryset(qs, product_name: str):
     """
-    Сужает выборку кандидатов средствами БД.
+    Сужает выборку кандидатов средствами БД по токенам названия.
 
-    Категория — точное равенство. Без категории берём все значимые токены
-    названия и объединяем их через OR: длинный токен (>= 5 символов)
-    сравнивается по первым PREFIX_LENGTH символам, короткий — целиком.
-    Префильтр ничего не решает — окончательное решение принимает rapidfuzz.
+    Берём все значимые токены названия и объединяем их через OR: длинный
+    токен (>= 5 символов) сравнивается по первым PREFIX_LENGTH символам,
+    короткий — целиком. Префильтр ничего не решает — окончательное решение
+    принимает rapidfuzz.
     """
-    if category is not None:
-        return qs.filter(category=category)
     tokens = _product_tokens(product_name)
     if not tokens:
         return qs.none()
@@ -128,12 +114,7 @@ def compare(ad: Ad, buy_request: BuyRequest):
     mismatches = {}
     criteria_count = 4
 
-    if _product_names_match(
-        ad.product_name,
-        buy_request.product_name,
-        category_a=ad.category,
-        category_b=buy_request.category,
-    ):
+    if _product_names_match(ad.product_name, buy_request.product_name):
         matched += 1
     else:
         mismatches["product_name"] = {
@@ -227,12 +208,7 @@ def _save_match(ad: Ad, buy_request: BuyRequest):
         return None
     if ad.volume <= 0 or buy_request.volume <= 0:
         return None
-    if not _product_names_match(
-        ad.product_name,
-        buy_request.product_name,
-        category_a=ad.category,
-        category_b=buy_request.category,
-    ):
+    if not _product_names_match(ad.product_name, buy_request.product_name):
         return None
     percentage, mismatches = compare(ad, buy_request)
     if percentage < MATCH_THRESHOLD:
@@ -252,7 +228,7 @@ def _save_match(ad: Ad, buy_request: BuyRequest):
     return match
 
 
-def _candidates(qs, product_name, category, label):
+def _candidates(qs, product_name, label):
     """Ограничивает выборку CANDIDATE_LIMIT и сообщает в лог, если он взят."""
     qs = qs.order_by("-created_at")[:CANDIDATE_LIMIT]
     items = list(qs)
@@ -269,15 +245,13 @@ def _candidates(qs, product_name, category, label):
 
 def find_matches_for_ad(ad: Ad):
     """Найти совпадения для только что опубликованного объявления."""
-    ad = Ad.objects.select_related("seller", "category").get(pk=ad.pk)
+    ad = Ad.objects.select_related("seller").get(pk=ad.pk)
     candidates = _candidates(
         _prefilter_queryset(
             BuyRequest.objects.filter(status=RequestStatus.ACTIVE),
             ad.product_name,
-            ad.category,
         ).select_related("buyer"),
         ad.product_name,
-        ad.category,
         f"объявление #{ad.pk}",
     )
     results = []
@@ -290,15 +264,13 @@ def find_matches_for_ad(ad: Ad):
 
 def find_matches_for_request(buy_request: BuyRequest):
     """Найти совпадения для только что активированного запроса."""
-    buy_request = BuyRequest.objects.select_related("buyer", "category").get(pk=buy_request.pk)
+    buy_request = BuyRequest.objects.select_related("buyer").get(pk=buy_request.pk)
     candidates = _candidates(
         _prefilter_queryset(
             Ad.objects.filter(status=AdStatus.PUBLISHED),
             buy_request.product_name,
-            buy_request.category,
         ).select_related("seller"),
         buy_request.product_name,
-        buy_request.category,
         f"запрос #{buy_request.pk}",
     )
     results = []

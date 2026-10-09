@@ -10,7 +10,6 @@ from .models import BuyRequest, RequestStatus
 class BuyRequestAdmin(admin.ModelAdmin):
     list_display = (
         "product_name",
-        "category",
         "buyer",
         "volume",
         "unit",
@@ -20,7 +19,7 @@ class BuyRequestAdmin(admin.ModelAdmin):
         "status",
         "created_at",
     )
-    list_filter = ("status", "category", "payment_method", "unit")
+    list_filter = ("status", "payment_method", "unit")
     search_fields = ("product_name", "buyer__username", "contact")
     actions = ["make_active", "make_rejected", "make_archived"]
 

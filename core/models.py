@@ -2,7 +2,6 @@ from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.db import models
-from django.utils.text import slugify
 
 
 class StatusTransitionMixin:
@@ -57,64 +56,6 @@ class Complaint(models.Model):
 
     def __str__(self):
         return f"Жалоба от {self.user_id} на объект #{self.object_id}"
-
-
-class CategoryQuerySet(models.QuerySet):
-    def leaves(self):
-        """Листовые категории (без потомков) — для выпадающих списков форм."""
-        return self.filter(children__isnull=True).select_related("parent", "parent__parent")
-
-
-class Category(models.Model):
-    """
-    Товарная категория (общая для объявлений и запросов), необязательная —
-    сопоставление по названию работает и без неё.
-    """
-
-    objects = CategoryQuerySet.as_manager()
-
-    name = models.CharField("Название", max_length=100, unique=True)
-    slug = models.SlugField("Адресный идентификатор", max_length=120, unique=True)
-    parent = models.ForeignKey(
-        "self",
-        verbose_name="Родительская категория",
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name="children",
-    )
-
-    class Meta:
-        verbose_name = "Категория товара"
-        verbose_name_plural = "Категории товаров"
-        ordering = ["name"]
-
-    def __str__(self):
-        return self.label()
-
-    def label(self):
-        """Название с отступом по глубине вложенности."""
-        prefix = "— " * self.depth()
-        return f"{prefix}{self.name}"
-
-    def depth(self) -> int:
-        depth = 0
-        parent = self.parent
-        while parent is not None and depth < 5:
-            depth += 1
-            parent = parent.parent
-        return depth
-
-    def save(self, *args, **kwargs):
-        if not self.slug:
-            base = slugify(self.name, allow_unicode=True)[:110] or "category"
-            slug = base
-            suffix = 2
-            while Category.objects.filter(slug=slug).exclude(pk=self.pk).exists():
-                slug = f"{base}-{suffix}"
-                suffix += 1
-            self.slug = slug
-        super().save(*args, **kwargs)
 
 
 class AuditLog(models.Model):

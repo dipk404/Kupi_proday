@@ -394,7 +394,6 @@ def detail_specs(obj):
     """
     has_price = hasattr(obj, "price")
     rows = [
-        {"label": "Категория", "value": obj.category or "не указана"},
         {"label": "Объём партии", "value": volume(obj.volume, obj.get_unit_display())},
         {
             "label": "Цена за единицу" if has_price else "Приемлемая цена",

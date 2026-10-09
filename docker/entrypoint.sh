@@ -3,8 +3,8 @@
 # docker/entrypoint.sh — запуск контейнера приложения «Купи-Продай».
 #
 # Последовательность: дождаться готовности MySQL → применить миграции →
-# собрать статику → (необязательно) заполнить категории и демо-данные →
-# передать команду gunicorn. Скрипт не читает и не печатает секреты:
+# собрать статику → (необязательно) загрузить демо-данные → передать
+# команду gunicorn. Скрипт не читает и не печатает секреты:
 # все параметры приходят через переменные окружения.
 set -eu
 
@@ -46,11 +46,6 @@ python manage.py migrate --noinput
 
 echo "[entrypoint] Сборка статики..."
 python manage.py collectstatic --noinput --clear
-
-if [ "${DJANGO_SEED_CATEGORIES:-0}" = "1" ]; then
-    echo "[entrypoint] Наполнение справочника категорий..."
-    python manage.py seed_categories
-fi
 
 if [ "${DJANGO_SEED_DEMO_DATA:-0}" = "1" ]; then
     echo "[entrypoint] Загрузка демонстрационных данных..."

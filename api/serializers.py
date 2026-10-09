@@ -96,7 +96,6 @@ class AdSerializer(serializers.ModelSerializer):
             "id",
             "seller",
             "product_name",
-            "category",
             "volume",
             "unit",
             "price",
@@ -137,7 +136,6 @@ class AdWriteSerializer(serializers.ModelSerializer):
         model = Ad
         fields = (
             "product_name",
-            "category",
             "volume",
             "unit",
             "price",
@@ -171,7 +169,6 @@ class BuyRequestSerializer(serializers.ModelSerializer):
             "id",
             "buyer",
             "product_name",
-            "category",
             "volume",
             "unit",
             "price_min",
@@ -208,7 +205,6 @@ class BuyRequestWriteSerializer(serializers.ModelSerializer):
         model = BuyRequest
         fields = (
             "product_name",
-            "category",
             "volume",
             "unit",
             "price_min",
