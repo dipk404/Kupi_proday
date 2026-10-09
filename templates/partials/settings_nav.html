@@ -1,13 +1,10 @@
 {% comment %}
 Сайдбар раздела «Настройки» — раньше был скопирован в четыре шаблона
 (где-то 2 пункта, где-то 3, подсветка местами захардкожена), а на
-страницах «Активные сессии» и «Резервные коды» его вовсе не было:
-пользователь уходил из сайдбара и не мог вернуться.
+странице «Активные сессии» его вовсе не было: пользователь уходил из
+сайдбара и не мог вернуться.
 
-active_section — какой пункт подсвечен:
-profile | password | sessions | otp.
-Пункт 2FA показывается только администраторам, потому что сами
-страницы 2FA закрыты @admin_required.
+active_section — какой пункт подсвечен: profile | password | sessions.
 {% endcomment %}
 <div class="col-md-3 mb-4">
   <div class="card shadow-sm">
@@ -21,11 +18,6 @@ profile | password | sessions | otp.
       <a href="{% url 'accounts:sessions' %}" class="list-group-item list-group-item-action {% if active_section == 'sessions' %}active{% endif %}">
         Активные сессии
       </a>
-      {% if user.is_admin_role or user.is_superuser %}
-        <a href="{% url 'accounts:otp_setup' %}" class="list-group-item list-group-item-action {% if active_section == 'otp' %}active{% endif %}">
-          Двухфакторный вход
-        </a>
-      {% endif %}
     </div>
   </div>
 </div>

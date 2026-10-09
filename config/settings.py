@@ -73,10 +73,6 @@ INSTALLED_APPS = [
     "deals",  # Сделка
     "axes",  # Защита от brute-force
     "csp",  # Content Security Policy
-    # Двухфакторная аутентификация (TOTP + резервные коды)
-    "django_otp",
-    "django_otp.plugins.otp_totp",
-    "django_otp.plugins.otp_static",
     "django_cleanup.apps.CleanupConfig",  # Автоочистка файлов при удалении объектов
 ]
 
@@ -95,17 +91,9 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
-    # django-otp: подставляет request.user.otp_device и проверяет,
-    # подтверждён ли второй фактор. Работает только после AuthenticationMiddleware.
-    "django_otp.middleware.OTPMiddleware",
     "core.middleware.ApplyPendingContactChangesMiddleware",
     "axes.middleware.AxesMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
-    # Второй фактор для администраторов: требует подтверждённый TOTP и код,
-    # введённый в текущей сессии, до любых административных маршрутов.
-    # Стоит после MessageMiddleware, так как показывает сообщение о
-    # необходимости подтверждения.
-    "core.middleware.AdminTwoFactorEnforcementMiddleware",
     "core.middleware.BannedUserRestrictionMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -316,12 +304,6 @@ CONTENT_SECURITY_POLICY = {
 TURNSTILE_ENABLED = config("TURNSTILE_ENABLED", default=True, cast=bool)
 TURNSTILE_SITE_KEY = config("TURNSTILE_SITE_KEY", default="")
 TURNSTILE_SECRET_KEY = config("TURNSTILE_SECRET_KEY", default="")
-
-# --- Двухфакторная аутентификация (django-otp) --------------------------------
-# Имя сервиса, которое показывает приложение-аутентификатор (Google
-# Authenticator, Яндекс.Ключ и т.п.). Задаётся здесь, чтобы не зависеть от
-# имени проекта на диске.
-OTP_TOTP_ISSUER = config("OTP_TOTP_ISSUER", default="Купи-Продай")
 
 # --- Celery: отправка писем и фоновая очистка ---------------------------------
 # Брокер и хранилище результатов — Redis из docker-compose. Письма вынесены

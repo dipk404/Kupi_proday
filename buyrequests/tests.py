@@ -8,7 +8,6 @@ from django.urls import reverse
 from accounts.models import User
 from core.models import AuditLog, Category, Complaint
 from core.templatetags.ui_tags import status_class
-from core.testing import TwoFactorAdminTestMixin
 from notifications.models import Notification, NotificationType
 
 from .forms import BuyRequestForm
@@ -30,7 +29,7 @@ def make_active_request(buyer, **kwargs):
     return BuyRequest.objects.create(buyer=buyer, **defaults)
 
 
-class RequestModerationPostOnlyTests(TwoFactorAdminTestMixin, TestCase):
+class RequestModerationPostOnlyTests(TestCase):
     """Одобрение/отклонение запроса — только POST."""
 
     def setUp(self):
@@ -397,7 +396,7 @@ def test_already_active_request_is_not_touched(self):
     )
 
 
-class RequestComplaintModerationTests(TwoFactorAdminTestMixin, TestCase):
+class RequestComplaintModerationTests(TestCase):
     """
     «Оставить» снимает жалобу на запрос, но не возвращает архивный или
     отклонённый запрос в работу.

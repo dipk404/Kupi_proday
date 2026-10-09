@@ -35,29 +35,17 @@ from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.views.decorators.http import require_POST
 from django.views.generic import ListView
-from django_otp import login as otp_login
-from django_otp import match_token
-from django_otp.plugins.otp_static.models import StaticDevice, StaticToken
-from django_otp.plugins.otp_totp.models import TOTPDevice
 from django_ratelimit.decorators import ratelimit
 
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
 from core.audit import log_action
-from core.safety import safe_next
 from core.views import PageSizeMixin
 from deals.models import Review
 from notifications.models import Notification, NotificationType
 
 from . import tasks
-from .forms import (
-    RegistrationForm,
-    SellerProfileForm,
-    TOTPDisableForm,
-    TOTPSetupForm,
-    TOTPVerifyForm,
-    UserProfileForm,
-)
+from .forms import RegistrationForm, SellerProfileForm, UserProfileForm
 from .models import BannedContact, User, UserSession
 from .permissions import AdminRequiredMixin, admin_required
 from .sessions import current_session_key, drop_sessions, prune_dead_sessions
@@ -702,163 +690,6 @@ def settings_password_view(request):
         request,
         "accounts/settings_password.html",
         {"form": form, "active_section": "password"},
-    )
-
-
-# ---------------------------------------------------------------------------
-# Двухфакторная аутентификация (TOTP) для администраторов
-# ---------------------------------------------------------------------------
-BACKUP_CODES_COUNT = 10
-
-
-def _qr_svg(config_url):
-    """QR-код в виде инлайнового SVG: не требует Pillow и не подключается
-    к внешним сервисам, поэтому CSP остаётся строгим (img-src 'self' data:)."""
-    import qrcode
-    import qrcode.image.svg
-
-    image = qrcode.make(config_url, image_factory=qrcode.image.svg.SvgImage, box_size=10, border=2)
-    return image.to_string().decode("utf-8")
-
-
-def _get_or_create_totp_device(user):
-    """Незавершённое устройство (confirmed=False) переиспользуется, чтобы
-    при перезаходе на страницу настройки QR-код оставался прежним."""
-    device = TOTPDevice.objects.filter(user=user, confirmed=False).first()
-    if device is None:
-        device = TOTPDevice.objects.create(user=user, name="Аутентификатор", confirmed=False)
-    return device
-
-
-def _generate_backup_codes(user):
-    """Резервные коды: 10 одноразовых строк, показываются пользователю
-    ровно один раз."""
-    device, _ = StaticDevice.objects.get_or_create(user=user, name="Резервные коды")
-    device.token_set.all().delete()
-    tokens = [
-        StaticToken(token=StaticToken.random_token(), device=device)
-        for _ in range(BACKUP_CODES_COUNT)
-    ]
-    StaticToken.objects.bulk_create(tokens)
-    return tokens
-
-
-@login_required
-@admin_required
-def otp_setup_view(request):
-    """Настройка 2FA: QR-код, секретный ключ и подтверждение кодом."""
-    device = _get_or_create_totp_device(request.user)
-    config_url = device.config_url
-
-    if request.method == "POST":
-        form = TOTPSetupForm(request.POST)
-        if form.is_valid():
-            if device.verify_token(form.cleaned_data["token"]):
-                device.confirmed = True
-                device.save(update_fields=["confirmed"])
-                _generate_backup_codes(request.user)
-                log_action(
-                    request,
-                    "otp.setup",
-                    request.user,
-                    method="totp",
-                )
-                messages.success(request, "Двухфакторная аутентификация включена.")
-                return redirect("accounts:otp_codes")
-            form.add_error(
-                "token", "Неверный код. Проверьте время на устройстве и попробуйте снова."
-            )
-    else:
-        form = TOTPSetupForm()
-
-    return render(
-        request,
-        "accounts/otp_setup.html",
-        {
-            "form": form,
-            "device": device,
-            "config_url": config_url,
-            "qr_svg": _qr_svg(config_url),
-            "active_section": "otp",
-        },
-    )
-
-
-@login_required
-@admin_required
-def otp_codes_view(request):
-    """Резервные коды доступны для повторного просмотра: они хранятся в БД
-    и остаются активными до использования."""
-    device = StaticDevice.objects.filter(user=request.user).first()
-    tokens = list(device.token_set.order_by("id")) if device else []
-    return render(
-        request,
-        "accounts/otp_codes.html",
-        {"backup_codes": tokens, "active_section": "otp"},
-    )
-
-
-@login_required
-@admin_required
-def otp_verify_view(request):
-    """Второй фактор при доступе к админке: код TOTP или резервный код."""
-    if request.user.otp_device is not None:
-        return redirect("core:admin_dashboard")
-
-    if request.method == "POST":
-        form = TOTPVerifyForm(request.POST)
-        if form.is_valid():
-            device = match_token(request.user, form.cleaned_data["token"])
-            if device is not None:
-                otp_login(request, device)
-                log_action(
-                    request,
-                    "otp.verify",
-                    request.user,
-                    device=device.model_label(),
-                )
-                messages.success(request, "Второй фактор подтверждён.")
-                return redirect(safe_next(request, reverse("core:admin_dashboard")))
-            form.add_error("token", "Неверный код. Проверьте его или используйте резервный код.")
-    else:
-        form = TOTPVerifyForm()
-
-    return render(
-        request,
-        "accounts/otp_verify.html",
-        {"form": form, "next": request.GET.get("next", "")},
-    )
-
-
-@login_required
-@admin_required
-def otp_disable_view(request):
-    """Отключение 2FA: нужен пароль и действующий код."""
-    device_count = TOTPDevice.objects.filter(user=request.user).count()
-
-    if request.method == "POST":
-        form = TOTPDisableForm(request.POST, user=request.user)
-        if form.is_valid():
-            match = match_token(request.user, form.cleaned_data["token"])
-            if match is None:
-                form.add_error("token", "Неверный код подтверждения.")
-            else:
-                TOTPDevice.objects.filter(user=request.user).delete()
-                StaticDevice.objects.filter(user=request.user).delete()
-                log_action(
-                    request,
-                    "otp.disable",
-                    request.user,
-                )
-                messages.success(request, "Двухфакторная аутентификация отключена.")
-                return redirect("core:admin_dashboard")
-    else:
-        form = TOTPDisableForm(user=request.user)
-
-    return render(
-        request,
-        "accounts/otp_disable.html",
-        {"form": form, "device_count": device_count, "active_section": "otp"},
     )
 
 

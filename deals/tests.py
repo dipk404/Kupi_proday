@@ -11,7 +11,6 @@ from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
 from core.formatting import money
 from core.models import AuditLog, Complaint
-from core.testing import TwoFactorAdminTestMixin
 from matching.models import Match, MatchStatus
 
 from .models import Deal, Review
@@ -239,7 +238,7 @@ class ReviewComplaintTests(TestCase):
         )
 
 
-class ReviewAdminPostOnlyTests(TwoFactorAdminTestMixin, TestCase):
+class ReviewAdminPostOnlyTests(TestCase):
     """Удаление отзывов и снятие жалоб — только POST."""
 
     def setUp(self):
@@ -445,7 +444,7 @@ class ReviewUniqueIndexTests(TestCase):
         self.assertEqual(Review.objects.filter(author=author, target=target).count(), 2)
 
 
-class ReviewOwnershipTests(TwoFactorAdminTestMixin, TestCase):
+class ReviewOwnershipTests(TestCase):
     """
     Чужой отзыв нельзя править, удалять или жаловаться на него; удаление
     администратором доступно только по POST; отзыв на профиль доступен
@@ -642,7 +641,7 @@ class ReviewOwnershipTests(TwoFactorAdminTestMixin, TestCase):
         self.assertEqual(self.client.get(reverse("deals:reported_reviews")).status_code, 200)
 
 
-class ReviewActionsTemplateTests(TwoFactorAdminTestMixin, TestCase):
+class ReviewActionsTemplateTests(TestCase):
     """Общее меню «⋮» и звёзды отзыва (partials/review_actions.html,
     partials/stars.html): набор пунктов зависит от роли зрителя, а оценка
     выводится одним и тем же span во всех списках."""

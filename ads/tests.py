@@ -13,7 +13,6 @@ from PIL import Image
 from accounts.models import User
 from core.models import AuditLog, Category, Complaint
 from core.templatetags.ui_tags import status_class
-from core.testing import TwoFactorAdminTestMixin
 from notifications.models import Notification, NotificationType
 
 from .forms import AdForm
@@ -111,7 +110,7 @@ class AdFavoritesTableTests(TestCase):
         self.assertContains(resp, f'action="{reverse("ads:toggle_favorite", args=[self.ad.pk])}"')
 
 
-class OpenRedirectTests(TwoFactorAdminTestMixin, TestCase):
+class OpenRedirectTests(TestCase):
     """next и HTTP_REFERER валидируются через url_has_allowed_host_and_scheme."""
 
     def setUp(self):
@@ -207,7 +206,7 @@ class AdComplaintTests(TestCase):
         )
 
 
-class AdModerationPostOnlyTests(TwoFactorAdminTestMixin, TestCase):
+class AdModerationPostOnlyTests(TestCase):
     """Одобрение/отклонение объявления — только POST."""
 
     def setUp(self):
@@ -529,7 +528,7 @@ def test_already_published_ad_is_not_touched(self):
     )
 
 
-class AdComplaintModerationTests(TwoFactorAdminTestMixin, TestCase):
+class AdComplaintModerationTests(TestCase):
     """
     Разделение модерации и жалоб: «Оставить» снимает жалобу, но не публикует
     заново архивное или отклонённое объявление.

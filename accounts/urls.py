@@ -39,10 +39,6 @@ urlpatterns = [
     path("profile/delete/", views.profile_delete_view, name="profile_delete"),
     path("settings/", views.settings_view, name="settings"),
     path("settings/password/", views.settings_password_view, name="settings_password"),
-    path("settings/two-factor/", views.otp_setup_view, name="otp_setup"),
-    path("settings/two-factor/verify/", views.otp_verify_view, name="otp_verify"),
-    path("settings/two-factor/codes/", views.otp_codes_view, name="otp_codes"),
-    path("settings/two-factor/disable/", views.otp_disable_view, name="otp_disable"),
     path("settings/sessions/", views.sessions_view, name="sessions"),
     path(
         "settings/sessions/logout-others/",

@@ -32,7 +32,6 @@ from core.templatetags.ui_tags import (
     percentage_tone,
     status_class,
 )
-from core.testing import TwoFactorAdminTestMixin, wrap_force_login
 from core.units import (
     are_compatible,
     convert_price,
@@ -126,7 +125,7 @@ class MatchesCountInMineListsTests(TestCase):
         self.assertEqual(next(o for o in objects if o.pk == second_ad.pk).matches_count, 0)
 
 
-class ListQueryCountTests(TwoFactorAdminTestMixin, TestCase):
+class ListQueryCountTests(TestCase):
     """Число SELECT-запросов на страницах-списках не растёт вместе с числом строк.
 
     Набор данных — 12 объявлений/запросов/совпадений/уведомлений: при N+1
@@ -193,7 +192,7 @@ class ListQueryCountTests(TwoFactorAdminTestMixin, TestCase):
         """Число SELECT-зазросов на странице (без служебных SAVEPOINT/UPDATE сессии)."""
         self.client.force_login(user)
         self.client.get(path)  # прогрев: логин, сессия и кэш уже загружены
-        client = wrap_force_login(self.client_class())
+        client = self.client_class()
         client.force_login(user)
         with CaptureQueriesContext(connection) as ctx:
             resp = client.get(path)
@@ -217,16 +216,13 @@ class ListQueryCountTests(TwoFactorAdminTestMixin, TestCase):
         self.assertEqual(self._selects(reverse("notifications:list"), self.trader), 5)
 
     def test_ad_moderation_list_query_count(self):
-        # 6, а не 5: django_otp.middleware.OTPMiddleware дополнительно
-        # читает подтверждённое устройство из сессии администратора.
-        self.assertEqual(self._selects(reverse("ads:moderation"), self.admin), 6)
+        self.assertEqual(self._selects(reverse("ads:moderation"), self.admin), 5)
 
     def test_archive_query_count(self):
         self.assertEqual(self._selects(reverse("core:archive"), self.trader), 6)
 
     def test_user_list_query_count(self):
-        # +1 SELECT: проверка второго фактора администратора (см. выше).
-        self.assertEqual(self._selects(reverse("accounts:user_list"), self.admin), 6)
+        self.assertEqual(self._selects(reverse("accounts:user_list"), self.admin), 5)
 
 
 class UnitConversionTests(TestCase):
@@ -317,7 +313,7 @@ class SeedCategoriesCommandTests(TestCase):
         self.assertEqual(first, second)
 
 
-class AuditLogTests(TwoFactorAdminTestMixin, TestCase):
+class AuditLogTests(TestCase):
     """Журнал действий: запись создаётся, страница доступна администратору."""
 
     def setUp(self):
@@ -457,7 +453,7 @@ class AuditLogTests(TwoFactorAdminTestMixin, TestCase):
         self.assertNotContains(change, 'name="action"')
 
 
-class BannedUserRestrictionMiddlewareTests(TwoFactorAdminTestMixin, TestCase):
+class BannedUserRestrictionMiddlewareTests(TestCase):
     """
     BannedUserRestrictionMiddleware: бан (banned_until) и блокировка
     (is_blocked) закрывают весь сайт, кроме главной, уведомлений и выхода,
@@ -613,7 +609,7 @@ class UiTagsTests(SimpleTestCase):
         self.assertEqual(percentage_class(50), "text-bg-warning")
 
 
-class StatusBadgeRenderingTests(TwoFactorAdminTestMixin, TestCase):
+class StatusBadgeRenderingTests(TestCase):
     """Все страницы со статусными бейджами рендерятся и берут цвет из словаря."""
 
     @classmethod
@@ -863,7 +859,7 @@ class SectionLabelPartialTests(TestCase):
         self.assertContains(resp, '<p class="text-uppercase text-muted small mb-2">Отзывы</p>')
 
 
-class SectionHeadingPartialTests(TwoFactorAdminTestMixin, TestCase):
+class SectionHeadingPartialTests(TestCase):
     """Подзаголовки разделов выводятся общим partials/section_heading.html."""
 
     @classmethod
@@ -955,7 +951,7 @@ class ArchiveSectionsTests(TestCase):
         self.assertEqual(titles, ["Завершённые сделки"])
 
 
-class AdminDashboardGroupsTests(TwoFactorAdminTestMixin, TestCase):
+class AdminDashboardGroupsTests(TestCase):
     """Панель администратора: показатели сгруппированы, очереди подсвечены."""
 
     @classmethod
@@ -1055,7 +1051,7 @@ class ContactCellRuleTests(TestCase):
         self.assertIn("—", html)
 
 
-class ConfirmPageLayoutTests(TwoFactorAdminTestMixin, TestCase):
+class ConfirmPageLayoutTests(TestCase):
     """
     Страницы подтверждения удаления рисуются одним шаблоном.
 
@@ -1122,7 +1118,7 @@ class ConfirmPageLayoutTests(TwoFactorAdminTestMixin, TestCase):
                 self.assertContains(resp, 'type="hidden" name="next" value="/')
 
 
-class ModerationTableTests(TwoFactorAdminTestMixin, TestCase):
+class ModerationTableTests(TestCase):
     """Очереди модерации: одна таблица, локализованные числа, ссылка на заявку."""
 
     def setUp(self):
@@ -1248,7 +1244,7 @@ class DetailSpecsTests(TestCase):
                 self.assertIn("Дата размещения", body)
 
 
-class AdminDeleteModalTests(TwoFactorAdminTestMixin, TestCase):
+class AdminDeleteModalTests(TestCase):
     """Модалка удаления: одна на админа и ничего для всех остальных."""
 
     @classmethod
@@ -1673,7 +1669,7 @@ class EntityFormTests(TestCase):
         self.assertContains(resp, f'href="{reverse("buyrequests:my_requests")}"')
 
 
-class TableEmptyRowTests(TwoFactorAdminTestMixin, TestCase):
+class TableEmptyRowTests(TestCase):
     """Строка «пусто» общая для табличных списков (partials/table_empty.html)."""
 
     @classmethod
@@ -1714,7 +1710,7 @@ class TableEmptyRowTests(TwoFactorAdminTestMixin, TestCase):
                 self.assertContains(resp, 'class="text-center text-muted py-4"')
 
 
-class CardTablePartialTests(TwoFactorAdminTestMixin, TestCase):
+class CardTablePartialTests(TestCase):
     """Таблицы избранного и модерации используют общий каркас card_table.html."""
 
     @classmethod
@@ -1826,7 +1822,7 @@ class EntityListLayoutTests(TestCase):
         self.assertContains(resp, "На модерации")
 
 
-class TablePageLayoutTests(TwoFactorAdminTestMixin, TestCase):
+class TablePageLayoutTests(TestCase):
     """Каркас страницы со списком-таблицей общий для админских и пользовательских списков."""
 
     @classmethod
@@ -1869,7 +1865,7 @@ class TablePageLayoutTests(TwoFactorAdminTestMixin, TestCase):
         self.assertTemplateUsed(resp, "partials/filter_card.html")
 
 
-class ModalPartialsTests(TwoFactorAdminTestMixin, TestCase):
+class ModalPartialsTests(TestCase):
     """Крестик и кнопка «Отмена» в модалках выводятся общими партиалами."""
 
     @classmethod
@@ -1911,7 +1907,7 @@ class ModalPartialsTests(TwoFactorAdminTestMixin, TestCase):
         self.assertTemplateUsed(resp, "partials/modal.html")
 
 
-class FilterCardTests(TwoFactorAdminTestMixin, TestCase):
+class FilterCardTests(TestCase):
     """Общая карточка GET-фильтра для админских списков (partials/filter_card.html)."""
 
     @classmethod
