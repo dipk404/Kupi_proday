@@ -15,7 +15,6 @@ omit =
     */admin.py
     manage.py
     config/wsgi.py
-    config/asgi.py
     config/urls.py
     */apps.py
 
