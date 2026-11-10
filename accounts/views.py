@@ -662,6 +662,17 @@ def confirm_contact_change_view(request, payload):
     if user is None or not user.pending_email or user.pending_email.lower() != new_email.lower():
         return render(request, "accounts/confirm_contact_invalid.html")
 
+    taken = (
+        User.objects.filter(email__iexact=user.pending_email).exclude(pk=user.pk).exists()
+        or BannedContact.objects.filter(email__iexact=user.pending_email).exists()
+    )
+    if taken:
+        user.pending_email = ""
+        if not user.pending_phone:
+            user.pending_change_requested_at = None
+        user.save(update_fields=["pending_email", "pending_change_requested_at"])
+        return render(request, "accounts/confirm_contact_invalid.html")
+
     old_email = user.email
     user.email = user.pending_email
     user.pending_email = ""

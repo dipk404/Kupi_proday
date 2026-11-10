@@ -151,7 +151,13 @@ class AdUpdateView(AdOwnerMixin, UpdateView):
         # После правки объявление снова уходит на модерацию.
         form.instance.status = AdStatus.MODERATION
         messages.success(self.request, "Изменения сохранены и отправлены на модерацию.")
-        return super().form_valid(form)
+        response = super().form_valid(form)
+        notify_admins(
+            notif_type=NotificationType.NEW_AD_PENDING,
+            text=f"Объявление «{self.object.product_name}» изменено и ожидает модерации.",
+            ad=self.object,
+        )
+        return response
 
 
 class AdDeleteView(OwnerOrAdminRequiredMixin, SafeNextDeleteViewMixin, DeleteView):

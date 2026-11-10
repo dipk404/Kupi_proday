@@ -222,4 +222,10 @@ class BuyRequestWriteSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"status": "Запрос публикуется только после модерации."}
             )
+        price_min = attrs.get("price_min", getattr(self.instance, "price_min", None))
+        price_max = attrs.get("price_max", getattr(self.instance, "price_max", None))
+        if price_min is not None and price_max is not None and price_max < price_min:
+            raise serializers.ValidationError(
+                {"price_max": "Поле «Приемлемая цена до» не может быть меньше «от»."}
+            )
         return attrs

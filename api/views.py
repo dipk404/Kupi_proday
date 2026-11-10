@@ -22,6 +22,8 @@ from rest_framework.views import APIView
 
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
+from notifications.models import NotificationType
+from notifications.services import notify_admins
 
 from .permissions import OwnerWriteAccess, PublicReadOnly
 from .serializers import (
@@ -102,6 +104,11 @@ class MyAdListCreateView(generics.ListCreateAPIView):
         serializer.is_valid(raise_exception=True)
         # Статус всегда модерация: мимо неё объявление не публикуется.
         ad = serializer.save(seller=request.user, status=AdStatus.MODERATION)
+        notify_admins(
+            notif_type=NotificationType.NEW_AD_PENDING,
+            text=f"Новое объявление «{ad.product_name}» ожидает модерации.",
+            ad=ad,
+        )
         return Response(
             AdSerializer(ad, context={"request": request}).data, status=status.HTTP_201_CREATED
         )
@@ -128,6 +135,11 @@ class AdOwnerDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         # Правка не возвращает объявление в публикацию: к модерации заново.
         ad = serializer.save(seller=request.user, status=AdStatus.MODERATION)
+        notify_admins(
+            notif_type=NotificationType.NEW_AD_PENDING,
+            text=f"Объявление «{ad.product_name}» изменено и ожидает модерации.",
+            ad=ad,
+        )
         return Response(AdSerializer(ad, context={"request": request}).data)
 
     @extend_schema(request=None, responses={204: None})
@@ -185,6 +197,11 @@ class MyBuyRequestListCreateView(generics.ListCreateAPIView):
         serializer = BuyRequestWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         buy_request = serializer.save(buyer=request.user, status=RequestStatus.MODERATION)
+        notify_admins(
+            notif_type=NotificationType.NEW_REQUEST_PENDING,
+            text=f"Новый запрос «{buy_request.product_name}» ожидает модерации.",
+            buy_request=buy_request,
+        )
         return Response(
             BuyRequestSerializer(buy_request, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
@@ -211,6 +228,11 @@ class BuyRequestOwnerDetailView(APIView):
         serializer = BuyRequestWriteSerializer(buy_request, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         buy_request = serializer.save(buyer=request.user, status=RequestStatus.MODERATION)
+        notify_admins(
+            notif_type=NotificationType.NEW_REQUEST_PENDING,
+            text=f"Запрос «{buy_request.product_name}» изменён и ожидает модерации.",
+            buy_request=buy_request,
+        )
         return Response(BuyRequestSerializer(buy_request, context={"request": request}).data)
 
     @extend_schema(request=None, responses={204: None})

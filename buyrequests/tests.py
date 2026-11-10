@@ -486,6 +486,17 @@ class RequestIdorAndOwnershipTests(TestCase):
         self.assertEqual(self.req.product_name, "Яблоки оптом")
         self.assertEqual(self.req.status, RequestStatus.MODERATION)
 
+    def test_owner_edit_notifies_admin(self):
+        self.client.force_login(self.buyer)
+        self.client.post(reverse("buyrequests:edit", args=[self.req.pk]), self._edit_payload())
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.admin,
+                notif_type=NotificationType.NEW_REQUEST_PENDING,
+                buy_request=self.req,
+            ).exists()
+        )
+
     def test_stranger_cannot_delete(self):
         self.client.force_login(self.stranger)
         resp = self.client.post(reverse("buyrequests:delete", args=[self.req.pk]))

@@ -631,6 +631,17 @@ class AdIdorAndOwnershipTests(TestCase):
         self.assertEqual(self.ad.status, AdStatus.MODERATION)
         self.assertEqual(self.ad.product_name, "Яблоки Фуджи новый урожай")
 
+    def test_owner_post_edit_notifies_admin(self):
+        self.client.force_login(self.seller)
+        self.client.post(reverse("ads:edit", args=[self.ad.pk]), self._edit_payload())
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.admin,
+                notif_type=NotificationType.NEW_AD_PENDING,
+                ad=self.ad,
+            ).exists()
+        )
+
     def test_anonymous_cannot_edit(self):
         # ObjectOwnerRequiredMixin поднимает PermissionDenied и для анонимов.
         resp = self.client.get(reverse("ads:edit", args=[self.ad.pk]))

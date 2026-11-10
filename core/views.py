@@ -55,7 +55,7 @@ class PageSizeMixin:
     def get_page_size(self):
         try:
             size = int(self.request.GET.get("page_size", self.DEFAULT_PAGE_SIZE))
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             size = self.DEFAULT_PAGE_SIZE
         return size if size in self.PAGE_SIZES else self.DEFAULT_PAGE_SIZE
 

@@ -141,6 +141,13 @@ class MatchConfirmTwoSideTests(TestCase):
         self.assertFalse(Deal.objects.filter(match=self.match).exists())
         self.assertEqual(Notification.objects.filter(user=self.buyer).count(), 1)
 
+    def test_first_confirm_notifies_other_side_with_correct_text(self):
+        self.client.force_login(self.seller)
+        self.client.post(self.confirm_url)
+        text = Notification.objects.filter(user=self.buyer).latest("created_at").text
+        self.assertIn("Вторая сторона подтвердила сделку", text)
+        self.assertNotIn("Рада", text)
+
     def test_second_confirm_creates_partial_deal(self):
         self.client.force_login(self.seller)
         self.client.post(self.confirm_url)
@@ -422,6 +429,17 @@ class PartialDealTests(TestCase):
         self.client.post(self.url)
         self.client.force_login(self.req.buyer)
         return self.client.post(self.url)
+
+    def test_deal_message_uses_project_number_format(self):
+        self.client.force_login(self.ad.seller)
+        self.client.post(self.url)
+        self.client.force_login(self.req.buyer)
+        resp = self.client.post(self.url, follow=True)
+        text = " ".join(str(m) for m in resp.context["messages"])
+        self.assertIn("Сделка подтверждена", text)
+        self.assertIn("60,000 кг", text)
+        self.assertIn("3000,00 руб.", text)
+        self.assertNotIn("00000", text)
 
     def test_ad_exhausted_is_archived_and_request_is_reduced(self):
         self.ad.volume = Decimal("60")

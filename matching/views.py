@@ -259,7 +259,7 @@ def confirm_match_view(request, pk, match):
             if ad_left > 0:
                 ad.volume = ad_left
                 ad.save(update_fields=["volume", "updated_at"])
-                ad_left_text = f"в объявлении осталось {ad_left} {ad.get_unit_display()}"
+                ad_left_text = f"в объявлении осталось {volume(ad_left, ad.get_unit_display())}"
             else:
                 ad.archive()
                 ad_left_text = "объявление исчерпано и перенесено в архив"
@@ -271,7 +271,7 @@ def confirm_match_view(request, pk, match):
                 buy_request.save(update_fields=["volume", "updated_at"])
                 request_left_text = (
                     f"по запросу осталось требовать "
-                    f"{buy_request.volume} {buy_request.get_unit_display()}"
+                    f"{volume(buy_request.volume, buy_request.get_unit_display())}"
                 )
             else:
                 buy_request.archive()
@@ -282,20 +282,17 @@ def confirm_match_view(request, pk, match):
                 requests_count=F("requests_count") + 1
             )
 
+            summary = (
+                f"Сделка подтверждена: {volume(deal.volume, deal.get_unit_display())} "
+                f"на {money(deal.amount)} {ad_left_text}, {request_left_text}."
+            )
             Notification.objects.create(
                 user=other_user,
                 match=locked,
                 notif_type=NotificationType.DEAL_CONFIRMED,
-                text=(
-                    f"Сделка подтверждена: {deal.volume} {deal.get_unit_display()} "
-                    f"на {deal.amount} руб. {ad_left_text}, {request_left_text}."
-                ),
+                text=summary,
             )
-            messages.success(
-                request,
-                f"Сделка подтверждена: {deal.volume} {deal.get_unit_display()} "
-                f"на {deal.amount} руб. {ad_left_text}, {request_left_text}.",
-            )
+            messages.success(request, summary)
 
             # Остатки изменились — пересчитываем проценты в остальных открытых
             # парах этих объектов и закрываем пары с нулевым объёмом.
@@ -310,8 +307,7 @@ def confirm_match_view(request, pk, match):
                 match=locked,
                 notif_type=NotificationType.DEAL_CONFIRMED,
                 text=(
-                    "Рада сделки подтверждена второй стороной. "
-                    "Подтвердите сделку, чтобы зафиксировать объём."
+                    "Вторая сторона подтвердила сделку. Подтвердите её, чтобы зафиксировать объём."
                 ),
             )
             messages.info(

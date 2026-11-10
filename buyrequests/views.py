@@ -143,7 +143,13 @@ class BuyRequestUpdateView(RequestOwnerMixin, UpdateView):
     def form_valid(self, form):
         form.instance.status = RequestStatus.MODERATION
         messages.success(self.request, "Изменения сохранены и отправлены на модерацию.")
-        return super().form_valid(form)
+        response = super().form_valid(form)
+        notify_admins(
+            notif_type=NotificationType.NEW_REQUEST_PENDING,
+            text=f"Запрос «{self.object.product_name}» изменён и ожидает модерации.",
+            buy_request=self.object,
+        )
+        return response
 
 
 class BuyRequestDeleteView(OwnerOrAdminRequiredMixin, SafeNextDeleteViewMixin, DeleteView):

@@ -27,6 +27,7 @@ from django.urls import reverse
 from accounts.models import User
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
+from notifications.models import Notification, NotificationType
 
 
 def make_user(username="user", email=None, password="AlicePass123!", **kwargs):
@@ -628,3 +629,117 @@ class ApiRootTests(ApiTestMixin, TestCase):
             with self.subTest(url=url):
                 # reverse() с request= отдаёт абсолютный URL — разбираем путь.
                 self.assertTrue(resolve(urlparse(url).path))
+
+
+class BuyRequestPriceRangeApiTests(ApiTestMixin, TestCase):
+    """Цена «до» не может быть меньше цены «от»: 400 вместо 500."""
+
+    payload = {
+        "product_name": "Мука",
+        "volume": "5.000",
+        "unit": "kg",
+        "price_min": "100.00",
+        "price_max": "300.00",
+        "payment_method": "cash",
+        "contact": "buyer@test.local",
+    }
+
+    def setUp(self):
+        super().setUp()
+        self.buyer = make_user("buyer")
+        self.client.force_login(self.buyer)
+
+    def test_create_with_inverted_range_is_rejected(self):
+        resp = self.client.post(
+            reverse("api:my-request-list"),
+            {**self.payload, "price_min": "90.00", "price_max": "70.00"},
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("price_max", resp.data["errors"])
+        self.assertFalse(BuyRequest.objects.filter(buyer=self.buyer).exists())
+
+    def test_patch_price_max_below_saved_min_is_rejected(self):
+        obj = make_request(self.buyer, status=RequestStatus.MODERATION)  # 100–300
+        resp = self.client.patch(
+            reverse("api:my-request-detail", args=[obj.pk]),
+            data=json.dumps({"price_max": "50.00"}),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 400)
+        obj.refresh_from_db()
+        self.assertEqual(obj.price_max, Decimal("300.00"))
+
+    def test_valid_range_still_works(self):
+        resp = self.client.post(reverse("api:my-request-list"), self.payload)
+        self.assertEqual(resp.status_code, 201)
+
+
+class AdminNotifiedOnModerationTests(ApiTestMixin, TestCase):
+    """Любая отправка на модерацию уведомляет администратора."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin = make_user("boss", role=User.Role.ADMIN)
+        self.owner = make_user("owner")
+        self.client.force_login(self.owner)
+
+    def _pending(self):
+        return Notification.objects.filter(
+            user=self.admin,
+            notif_type__in=[NotificationType.NEW_AD_PENDING, NotificationType.NEW_REQUEST_PENDING],
+        ).count()
+
+    def test_api_create_ad(self):
+        before = self._pending()
+        resp = self.client.post(
+            reverse("api:my-ad-list"),
+            {
+                "product_name": "Пшеница",
+                "volume": "10.000",
+                "unit": "kg",
+                "price": "250.00",
+                "payment_method": "cash",
+                "contact": "+375291112233",
+            },
+        )
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(self._pending(), before + 1)
+
+    def test_api_patch_ad(self):
+        ad = make_ad(self.owner, status=AdStatus.PUBLISHED)
+        before = self._pending()
+        resp = self.client.patch(
+            reverse("api:my-ad-detail", args=[ad.pk]),
+            data=json.dumps({"price": "300.00"}),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(self._pending(), before + 1)
+
+    def test_api_create_request(self):
+        before = self._pending()
+        resp = self.client.post(
+            reverse("api:my-request-list"),
+            {
+                "product_name": "Мука",
+                "volume": "5.000",
+                "unit": "kg",
+                "price_min": "100.00",
+                "price_max": "300.00",
+                "payment_method": "cash",
+                "contact": "buyer@test.local",
+            },
+        )
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(self._pending(), before + 1)
+
+    def test_api_patch_request(self):
+        request_obj = make_request(self.owner, status=RequestStatus.ACTIVE)
+        before = self._pending()
+        resp = self.client.patch(
+            reverse("api:my-request-detail", args=[request_obj.pk]),
+            data=json.dumps({"price_max": "350.00"}),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(self._pending(), before + 1)

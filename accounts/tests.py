@@ -2166,3 +2166,34 @@ class ManualFieldPartialTests(TestCase):
         self.assertTemplateUsed(resp, "partials/manual_field.html")
         self.assertContains(resp, "<textarea")
         self.assertContains(resp, 'name="reason"')
+
+
+class ContactChangeTakenEmailTests(TestCase):
+    """Адрес заняли между запросом смены и переходом по ссылке."""
+
+    def test_confirm_when_email_taken_meanwhile(self):
+        user = User.objects.create_user(
+            username="alice",
+            email="alice@old.local",
+            password="AlicePass123!",
+            first_name="Алиса",
+            phone="+375290000001",
+            email_confirmed=True,
+        )
+        self.client.force_login(user)
+        self.client.post(
+            reverse("accounts:settings"),
+            {
+                "first_name": "Алиса",
+                "email": "alice@new.local",
+                "phone": "+375290000001",
+                "password": "AlicePass123!",
+            },
+        )
+        url = _extract_confirm_url(mail.outbox[0])
+        User.objects.create_user(username="bob", email="alice@new.local", password="BobPass123!")
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Ссылка недействительна или устарела")
+        user.refresh_from_db()
+        self.assertEqual(user.email, "alice@old.local")
