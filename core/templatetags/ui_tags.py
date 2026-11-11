@@ -79,7 +79,7 @@ def percentage_tone(value):
     """Цвет Bootstrap (success/warning/danger) для процента совпадения."""
     try:
         percent = float(value)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return FALLBACK_PERCENTAGE_TONE
     for threshold, tone in PERCENTAGE_CLASSES:
         if percent >= threshold:

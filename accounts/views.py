@@ -122,7 +122,7 @@ def register_view(request):
 def confirm_email_view(request, uidb64, token):
     try:
         uid = urlsafe_base64_decode(uidb64).decode()
-    except TypeError, ValueError, OverflowError:
+    except (TypeError, ValueError, OverflowError):
         uid = None
 
     user = User.objects.filter(pk=uid).first() if uid else None
@@ -398,7 +398,7 @@ def user_ban_view(request, pk):
         else:
             try:
                 days = int(request.POST.get("days", 0))
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 days = 0
             if days <= 0:
                 messages.error(request, "Укажите положительное число дней.")
@@ -675,7 +675,7 @@ def confirm_contact_change_view(request, payload):
         )
         user_pk, new_email = unsigned.rsplit("|", 1)
         user = User.objects.filter(pk=user_pk).first()
-    except BadSignature, SignatureExpired, ValueError, TypeError, UnicodeDecodeError:
+    except (BadSignature, SignatureExpired, ValueError, TypeError, UnicodeDecodeError):
         user = None
 
     if user is None or not user.pending_email or user.pending_email.lower() != new_email.lower():
