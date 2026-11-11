@@ -49,6 +49,18 @@ class CelerySettingsTests(TestCase):
                 self.assertEqual(task.max_retries, tasks.EMAIL_MAX_RETRIES)
                 self.assertGreater(task.retry_backoff, 0)
 
+    def test_broker_outage_does_not_block_business_operations(self):
+        from django.conf import settings
+
+        self.assertFalse(settings.CELERY_TASK_PUBLISH_RETRY)
+        self.assertTrue(settings.CELERY_TASK_IGNORE_RESULT)
+        self.assertLessEqual(settings.CELERY_BROKER_SOCKET_TIMEOUT, 0.5)
+        self.assertLessEqual(settings.CELERY_BROKER_CONNECTION_TIMEOUT, 0.5)
+        transport_options = settings.CELERY_BROKER_TRANSPORT_OPTIONS
+        self.assertLessEqual(transport_options["socket_connect_timeout"], 0.5)
+        self.assertLessEqual(transport_options["socket_timeout"], 0.5)
+        self.assertEqual(transport_options["max_retries"], 0)
+
     def test_cleanup_is_scheduled_daily(self):
         from django.conf import settings
 

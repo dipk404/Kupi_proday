@@ -55,7 +55,7 @@ class PageSizeMixin:
     def get_page_size(self):
         try:
             size = int(self.request.GET.get("page_size", self.DEFAULT_PAGE_SIZE))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             size = self.DEFAULT_PAGE_SIZE
         return size if size in self.PAGE_SIZES else self.DEFAULT_PAGE_SIZE
 
@@ -144,7 +144,13 @@ class FilterListView(LoginRequiredMixin, PageSizeMixin, ListView):
         ctx["mine"] = getattr(self, "show_mine", False)
         ctx["status_filter"] = getattr(self, "status_filter", self.default_status)
         if self.filter_form_class is not None:
-            ctx["filter_form"] = getattr(self, "filter_form", self.filter_form_class())
+            form = getattr(self, "filter_form", self.filter_form_class())
+            ctx["filter_form"] = form
+            # Блок фильтров принудительно разворачивается, если в GET есть
+            # хотя бы одно непустое значение поля фильтра.
+            ctx["filters_active"] = any(
+                form[name].value() not in (None, "") for name in form.fields
+            )
         if self.list_url_name is not None:
             ctx["list_url"] = reverse(self.list_url_name)
         return ctx
@@ -357,8 +363,6 @@ def home_view(request):
         return redirect(url)
 
     context = {
-        "active_ads_count": Ad.objects.filter(status=AdStatus.PUBLISHED).count(),
-        "active_requests_count": BuyRequest.objects.filter(status=RequestStatus.ACTIVE).count(),
         "payment_methods": PaymentMethod.choices,
     }
     return render(request, "core/home.html", context)
@@ -729,6 +733,7 @@ class AuditLogListView(AdminRequiredMixin, PageSizeMixin, ListView):
                 "maxlength": 64,
             },
         ]
+        ctx["filters_active"] = any(field.get("value") for field in ctx["filter_fields"])
         ctx["filter_submit_label"] = "Применить"
         ctx["filter_submit_col"] = "col-md-2"
         ctx["filter_reset_url"] = reverse("core:audit_log")

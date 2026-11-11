@@ -9,6 +9,7 @@ from datetime import timedelta
 from decimal import Decimal
 from unittest import mock
 
+from django.contrib.staticfiles import finders
 from django.core.cache import cache
 from django.db import DatabaseError, connection
 from django.template.loader import render_to_string
@@ -1533,7 +1534,7 @@ class ListObjectActionsTests(TestCase):
     def test_other_user_sees_favorite_action_on_public_lists(self):
         self.client.force_login(self.other)
         resp = self.client.get(reverse("ads:list"))
-        self.assertContains(resp, "☆ В избранное")
+        self.assertContains(resp, 'aria-label="В избранное"')
         self.assertContains(resp, f'action="{reverse("ads:toggle_favorite", args=[self.ad.pk])}"')
         resp = self.client.get(reverse("buyrequests:list"))
         self.assertContains(
@@ -1558,7 +1559,7 @@ class FavoriteButtonPartialTests(TestCase):
         self.client.force_login(self.viewer)
         resp = self.client.get(reverse("ads:list"))
         self.assertTemplateUsed(resp, "partials/favorite_button.html")
-        self.assertContains(resp, "☆ В избранное")
+        self.assertContains(resp, 'aria-label="В избранное"')
 
     def test_favorites_table_uses_shared_partial_with_remove_label(self):
         self.client.force_login(self.viewer)
@@ -1736,13 +1737,22 @@ class EntityListLayoutTests(TestCase):
             password="ListPass123!",
             first_name="Пользователь",
         )
+        cls.viewer = User.objects.create_user(
+            username="list_viewer",
+            email="list_viewer@test.local",
+            password="ListPass123!",
+        )
+        cls.ad = make_ad(cls.user, name="Яблоки Антоновка")
+        cls.ad.image = "ads/apples.jpg"
+        cls.ad.save(update_fields=["image"])
+        cls.buy_request = make_request(cls.user, name="Груши Лесная")
 
     def test_ad_list_uses_shared_layout(self):
         self.client.force_login(self.user)
         resp = self.client.get(reverse("ads:list"))
         self.assertEqual(resp.status_code, 200)
         self.assertTemplateUsed(resp, "partials/entity_list.html")
-        self.assertTemplateUsed(resp, "partials/table_page.html")
+        self.assertTemplateUsed(resp, "partials/card_page.html")
         self.assertContains(resp, "Предложения продавцов")
 
     def test_request_list_uses_shared_layout(self):
@@ -1750,7 +1760,7 @@ class EntityListLayoutTests(TestCase):
         resp = self.client.get(reverse("buyrequests:list"))
         self.assertEqual(resp.status_code, 200)
         self.assertTemplateUsed(resp, "partials/entity_list.html")
-        self.assertTemplateUsed(resp, "partials/table_page.html")
+        self.assertTemplateUsed(resp, "partials/card_page.html")
         self.assertContains(resp, "Запросы покупателей")
 
     def test_my_lists_show_status_tabs(self):
@@ -1761,6 +1771,31 @@ class EntityListLayoutTests(TestCase):
         resp = self.client.get(reverse("buyrequests:my_requests"))
         self.assertTemplateUsed(resp, "partials/status_tabs.html")
         self.assertContains(resp, "На модерации")
+
+    def test_ad_card_has_photo_and_detail_link(self):
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("ads:list"))
+        self.assertTemplateUsed(resp, "partials/listing_card.html")
+        self.assertContains(
+            resp,
+            'class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3"',
+        )
+        self.assertContains(resp, f'href="{reverse("ads:detail", args=[self.ad.pk])}"')
+        self.assertContains(resp, self.ad.image.url)
+        self.assertContains(resp, "stretched-link")
+
+    def test_request_card_uses_placeholder(self):
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("buyrequests:list"))
+        self.assertTemplateUsed(resp, "partials/listing_card.html")
+        self.assertContains(resp, 'listing-card-placeholder">Запрос')
+
+    def test_card_favorite_is_post_form_to_toggle(self):
+        self.client.force_login(self.viewer)
+        resp = self.client.get(reverse("ads:list"))
+        self.assertContains(resp, 'aria-label="В избранное"')
+        self.assertContains(resp, f'action="{reverse("ads:toggle_favorite", args=[self.ad.pk])}"')
+        self.assertContains(resp, "card-favorite")
 
 
 class TablePageLayoutTests(TestCase):
@@ -1848,6 +1883,15 @@ class ModalPartialsTests(TestCase):
         self.assertTemplateUsed(resp, "partials/modal.html")
 
 
+class ModalDragResizeAssetTests(TestCase):
+    """Перемещение/растягивание модалок подключается внешним скриптом (CSP)."""
+
+    def test_base_includes_modal_drag_resize_script(self):
+        resp = self.client.get(reverse("core:home"))
+        self.assertContains(resp, "js/modal-drag-resize.js")
+        self.assertIsNotNone(finders.find("js/modal-drag-resize.js"))
+
+
 class FilterCardTests(TestCase):
     """Общая карточка GET-фильтра для админских списков (partials/filter_card.html)."""
 
@@ -1874,3 +1918,185 @@ class FilterCardTests(TestCase):
         self.assertTemplateUsed(resp, "partials/filter_card.html")
         self.assertContains(resp, 'id="id_actor"')
         self.assertContains(resp, 'value="someone"')
+
+
+class CollapsibleFiltersTests(TestCase):
+    """Блок фильтров сворачивается, но при активном фильтре остаётся раскрытым."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.trader = User.objects.create_user(
+            username="collapse_trader",
+            email="collapse_trader@test.local",
+            password="CollapsePass123!",
+            first_name="Продавец",
+        )
+        cls.admin = User.objects.create_superuser(
+            username="collapse_admin",
+            email="collapse_admin@test.local",
+            password="CollapsePass123!",
+        )
+        make_ad(cls.trader, name="Яблоки сорт Фуджи")
+
+    def setUp(self):
+        self.client.force_login(self.trader)
+
+    def test_filter_bar_is_expanded_by_default(self):
+        resp = self.client.get(reverse("ads:list"))
+        self.assertContains(resp, 'data-bs-toggle="collapse"')
+        self.assertContains(resp, 'aria-expanded="true"')
+        self.assertContains(resp, 'aria-controls="filterBarBody"')
+        self.assertContains(resp, 'class="collapse show"')
+        self.assertNotContains(resp, 'data-filters-lock-expanded="1"')
+        self.assertContains(resp, "js/filters.js")
+
+    def test_filter_bar_stays_expanded_when_filter_is_active(self):
+        resp = self.client.get(reverse("ads:list"), {"product": "Яблоки"})
+        self.assertContains(resp, 'data-filters-lock-expanded="1"')
+
+    def test_filter_bar_stays_expanded_when_form_has_errors(self):
+        resp = self.client.get(reverse("ads:list"), {"price_from": "не-цена"})
+        self.assertContains(resp, 'data-filters-lock-expanded="1"')
+
+    def test_filter_card_collapse_and_active_state(self):
+        self.client.force_login(self.admin)
+        plain = self.client.get(reverse("accounts:user_list"))
+        self.assertContains(plain, 'aria-controls="filterCardBody"')
+        self.assertContains(plain, "js/filters.js")
+        self.assertNotContains(plain, 'data-filters-lock-expanded="1"')
+
+        active = self.client.get(reverse("accounts:user_list"), {"q": "abc"})
+        self.assertContains(active, 'data-filters-lock-expanded="1"')
+
+    def test_filters_script_exists_in_static(self):
+        self.assertIsNotNone(finders.find("js/filters.js"))
+
+
+class FoundCountAndHomeTests(TestCase):
+    """Счётчики убраны с главной, «Найдено: N» показывается только с фильтром."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.trader = User.objects.create_user(
+            username="found_trader",
+            email="found_trader@test.local",
+            password="FoundPass123!",
+            first_name="Продавец",
+        )
+        make_ad(cls.trader, name="Яблоки сорт Фуджи")
+        make_request(cls.trader, name="Яблоки оптом")
+
+    def setUp(self):
+        self.client.force_login(self.trader)
+
+    def test_home_has_no_counter_row(self):
+        resp = self.client.get(reverse("core:home"))
+        self.assertNotContains(resp, "Предложений активных")
+        self.assertNotContains(resp, "Запросов активных")
+
+    def test_lists_without_filter_have_no_found_count(self):
+        for url in (reverse("ads:list"), reverse("buyrequests:list")):
+            with self.subTest(url=url):
+                resp = self.client.get(url)
+                self.assertNotContains(resp, "Найдено:")
+
+    def test_ad_list_with_filter_shows_found_count(self):
+        resp = self.client.get(reverse("ads:list"), {"product": "Яблоки"})
+        self.assertContains(resp, "Найдено: <strong>1</strong>")
+
+    def test_request_list_with_filter_shows_found_count(self):
+        resp = self.client.get(reverse("buyrequests:list"), {"payment_method": "cash"})
+        self.assertContains(resp, "Найдено: <strong>1</strong>")
+
+
+class CreateButtonsVisibilityTests(TestCase):
+    """Кнопки «Добавить» видны всем участникам торговли и не видны админам."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.trader = User.objects.create_user(
+            username="create_trader",
+            email="create_trader@test.local",
+            password="CreatePass123!",
+            first_name="Продавец",
+        )
+        cls.nameless = User.objects.create_user(
+            username="create_nameless",
+            email="create_nameless@test.local",
+            password="CreatePass123!",
+        )
+        cls.admin = User.objects.create_user(
+            username="create_admin",
+            email="create_admin@test.local",
+            password="CreatePass123!",
+        )
+        cls.admin.role = User.Role.ADMIN
+        cls.admin.save(update_fields=["role"])
+
+    def test_trader_sees_create_buttons_on_home_and_lists(self):
+        self.client.force_login(self.trader)
+        pages = [
+            (reverse("core:home"), "+ Добавить предложение", "+ Добавить запрос"),
+            (reverse("ads:list"), "+ Добавить предложение", None),
+            (reverse("ads:my_ads"), "+ Добавить предложение", None),
+            (reverse("buyrequests:list"), "+ Добавить запрос", None),
+            (reverse("buyrequests:my_requests"), "+ Добавить запрос", None),
+        ]
+        for url, first, second in pages:
+            with self.subTest(url=url):
+                resp = self.client.get(url)
+                self.assertContains(resp, first)
+                if second is not None:
+                    self.assertContains(resp, second)
+
+    def test_trader_sees_create_links_in_header_menu(self):
+        self.client.force_login(self.trader)
+        resp = self.client.get(reverse("core:home"))
+        self.assertContains(resp, f'href="{reverse("ads:add")}"')
+        self.assertContains(resp, f'href="{reverse("buyrequests:add")}"')
+
+    def test_admin_has_no_create_buttons(self):
+        self.client.force_login(self.admin)
+        self.assertNotContains(self.client.get(reverse("core:home")), "Добавить предложение")
+        self.assertNotContains(self.client.get(reverse("ads:list")), "Добавить предложение")
+        self.assertNotContains(self.client.get(reverse("buyrequests:list")), "Добавить запрос")
+        self.assertEqual(self.client.get(reverse("ads:add")).status_code, 403)
+
+    def test_nameless_user_is_redirected_to_settings_with_message(self):
+        self.client.force_login(self.nameless)
+        resp = self.client.get(reverse("ads:add"))
+        self.assertRedirects(resp, reverse("accounts:settings"))
+        followed = self.client.get(reverse("ads:add"), follow=True)
+        self.assertContains(followed, "Чтобы разместить объявление")
+        self.assertContains(followed, "сначала укажите ваше имя в настройках профиля")
+
+    def test_nameless_user_request_message_mentions_request(self):
+        self.client.force_login(self.nameless)
+        followed = self.client.get(reverse("buyrequests:add"), follow=True)
+        self.assertContains(followed, "Чтобы разместить запрос")
+
+
+class FavoritesMenuTerminologyTests(TestCase):
+    """В меню и заголовках избранного используется термин «предложения»."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.trader = User.objects.create_user(
+            username="favorites_trader",
+            email="favorites_trader@test.local",
+            password="FavoritesPass123!",
+            first_name="Продавец",
+        )
+
+    def setUp(self):
+        self.client.force_login(self.trader)
+
+    def test_menu_item_is_renamed(self):
+        resp = self.client.get(reverse("core:home"))
+        self.assertContains(resp, "Избранное (предложения)")
+        self.assertNotContains(resp, "Избранное (объявления)")
+
+    def test_favorites_page_title_uses_new_term(self):
+        resp = self.client.get(reverse("ads:favorites"))
+        self.assertContains(resp, "Избранное — предложения")
+        self.assertNotContains(resp, "Избранное — Предложения")

@@ -318,6 +318,37 @@ CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_ACKS_LATE = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+# Публикация задачи не должна ждать недоступный Redis: без Docker хост
+# «redis» не резолвится, и .delay() иначе висит на таймаутах и повторах.
+# Письмо — побочный канал: его потеря фиксируется в логах, но не ломает
+# бизнес-операцию (уведомление в БД уже создано).
+CELERY_BROKER_CONNECTION_TIMEOUT = config(
+    "CELERY_BROKER_CONNECTION_TIMEOUT", default=0.5, cast=float
+)
+# На локальной машине подключение к закрытому порту ждёт весь socket timeout,
+# поэтому он небольшой; для удалённого Redis значение можно поднять через env.
+CELERY_BROKER_SOCKET_TIMEOUT = config("CELERY_BROKER_SOCKET_TIMEOUT", default=0.3, cast=float)
+CELERY_BROKER_TRANSPORT_OPTIONS = {
+    "socket_connect_timeout": CELERY_BROKER_SOCKET_TIMEOUT,
+    "socket_timeout": CELERY_BROKER_SOCKET_TIMEOUT,
+    # Одна попытка установить соединение: без Redis публикация падает сразу,
+    # а не после серии повторов с паузами.
+    "max_retries": 0,
+    "connect_retries_timeout": CELERY_BROKER_SOCKET_TIMEOUT,
+}
+CELERY_TASK_PUBLISH_RETRY = False
+# Результаты задач нигде не читаются, поэтому при отправке не подключаемся к
+# result backend: иначе .delay() ждёт Redis уже на этом шаге.
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_RESULT_BACKEND_TRANSPORT_OPTIONS = {
+    "socket_connect_timeout": 0.3,
+    "socket_timeout": 0.3,
+}
+# Eager-режим для локальной разработки без Redis: CELERY_TASK_ALWAYS_EAGER=1.
+# Читается из окружения до тестовой ветки ниже — тесты по-прежнему включают
+# его принудительно.
+CELERY_TASK_ALWAYS_EAGER = config("CELERY_TASK_ALWAYS_EAGER", default=False, cast=bool)
+CELERY_TASK_EAGER_PROPAGATES = CELERY_TASK_ALWAYS_EAGER
 # Регион и домен для ссылок в письмах — celery их не вычисляет сам.
 CELERY_RESET_DOMAIN = config("CELERY_RESET_DOMAIN", default="localhost:8000")
 CELERY_NOTIFICATIONS_URL = config(

@@ -5,8 +5,21 @@
 
 Контекст: toggle_url — куда отправлять POST; is_favorited — текущее
 состояние; inline — форма внутри строки таблицы (d-inline); wide —
-растянуть кнопку на всю ширину (карточка владельца).
+растянуть кнопку на всю ширину (карточка владельца); icon — сердечко
+поверх фото в карточке списка (положение задаёт .card-favorite).
 {% endcomment %}
+{% if icon %}
+<form method="post" action="{{ toggle_url }}" class="card-favorite">
+  {% csrf_token %}
+  {% if is_favorited %}
+    <button type="submit" class="btn btn-sm btn-light rounded-circle"
+            aria-label="Убрать из избранного" title="Убрать из избранного">♥</button>
+  {% else %}
+    <button type="submit" class="btn btn-sm btn-light rounded-circle"
+            aria-label="В избранное" title="В избранное">♡</button>
+  {% endif %}
+</form>
+{% else %}
 <form method="post" action="{{ toggle_url }}"{% if inline %} class="d-inline"{% endif %}>
   {% csrf_token %}
   {% if is_favorited %}
@@ -15,3 +28,4 @@
     <button type="submit" class="btn btn-sm btn-outline-secondary{% if wide %} w-100{% endif %}">☆ В избранное</button>
   {% endif %}
 </form>
+{% endif %}

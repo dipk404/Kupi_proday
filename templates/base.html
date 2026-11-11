@@ -30,6 +30,9 @@
             <ul class="dropdown-menu">
               <li><a class="dropdown-item" href="{% url 'ads:my_ads' %}">Мои объявления</a></li>
               <li><a class="dropdown-item" href="{% url 'buyrequests:my_requests' %}">Мои запросы</a></li>
+              <li><hr class="dropdown-divider"></li>
+              <li><a class="dropdown-item" href="{% url 'ads:add' %}">+ Добавить предложение</a></li>
+              <li><a class="dropdown-item" href="{% url 'buyrequests:add' %}">+ Добавить запрос</a></li>
             </ul>
           </li>
         {% endif %}
@@ -55,7 +58,7 @@
               {% if user.can_trade %}<li><a class="dropdown-item" href="{% url 'ads:my_ads' %}">Мои объявления</a></li>{% endif %}
               {% if user.can_trade %}<li><a class="dropdown-item" href="{% url 'buyrequests:my_requests' %}">Мои запросы</a></li>{% endif %}
               <li><a class="dropdown-item" href="{% url 'matching:list' %}">Совпадения</a></li>
-              <li><a class="dropdown-item" href="{% url 'ads:favorites' %}">Избранное (объявления)</a></li>
+              <li><a class="dropdown-item" href="{% url 'ads:favorites' %}">Избранное (предложения)</a></li>
               <li><a class="dropdown-item" href="{% url 'buyrequests:favorites' %}">Избранное (запросы)</a></li>
               <li><a class="dropdown-item" href="{% url 'core:archive' %}">Архив</a></li>
               {% if user.is_admin_role or user.is_superuser %}
@@ -96,6 +99,7 @@
 
 {% if not user.is_authenticated %}{% include "accounts/auth_modal.html" %}{% endif %}
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+<script src="{% static 'js/modal-drag-resize.js' %}"></script>
 {% block extra_scripts %}{% endblock %}
 </body>
 </html>

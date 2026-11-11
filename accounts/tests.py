@@ -1689,6 +1689,133 @@ class UserAdminActionsTemplateTests(TestCase):
         self.assertContains(resp, reverse("accounts:user_promote", args=[self.target.pk]))
 
 
+class AdminHierarchyTests(TestCase):
+    """Обычный администратор не управляет другими администраторами.
+
+    Состояние цели не меняется, а пользователь видит сообщение о том, что
+    управлять администраторами может только главный администратор.
+    """
+
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(
+            username="master", email="master@test.local", password="MasterPass123!"
+        )
+        self.admin = User.objects.create_user(
+            username="helper",
+            email="helper@test.local",
+            password="HelperPass123!",
+            role=User.Role.ADMIN,
+        )
+        self.other_admin = User.objects.create_user(
+            username="helper2",
+            email="helper2@test.local",
+            password="HelperPass123!",
+            role=User.Role.ADMIN,
+        )
+        self.user = User.objects.create_user(
+            username="plain", email="plain@test.local", password="PlainPass123!"
+        )
+
+    def _post(self, name, target, data=None):
+        return self.client.post(reverse(name, args=[target.pk]), data or {}, follow=True)
+
+    def test_ordinary_admin_cannot_block_another_admin(self):
+        self.client.force_login(self.admin)
+        resp = self._post("accounts:user_block", self.other_admin)
+        self.assertRedirects(resp, reverse("accounts:user_list"))
+        self.assertContains(resp, "главный администратор")
+        self.other_admin.refresh_from_db()
+        self.assertFalse(self.other_admin.is_blocked)
+
+    def test_ordinary_admin_cannot_ban_another_admin(self):
+        self.client.force_login(self.admin)
+        resp = self._post("accounts:user_ban", self.other_admin, {"days": 3})
+        self.assertRedirects(resp, reverse("accounts:user_list"))
+        self.assertContains(resp, "главный администратор")
+        self.other_admin.refresh_from_db()
+        self.assertIsNone(self.other_admin.banned_until)
+
+    def test_ordinary_admin_cannot_unban_another_admin(self):
+        self.other_admin.banned_until = timezone.now() + timedelta(days=1)
+        self.other_admin.save(update_fields=["banned_until"])
+        self.client.force_login(self.admin)
+
+        resp = self._post("accounts:user_quick_unban", self.other_admin)
+        self.assertContains(resp, "главный администратор")
+        self.other_admin.refresh_from_db()
+        self.assertIsNotNone(self.other_admin.banned_until)
+
+        resp = self._post("accounts:user_ban", self.other_admin, {"unban": "1"})
+        self.assertContains(resp, "главный администратор")
+        self.other_admin.refresh_from_db()
+        self.assertIsNotNone(self.other_admin.banned_until)
+
+    def test_ordinary_admin_cannot_delete_another_admin(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(
+            reverse("accounts:user_delete", args=[self.other_admin.pk]), follow=True
+        )
+        self.assertContains(resp, "главный администратор")
+
+        resp = self._post("accounts:user_delete", self.other_admin)
+        self.assertContains(resp, "главный администратор")
+        self.assertTrue(User.objects.filter(pk=self.other_admin.pk).exists())
+
+    def test_ordinary_admin_cannot_ban_and_delete_another_admin(self):
+        self.client.force_login(self.admin)
+        resp = self._post("accounts:user_ban_delete", self.other_admin, {"reason": "спам"})
+        self.assertContains(resp, "главный администратор")
+        self.assertTrue(User.objects.filter(pk=self.other_admin.pk).exists())
+        self.assertFalse(BannedContact.objects.filter(email=self.other_admin.email).exists())
+
+    def test_ordinary_admin_can_manage_regular_user(self):
+        self.client.force_login(self.admin)
+        resp = self._post("accounts:user_block", self.user)
+        self.assertRedirects(resp, reverse("accounts:user_list"))
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.is_blocked)
+
+    def test_superuser_can_manage_another_admin(self):
+        self.client.force_login(self.superuser)
+
+        resp = self._post("accounts:user_block", self.other_admin)
+        self.assertRedirects(resp, reverse("accounts:user_list"))
+        self.other_admin.refresh_from_db()
+        self.assertTrue(self.other_admin.is_blocked)
+
+        resp = self._post("accounts:user_ban", self.other_admin, {"days": 2})
+        self.assertRedirects(resp, reverse("accounts:user_list"))
+        self.other_admin.refresh_from_db()
+        self.assertTrue(self.other_admin.is_currently_banned)
+
+        resp = self._post("accounts:user_quick_unban", self.other_admin)
+        self.assertRedirects(resp, reverse("accounts:user_list"))
+        self.other_admin.refresh_from_db()
+        self.assertIsNone(self.other_admin.banned_until)
+
+        resp = self._post("accounts:user_delete", self.other_admin)
+        self.assertRedirects(resp, reverse("accounts:user_list"))
+        self.assertFalse(User.objects.filter(pk=self.other_admin.pk).exists())
+
+    def test_ordinary_admin_sees_unavailable_actions_for_another_admin(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("accounts:public_profile", args=[self.other_admin.pk]))
+        self.assertContains(resp, "управление недоступно")
+        self.assertNotContains(resp, reverse("accounts:user_ban", args=[self.other_admin.pk]))
+
+    def test_superuser_sees_actions_for_another_admin(self):
+        self.client.force_login(self.superuser)
+        resp = self.client.get(reverse("accounts:public_profile", args=[self.other_admin.pk]))
+        self.assertNotContains(resp, "управление недоступно")
+        self.assertContains(resp, reverse("accounts:user_ban", args=[self.other_admin.pk]))
+
+    def test_user_list_hides_actions_for_another_admin(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("accounts:user_list"), {"page_size": 50})
+        self.assertContains(resp, "управление недоступно")
+        self.assertNotContains(resp, reverse("accounts:user_delete", args=[self.other_admin.pk]))
+
+
 class CenteredCardLayoutTests(TestCase):
     """Страницы входа и сброса пароля используют общий каркас
     partials/centered_card.html вместо копии row/col/card."""

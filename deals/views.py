@@ -87,7 +87,7 @@ def _parse_rating(value):
     """Оценка 1..5 из POST; None, если значение отсутствует или некорректно."""
     try:
         rating = int(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     return rating if 1 <= rating <= 5 else None
 

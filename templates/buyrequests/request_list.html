@@ -1,5 +1,4 @@
 {% extends "partials/entity_list.html" %}
-{% load ui_tags %}
 {% block title %}{% if mine %}Мои запросы{% else %}Запросы покупателей{% endif %} — Купи-Продай{% endblock %}
 
 {% block heading_text %}{% if mine %}Мои запросы{% else %}Запросы покупателей{% endif %}{% endblock %}
@@ -10,32 +9,14 @@
 {% block nav_mine_url %}{% url 'buyrequests:my_requests' %}{% endblock %}
 {% block nav_mine_label %}Мои запросы{% endblock %}
 
-{% block table_head %}
-<th>Товар</th>
-<th>Объём</th>
-<th>Приемлемая цена</th>
-<th>Форма оплаты</th>
-<th>Контакт</th>
-{% if mine %}<th>Статус</th>{% endif %}
-<th>Действия</th>
-{% endblock %}
-
-{% block table_body %}
-{% for req in requests %}
-<tr>
-  <td><a href="{% url 'buyrequests:detail' req.pk %}">{{ req.product_name }}</a></td>
-  <td>{% volume req.volume req.get_unit_display %}</td>
-  <td>{% price_range req.price_min req.price_max %}</td>
-  <td>{{ req.get_payment_method_display }}</td>
-  <td>{% include "partials/contact_cell.html" with contact=req.contact %}</td>
-  {% if mine %}
-    <td>
-      {% include "partials/status_badge.html" with status=req.status display=req.get_status_display %}
-    </td>
-  {% endif %}
-  {% include "partials/object_actions.html" with pk=req.pk mine=mine edit_name="buyrequests:edit" archive_name="buyrequests:archive" delete_name="buyrequests:delete" admin_delete_name="buyrequests:admin_delete" toggle_name="buyrequests:toggle_favorite" favorite_ids=favorite_request_ids status=req.status matches_count=req.matches_count delete_title="Удалить запрос?" %}
-</tr>
-{% empty %}
-{% include "partials/table_empty.html" with colspan=mine|yesno:"7,6" text="Ничего не найдено." %}
-{% endfor %}
+{% block cards %}
+<div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3">
+  {% for req in requests %}
+    {% include "partials/listing_card.html" with kind="request" obj=req mine=mine detail_name="buyrequests:detail" edit_name="buyrequests:edit" archive_name="buyrequests:archive" delete_name="buyrequests:delete" admin_delete_name="buyrequests:admin_delete" toggle_name="buyrequests:toggle_favorite" favorite_ids=favorite_request_ids matches_count=req.matches_count delete_title="Удалить запрос?" %}
+  {% empty %}
+    <div class="col-12">
+      <div class="text-center text-muted py-4">Ничего не найдено.</div>
+    </div>
+  {% endfor %}
+</div>
 {% endblock %}

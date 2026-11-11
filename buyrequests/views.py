@@ -347,7 +347,7 @@ def favorites_view(request):
         request,
         "buyrequests/favorites.html",
         favorites_table(
-            title="Избранное — Запросы",
+            title="Избранное — запросы",
             entries=[(favorite.request, favorite.created_at) for favorite in favorites],
             detail_url_name="buyrequests:detail",
             toggle_url_name="buyrequests:toggle_favorite",

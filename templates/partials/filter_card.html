@@ -8,30 +8,45 @@
   placeholder, maxlength  — для текстового поля;
   choices, empty_label    — для select.
 
-Контекст: filter_fields, filter_submit_label, filter_submit_col,
-filter_reset_url.
+Блок сворачивается по кнопке, состояние запоминает static/js/filters.js.
+Если в GET есть непустой фильтр, блок принудительно остаётся развёрнутым.
+
+Контекст: filter_fields, filters_active, filter_submit_label,
+filter_submit_col, filter_reset_url.
 {% endcomment %}
-<form method="get" class="card shadow-sm mb-3">
-  <div class="card-body row g-2 align-items-end">
-    {% for field in filter_fields %}
-      <div class="{{ field.col }}">
-        <label class="form-label mb-1" for="id_{{ field.name }}">{{ field.label }}</label>
-        {% if field.choices %}
-          <select name="{{ field.name }}" id="id_{{ field.name }}" class="form-select form-select-sm">
-            <option value="">{{ field.empty_label }}</option>
-            {% for value, label in field.choices %}
-              <option value="{{ value }}" {% if value == field.value %}selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-          </select>
-        {% else %}
-          <input type="text" name="{{ field.name }}" id="id_{{ field.name }}" value="{{ field.value }}"
-                 class="form-control form-control-sm"{% if field.placeholder %} placeholder="{{ field.placeholder }}"{% endif %}{% if field.maxlength %} maxlength="{{ field.maxlength }}"{% endif %}>
-        {% endif %}
+{% load static %}
+<form method="get" class="card shadow-sm mb-3" data-filters-block{% if filters_active %} data-filters-lock-expanded="1"{% endif %}>
+  <div class="card-body">
+    <div class="d-flex justify-content-between align-items-start">
+      {% include "partials/section_label.html" with text="Фильтры" mb="mb-3" %}
+      <button type="button" class="btn btn-sm btn-outline-secondary mb-3"
+              data-bs-toggle="collapse" data-bs-target="#filterCardBody"
+              aria-expanded="true" aria-controls="filterCardBody" data-filters-toggle>Свернуть</button>
+    </div>
+    <div class="collapse show" id="filterCardBody" data-filters-body>
+      <div class="row g-2 align-items-end">
+        {% for field in filter_fields %}
+          <div class="{{ field.col }}">
+            <label class="form-label mb-1" for="id_{{ field.name }}">{{ field.label }}</label>
+            {% if field.choices %}
+              <select name="{{ field.name }}" id="id_{{ field.name }}" class="form-select form-select-sm">
+                <option value="">{{ field.empty_label }}</option>
+                {% for value, label in field.choices %}
+                  <option value="{{ value }}" {% if value == field.value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            {% else %}
+              <input type="text" name="{{ field.name }}" id="id_{{ field.name }}" value="{{ field.value }}"
+                     class="form-control form-control-sm"{% if field.placeholder %} placeholder="{{ field.placeholder }}"{% endif %}{% if field.maxlength %} maxlength="{{ field.maxlength }}"{% endif %}>
+            {% endif %}
+          </div>
+        {% endfor %}
+        <div class="{{ filter_submit_col }} d-flex gap-2">
+          <button type="submit" class="btn btn-dark btn-sm">{{ filter_submit_label }}</button>
+          <a href="{{ filter_reset_url }}" class="btn btn-outline-secondary btn-sm">Сброс</a>
+        </div>
       </div>
-    {% endfor %}
-    <div class="{{ filter_submit_col }} d-flex gap-2">
-      <button type="submit" class="btn btn-dark btn-sm">{{ filter_submit_label }}</button>
-      <a href="{{ filter_reset_url }}" class="btn btn-outline-secondary btn-sm">Сброс</a>
     </div>
   </div>
 </form>
+<script src="{% static 'js/filters.js' %}"></script>

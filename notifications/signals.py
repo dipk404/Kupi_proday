@@ -9,6 +9,7 @@ Notification. Так письма о совпадениях и решениях 
 
 import logging
 
+from django.db import transaction
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
@@ -31,19 +32,25 @@ EMAIL_NOTIFICATION_TYPES = {
 }
 
 
+def _enqueue_notification_email(notification_id):
+    """Поставить письмо в очередь, не ломая бизнес-операцию при сбое брокера."""
+    from accounts.tasks import send_notification_email
+
+    try:
+        send_notification_email.delay(notification_id=notification_id)
+    except Exception:
+        # Уведомление уже создано, письмо не критично: падение очереди не
+        # должно ломать бизнес-операцию, но должно быть заметно в логах.
+        logger.exception("Не удалось поставить письмо-уведомление в очередь")
+
+
 @receiver(post_save, sender=Notification, dispatch_uid="notify_email_on_notification")
 def send_email_for_notification(sender, instance, created, **kwargs):
-    """Поставить письмо в очередь, только если уведомление новое."""
+    """Поставить письмо в очередь после коммита, только если уведомление новое."""
     if not created or instance.notif_type not in EMAIL_NOTIFICATION_TYPES:
         return
     if not instance.user_id or not instance.user.email:
         return
 
-    from accounts.tasks import send_notification_email
-
-    try:
-        send_notification_email.delay(notification_id=instance.pk)
-    except Exception:
-        # Уведомление уже создано, письмо не критично: падение очереди не
-        # должно ломать бизнес-операцию, но должно быть заметно в логах.
-        logger.exception("Не удалось поставить письмо-уведомление в очередь")
+    # on_commit: если создание уведомления откатят, письмо не уйдёт.
+    transaction.on_commit(lambda: _enqueue_notification_email(instance.pk))

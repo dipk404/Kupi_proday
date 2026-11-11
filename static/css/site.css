@@ -48,3 +48,165 @@ form {
   color: #adb5bd;
   cursor: default;
 }
+
+/* Карточки списков предложений и запросов (как на Куфаре). */
+.listing-card {
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.listing-card:hover {
+  box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+  transform: translateY(-2px);
+}
+
+.listing-card-media {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-top-left-radius: var(--bs-card-border-radius);
+  border-top-right-radius: var(--bs-card-border-radius);
+}
+
+.listing-card-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.listing-card-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #e9ecef;
+  color: #6c757d;
+  font-size: 0.95rem;
+}
+
+.listing-card-price {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+/* Положение сердечка «в избранное» поверх фото задаётся одной строкой:
+   при желании перенести кнопку в левый угол достаточно поменять right/left. */
+.card-favorite {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  z-index: 2;
+}
+
+.card-favorite .btn {
+  width: 2.1rem;
+  height: 2.1rem;
+  padding: 0;
+  line-height: 1;
+}
+
+/* Кнопки и ссылки карточки остаются кликабельными поверх stretched-link. */
+.card-action {
+  position: relative;
+  z-index: 2;
+}
+
+/* Перемещаемое и растягиваемое модальное окно (static/js/modal-drag-resize.js).
+   .modal-content — flex-колонка, тело занимает свободное место и прокручивается. */
+.modal-header {
+  cursor: move;
+  touch-action: none;
+}
+
+.modal-content > form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.modal-body:has(> textarea[name="reason"]) {
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-body > textarea[name="reason"] {
+  flex: 1 1 auto;
+  min-height: 6rem;
+  resize: none;
+}
+
+/* Восемь невидимых областей захвата по краям и углам окна. */
+.modal-resize-handle {
+  position: absolute;
+  z-index: 3;
+}
+
+.modal-resize-handle[data-dir="n"],
+.modal-resize-handle[data-dir="s"] {
+  right: 10px;
+  left: 10px;
+  height: 8px;
+  cursor: ns-resize;
+}
+
+.modal-resize-handle[data-dir="n"] {
+  top: -4px;
+}
+
+.modal-resize-handle[data-dir="s"] {
+  bottom: -4px;
+}
+
+.modal-resize-handle[data-dir="e"],
+.modal-resize-handle[data-dir="w"] {
+  top: 10px;
+  bottom: 10px;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.modal-resize-handle[data-dir="e"] {
+  right: -4px;
+}
+
+.modal-resize-handle[data-dir="w"] {
+  left: -4px;
+}
+
+.modal-resize-handle[data-dir="ne"],
+.modal-resize-handle[data-dir="nw"],
+.modal-resize-handle[data-dir="se"],
+.modal-resize-handle[data-dir="sw"] {
+  width: 14px;
+  height: 14px;
+}
+
+.modal-resize-handle[data-dir="ne"] {
+  top: -4px;
+  right: -4px;
+  cursor: nesw-resize;
+}
+
+.modal-resize-handle[data-dir="nw"] {
+  top: -4px;
+  left: -4px;
+  cursor: nwse-resize;
+}
+
+.modal-resize-handle[data-dir="se"] {
+  right: -4px;
+  bottom: -4px;
+  cursor: nwse-resize;
+}
+
+.modal-resize-handle[data-dir="sw"] {
+  bottom: -4px;
+  left: -4px;
+  cursor: nesw-resize;
+}

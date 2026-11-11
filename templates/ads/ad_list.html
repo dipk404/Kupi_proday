@@ -1,5 +1,4 @@
 {% extends "partials/entity_list.html" %}
-{% load ui_tags %}
 {% block title %}{% if mine %}Мои объявления{% else %}Предложения продавцов{% endif %} — Купи-Продай{% endblock %}
 
 {% block heading_text %}{% if mine %}Мои объявления{% else %}Предложения продавцов{% endif %}{% endblock %}
@@ -10,35 +9,14 @@
 {% block nav_mine_url %}{% url 'ads:my_ads' %}{% endblock %}
 {% block nav_mine_label %}Мои объявления{% endblock %}
 
-{% block table_head %}
-<th>Товар</th>
-<th>Объём</th>
-<th>Цена</th>
-<th>Форма оплаты</th>
-<th>Контакт</th>
-{% if mine %}<th>Статус</th>{% endif %}
-<th>Действия</th>
-{% endblock %}
-
-{% block table_body %}
-{% for ad in ads %}
-<tr>
-  <td>
-    <a href="{% url 'ads:detail' ad.pk %}">{{ ad.product_name }}</a>
-    {% if ad.image %}<span class="badge bg-light text-dark border ms-1">фото</span>{% endif %}
-  </td>
-  <td>{% volume ad.volume ad.get_unit_display %}</td>
-  <td>{% money ad.price %}</td>
-  <td>{{ ad.get_payment_method_display }}</td>
-  <td>{% include "partials/contact_cell.html" with contact=ad.contact %}</td>
-  {% if mine %}
-    <td>
-      {% include "partials/status_badge.html" with status=ad.status display=ad.get_status_display %}
-    </td>
-  {% endif %}
-  {% include "partials/object_actions.html" with pk=ad.pk mine=mine edit_name="ads:edit" archive_name="ads:archive" delete_name="ads:delete" admin_delete_name="ads:admin_delete" toggle_name="ads:toggle_favorite" favorite_ids=favorite_ad_ids status=ad.status matches_count=ad.matches_count delete_title="Удалить объявление?" %}
-</tr>
-{% empty %}
-{% include "partials/table_empty.html" with colspan=mine|yesno:"7,6" text="Ничего не найдено." %}
-{% endfor %}
+{% block cards %}
+<div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3">
+  {% for ad in ads %}
+    {% include "partials/listing_card.html" with kind="ad" obj=ad mine=mine detail_name="ads:detail" edit_name="ads:edit" archive_name="ads:archive" delete_name="ads:delete" admin_delete_name="ads:admin_delete" toggle_name="ads:toggle_favorite" favorite_ids=favorite_ad_ids matches_count=ad.matches_count delete_title="Удалить объявление?" %}
+  {% empty %}
+    <div class="col-12">
+      <div class="text-center text-muted py-4">Ничего не найдено.</div>
+    </div>
+  {% endfor %}
+</div>
 {% endblock %}

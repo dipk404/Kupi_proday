@@ -358,7 +358,7 @@ def favorites_view(request):
         request,
         "ads/favorites.html",
         favorites_table(
-            title="Избранное — Предложения",
+            title="Избранное — предложения",
             entries=[(favorite.ad, favorite.created_at) for favorite in favorites],
             detail_url_name="ads:detail",
             toggle_url_name="ads:toggle_favorite",

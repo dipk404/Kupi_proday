@@ -9,6 +9,8 @@ notifications/tests.py
       не затрагивают чужие записи.
 """
 
+from unittest import mock
+
 from django.test import TestCase
 from django.urls import reverse
 
@@ -17,6 +19,7 @@ from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
 from matching.models import Match
 
+from . import signals
 from .models import Notification, NotificationType
 
 
@@ -365,3 +368,65 @@ class NotificationModelTests(TestCase):
         Notification.objects.create(user=user, text="Текст")
         user.delete()
         self.assertEqual(Notification.objects.count(), 0)
+
+
+class NotificationEmailCommitTests(TestCase):
+    """Письмо ставится в очередь только после коммита уведомления.
+
+    Если транзакцию откатят, письма быть не должно; поэтому сигнал
+    регистрирует on_commit, а не отправляет задачу сразу.
+    """
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="commit_user",
+            email="commit_user@test.local",
+            password="CommitPass123!",
+        )
+
+    def test_email_type_is_enqueued_only_after_commit(self):
+        with mock.patch.object(signals, "_enqueue_notification_email") as enqueue:
+            with self.captureOnCommitCallbacks(execute=False) as callbacks:
+                notification = Notification.objects.create(
+                    user=self.user,
+                    notif_type=NotificationType.MATCH_FOUND,
+                    text="Найдено совпадение",
+                )
+            enqueue.assert_not_called()
+            self.assertEqual(len(callbacks), 1)
+            callbacks[0]()
+            enqueue.assert_called_once_with(notification.pk)
+
+    def test_system_notification_does_not_schedule_email(self):
+        with mock.patch.object(signals, "_enqueue_notification_email") as enqueue:
+            with self.captureOnCommitCallbacks(execute=False) as callbacks:
+                Notification.objects.create(
+                    user=self.user,
+                    notif_type=NotificationType.SYSTEM,
+                    text="Системное сообщение",
+                )
+            self.assertEqual(callbacks, [])
+            enqueue.assert_not_called()
+
+    def test_user_without_email_is_skipped(self):
+        self.user.email = ""
+        self.user.save(update_fields=["email"])
+        with mock.patch.object(signals, "_enqueue_notification_email") as enqueue:
+            with self.captureOnCommitCallbacks(execute=False) as callbacks:
+                Notification.objects.create(
+                    user=self.user,
+                    notif_type=NotificationType.MATCH_FOUND,
+                    text="Найдено совпадение",
+                )
+            self.assertEqual(callbacks, [])
+            enqueue.assert_not_called()
+
+    def test_broken_broker_is_logged_but_does_not_raise(self):
+        with (
+            mock.patch(
+                "accounts.tasks.send_notification_email.delay",
+                side_effect=OSError("брокер недоступен"),
+            ),
+            self.assertLogs("notifications", level="ERROR"),
+        ):
+            signals._enqueue_notification_email(notification_id=1)

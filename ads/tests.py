@@ -2,6 +2,7 @@ import io
 import re
 import shutil
 import tempfile
+import time
 from unittest import mock
 
 from django.core.cache import cache
@@ -11,6 +12,7 @@ from django.urls import reverse
 from PIL import Image
 
 from accounts.models import User
+from buyrequests.models import BuyRequest, RequestStatus
 from core.models import AuditLog, Complaint
 from core.templatetags.ui_tags import status_class
 from notifications.models import Notification, NotificationType
@@ -146,6 +148,97 @@ class OpenRedirectTests(TestCase):
             HTTP_REFERER="https://evil.example.com",
         )
         self.assertRedirects(resp, reverse("ads:list"))
+
+
+class AdminDeleteWithUnavailableBrokerTests(TestCase):
+    """Удаление администратором не ждёт недоступный брокер.
+
+    Недоступность имитируется падением send_notification_email.delay: само
+    уведомление в БД уже создано, а письмо — побочный канал, поэтому
+    операция завершается успешно и быстро.
+    """
+
+    def setUp(self):
+        self.seller = User.objects.create_user(
+            username="broker_seller",
+            email="broker_seller@test.local",
+            password="BrokerPass123!",
+        )
+        self.buyer = User.objects.create_user(
+            username="broker_buyer",
+            email="broker_buyer@test.local",
+            password="BrokerPass123!",
+        )
+        self.admin = User.objects.create_superuser(
+            username="broker_root",
+            email="broker_root@test.local",
+            password="BrokerPass123!",
+        )
+        self.client.force_login(self.admin)
+
+    def _delete_ad_with_broken_broker(self):
+        ad = make_published_ad(self.seller)
+        ad_pk = ad.pk
+        started = time.perf_counter()
+        with (
+            self.assertLogs("notifications", level="ERROR"),
+            mock.patch(
+                "accounts.tasks.send_notification_email.delay",
+                side_effect=OSError("брокер недоступен"),
+            ) as delay,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            response = self.client.post(
+                reverse("ads:admin_delete", args=[ad_pk]),
+                {"reason": "спам"},
+            )
+        elapsed = time.perf_counter() - started
+        return response, elapsed, delay, ad_pk
+
+    def test_ad_delete_succeeds_quickly_when_broker_is_down(self):
+        response, elapsed, delay, ad_pk = self._delete_ad_with_broken_broker()
+        self.assertRedirects(response, reverse("ads:list"))
+        self.assertEqual(delay.call_count, 1)
+        self.assertFalse(Ad.objects.filter(pk=ad_pk).exists())
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.seller, notif_type=NotificationType.AD_DELETED_BY_ADMIN
+            ).exists()
+        )
+        self.assertLess(elapsed, 0.5)
+
+    def test_request_delete_succeeds_when_broker_is_down(self):
+        buy_request = BuyRequest.objects.create(
+            buyer=self.buyer,
+            product_name="Груши",
+            volume=400,
+            unit="kg",
+            price_min=70,
+            price_max=90,
+            payment_method="cash",
+            contact="+375000000001",
+            status=RequestStatus.ACTIVE,
+        )
+        request_pk = buy_request.pk
+        with (
+            self.assertLogs("notifications", level="ERROR"),
+            mock.patch(
+                "accounts.tasks.send_notification_email.delay",
+                side_effect=OSError("брокер недоступен"),
+            ),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            response = self.client.post(
+                reverse("buyrequests:admin_delete", args=[request_pk]),
+                {"reason": "спам"},
+            )
+        self.assertRedirects(response, reverse("buyrequests:list"))
+        self.assertFalse(BuyRequest.objects.filter(pk=request_pk).exists())
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.buyer, notif_type=NotificationType.REQUEST_DELETED_BY_ADMIN
+            ).exists()
+        )
 
 
 class AdComplaintTests(TestCase):

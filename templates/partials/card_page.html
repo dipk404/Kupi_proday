@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% comment %}
+Каркас страницы со списком-сеткой карточек: заголовок, панель над списком,
+сетка карточек и пагинация. Табличный каркас (partials/table_page.html)
+остаётся для административных и служебных списков.
+
+Блоки: heading (или heading_text), before_table, cards, after_table.
+Пагинация подключается всегда и рисуется только при постраничном выводе.
+{% endcomment %}
+
+{% block content %}
+{% block heading %}<h1 class="h4 mb-4">{% block heading_text %}{% endblock %}</h1>{% endblock %}
+{% block before_table %}{% endblock %}
+{% block cards %}{% endblock %}
+{% include "partials/pagination.html" %}
+{% block after_table %}{% endblock %}
+{% endblock %}

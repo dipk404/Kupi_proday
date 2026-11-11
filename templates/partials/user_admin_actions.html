@@ -5,10 +5,13 @@
 различаясь цветами кнопок и подписями.
 
 Контекст: u — пользователь, которым управляют; align_end — выровнять кнопки
-по правому краю (в таблице). Если цель — суперпользователь, а зритель нет,
-управление недоступно.
+по правому краю (в таблице).
+
+Иерархия прав: суперпользователем не управляет никто, а администратором —
+только суперпользователь. Обычный администратор видит «управление
+недоступно» и для суперпользователя, и для другого администратора.
 {% endcomment %}
-{% if u.is_superuser and not request.user.is_superuser %}
+{% if not request.user.is_superuser and u.is_superuser or not request.user.is_superuser and u.role == "admin" %}
   <span class="text-muted small">управление недоступно</span>
 {% else %}
   <div class="d-flex flex-wrap gap-2{% if align_end %} justify-content-end{% endif %}">

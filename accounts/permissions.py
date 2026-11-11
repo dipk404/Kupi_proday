@@ -17,6 +17,27 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.shortcuts import get_object_or_404, redirect
 
+from .models import User
+
+
+def can_manage_user(actor, target) -> bool:
+    """Иерархия управления учётными записями.
+
+    - собой управлять нельзя;
+    - суперпользователем не управляет никто;
+    - обычным администратором управляет только суперпользователь;
+    - обычным пользователем управляет любой администратор.
+    """
+    if not getattr(actor, "is_authenticated", False):
+        return False
+    if actor.pk == target.pk:
+        return False
+    if target.is_superuser:
+        return False
+    if target.role == User.Role.ADMIN:
+        return bool(actor.is_superuser)
+    return bool(actor.is_superuser or actor.is_admin_role)
+
 
 def admin_required(view_func):
     """Декоратор для FBV: пускает только суперпользователей и администраторов."""

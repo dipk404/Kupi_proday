@@ -1,0 +1,59 @@
+{% load ui_tags %}
+{% comment %}
+Карточка одного объекта в списках предложений и запросов (сетка, как на
+Куфаре). Предложение показывает фотографию, запрос — заглушку «Запрос»
+(у BuyRequest поля image нет). Сердечко «в избранное» лежит поверх фото;
+его положение задаёт один CSS-класс .card-favorite.
+
+Контекст:
+  kind         — "ad" для предложения, иначе запрос;
+  obj          — объект объявления или запроса;
+  mine         — режим «мои»: статус и действия владельца;
+  detail_name, edit_name, archive_name, delete_name, admin_delete_name,
+  toggle_name  — имена URL;
+  favorite_ids — множество избранных pk;
+  matches_count, delete_title — как в partials/object_actions.html.
+{% endcomment %}
+<div class="col">
+  <div class="card h-100 listing-card position-relative">
+    <div class="listing-card-media">
+      {% if kind == "ad" and obj.image %}
+        <img src="{{ obj.image.url }}" class="listing-card-image" alt="{{ obj.product_name }}">
+      {% elif kind == "ad" %}
+        <div class="listing-card-image listing-card-placeholder">Нет фото</div>
+      {% else %}
+        <div class="listing-card-image listing-card-placeholder">Запрос</div>
+      {% endif %}
+      {% if user.is_authenticated and not user.is_admin_role and not mine %}
+        {% url toggle_name obj.pk as toggle_url %}
+        {% if obj.pk in favorite_ids %}
+          {% include "partials/favorite_button.html" with toggle_url=toggle_url is_favorited=True icon=True %}
+        {% else %}
+          {% include "partials/favorite_button.html" with toggle_url=toggle_url is_favorited=False icon=True %}
+        {% endif %}
+      {% endif %}
+    </div>
+    <div class="card-body d-flex flex-column">
+      <p class="listing-card-price mb-1">
+        {% if kind == "ad" %}{% money obj.price %}{% else %}{% price_range obj.price_min obj.price_max %}{% endif %}
+      </p>
+      <h2 class="h6 mb-2">
+        <a class="stretched-link" href="{% url detail_name obj.pk %}">{{ obj.product_name }}</a>
+      </h2>
+      <p class="text-muted small mb-1">{% volume obj.volume obj.get_unit_display %}</p>
+      <p class="text-muted small mb-1">{{ obj.get_payment_method_display }}</p>
+      <p class="text-muted small mb-1">{% include "partials/contact_cell.html" with contact=obj.contact %}</p>
+      <p class="text-muted small mb-0 mt-auto">{{ obj.created_at|date:"d.m.Y" }}</p>
+      {% if mine %}
+        <div class="mt-2">
+          {% include "partials/status_badge.html" with status=obj.status display=obj.get_status_display %}
+        </div>
+      {% endif %}
+    </div>
+    {% if mine or user.is_admin_role %}
+      <div class="card-footer bg-transparent border-0 pt-0">
+        {% include "partials/object_actions.html" with pk=obj.pk mine=mine edit_name=edit_name archive_name=archive_name delete_name=delete_name admin_delete_name=admin_delete_name status=obj.status matches_count=matches_count delete_title=delete_title %}
+      </div>
+    {% endif %}
+  </div>
+</div>

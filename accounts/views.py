@@ -47,7 +47,7 @@ from notifications.models import Notification, NotificationType
 from . import tasks
 from .forms import RegistrationForm, SellerProfileForm, UserProfileForm
 from .models import BannedContact, User, UserSession
-from .permissions import AdminRequiredMixin, admin_required
+from .permissions import AdminRequiredMixin, admin_required, can_manage_user
 from .sessions import current_session_key, drop_sessions, prune_dead_sessions
 
 logger = logging.getLogger("accounts")
@@ -122,7 +122,7 @@ def register_view(request):
 def confirm_email_view(request, uidb64, token):
     try:
         uid = urlsafe_base64_decode(uidb64).decode()
-    except (TypeError, ValueError, OverflowError):
+    except TypeError, ValueError, OverflowError:
         uid = None
 
     user = User.objects.filter(pk=uid).first() if uid else None
@@ -266,6 +266,7 @@ class UserListView(AdminRequiredMixin, PageSizeMixin, ListView):
                 "empty_label": "любая",
             },
         ]
+        ctx["filters_active"] = any(field.get("value") for field in ctx["filter_fields"])
         ctx["filter_submit_label"] = "Найти"
         ctx["filter_submit_col"] = "col-md-4"
         ctx["filter_reset_url"] = reverse("accounts:user_list")
@@ -282,6 +283,9 @@ def user_block_view(request, pk):
         return redirect("accounts:user_list")
     if target.is_superuser:
         messages.error(request, "Нельзя заблокировать суперпользователя.")
+        return redirect("accounts:user_list")
+    if not can_manage_user(request.user, target):
+        messages.error(request, "Управлять администраторами может только главный администратор.")
         return redirect("accounts:user_list")
     target.is_blocked = not target.is_blocked
     target.save(update_fields=["is_blocked"])
@@ -323,6 +327,9 @@ def user_delete_view(request, pk):
     if target.is_superuser:
         messages.error(request, "Нельзя удалить суперпользователя.")
         return redirect("accounts:user_list")
+    if not can_manage_user(request.user, target):
+        messages.error(request, "Управлять администраторами может только главный администратор.")
+        return redirect("accounts:user_list")
     if request.method == "POST":
         user_email = target.email
         username = target.username
@@ -345,6 +352,9 @@ def user_promote_admin_view(request, pk):
     target = get_object_or_404(User, pk=pk)
     if target.pk == request.user.pk:
         messages.error(request, "Нельзя изменить статус администратора у самого себя.")
+        return redirect("accounts:user_list")
+    if not can_manage_user(request.user, target):
+        messages.error(request, "Управлять администраторами может только главный администратор.")
         return redirect("accounts:user_list")
 
     if target.role == User.Role.ADMIN:
@@ -369,6 +379,9 @@ def user_ban_view(request, pk):
     if target.is_superuser:
         messages.error(request, "Нельзя заблокировать суперпользователя.")
         return redirect("accounts:user_list")
+    if not can_manage_user(request.user, target):
+        messages.error(request, "Управлять администраторами может только главный администратор.")
+        return redirect("accounts:user_list")
 
     if request.method == "POST":
         if "unban" in request.POST:
@@ -385,7 +398,7 @@ def user_ban_view(request, pk):
         else:
             try:
                 days = int(request.POST.get("days", 0))
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 days = 0
             if days <= 0:
                 messages.error(request, "Укажите положительное число дней.")
@@ -443,6 +456,9 @@ def profile_delete_view(request):
 @admin_required
 def user_quick_unban_view(request, pk):
     target = get_object_or_404(User, pk=pk)
+    if not can_manage_user(request.user, target):
+        messages.error(request, "Управлять администраторами может только главный администратор.")
+        return redirect("accounts:user_list")
     if not target.is_currently_banned:
         messages.info(request, f"«{target.username}» не заблокирован.")
         return redirect("accounts:user_list")
@@ -461,6 +477,9 @@ def user_ban_delete_view(request, pk):
         return redirect("accounts:user_list")
     if target.is_superuser:
         messages.error(request, "Нельзя удалить суперпользователя.")
+        return redirect("accounts:user_list")
+    if not can_manage_user(request.user, target):
+        messages.error(request, "Управлять администраторами может только главный администратор.")
         return redirect("accounts:user_list")
 
     if request.method == "POST":
@@ -656,7 +675,7 @@ def confirm_contact_change_view(request, payload):
         )
         user_pk, new_email = unsigned.rsplit("|", 1)
         user = User.objects.filter(pk=user_pk).first()
-    except (BadSignature, SignatureExpired, ValueError, TypeError, UnicodeDecodeError):
+    except BadSignature, SignatureExpired, ValueError, TypeError, UnicodeDecodeError:
         user = None
 
     if user is None or not user.pending_email or user.pending_email.lower() != new_email.lower():

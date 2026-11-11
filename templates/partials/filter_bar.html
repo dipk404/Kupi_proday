@@ -8,30 +8,44 @@ buyrequests/request_list.html, а ошибки формы молча прогл�
 Поля выводятся циклом по filter_form, поэтому новое поле в AdFilterForm
 или BuyRequestFilterForm появляется здесь само.
 
+Блок сворачивается по кнопке, состояние запоминает static/js/filters.js.
+Если в GET есть непустой фильтр или у формы есть ошибки, блок принудительно
+остаётся развёрнутым (data-filters-lock-expanded).
+
 Контекст:
-  filter_form — форма фильтра (обязательна);
-  reset_url   — URL сброса фильтров;
-  mine        — если truthy, сохраняется при сбросе и как hidden input.
+  filter_form    — форма фильтра (обязательна);
+  reset_url      — URL сброса фильтров;
+  mine           — если truthy, сохраняется при сбросе и как hidden input;
+  filters_active — true, если применён хотя бы один фильтр.
 {% endcomment %}
-<div class="card shadow-sm mb-4">
+{% load static %}
+<div class="card shadow-sm mb-4" data-filters-block{% if filters_active or filter_form.errors %} data-filters-lock-expanded="1"{% endif %}>
   <div class="card-body">
-    {% include "partials/section_label.html" with text="Фильтры" mb="mb-3" %}
-    {% include "partials/non_field_errors.html" with form=filter_form small=True %}
-    <form method="get" class="row g-2 align-items-end">
-      {% for field in filter_form %}
-        <div class="col-12 col-sm-6 col-lg-3">
-          <label class="form-label small" for="{{ field.id_for_label }}">{{ field.label }}</label>
-          {{ field }}
-          {% if field.errors %}
-            <div class="invalid-feedback d-block text-danger small">{{ field.errors|striptags }}</div>
-          {% endif %}
+    <div class="d-flex justify-content-between align-items-start">
+      {% include "partials/section_label.html" with text="Фильтры" mb="mb-3" %}
+      <button type="button" class="btn btn-sm btn-outline-secondary mb-3"
+              data-bs-toggle="collapse" data-bs-target="#filterBarBody"
+              aria-expanded="true" aria-controls="filterBarBody" data-filters-toggle>Свернуть</button>
+    </div>
+    <div class="collapse show" id="filterBarBody" data-filters-body>
+      {% include "partials/non_field_errors.html" with form=filter_form small=True %}
+      <form method="get" class="row g-2 align-items-end">
+        {% for field in filter_form %}
+          <div class="col-12 col-sm-6 col-lg-3">
+            <label class="form-label small" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}
+              <div class="invalid-feedback d-block text-danger small">{{ field.errors|striptags }}</div>
+            {% endif %}
+          </div>
+        {% endfor %}
+        <div class="col-12 d-flex gap-2 mt-2">
+          <button type="submit" class="btn btn-dark">Применить</button>
+          <a href="{{ reset_url }}{% if mine %}?mine=1{% endif %}" class="btn btn-outline-secondary">Сброс</a>
         </div>
-      {% endfor %}
-      <div class="col-12 d-flex gap-2 mt-2">
-        <button type="submit" class="btn btn-dark">Применить</button>
-        <a href="{{ reset_url }}{% if mine %}?mine=1{% endif %}" class="btn btn-outline-secondary">Сброс</a>
-      </div>
-      {% if mine %}<input type="hidden" name="mine" value="1">{% endif %}
-    </form>
+        {% if mine %}<input type="hidden" name="mine" value="1">{% endif %}
+      </form>
+    </div>
   </div>
 </div>
+<script src="{% static 'js/filters.js' %}"></script>
