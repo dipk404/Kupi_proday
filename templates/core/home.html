@@ -30,10 +30,20 @@
       <div class="col-md-2">
         <label class="form-label">Цена от</label>
         <input type="number" step="0.01" name="price_from" class="form-control">
+        {% if user.can_create_listings %}
+          <a href="{% url 'ads:add' %}" class="btn btn-dark btn-sm w-100 text-wrap mt-2">+ Добавить предложение</a>
+        {% elif not user.is_authenticated %}
+          <a href="{% url 'accounts:login' %}?next={% url 'ads:add' %}" class="btn btn-dark btn-sm w-100 text-wrap mt-2">+ Добавить предложение</a>
+        {% endif %}
       </div>
       <div class="col-md-2">
         <label class="form-label">Цена до</label>
         <input type="number" step="0.01" name="price_to" class="form-control">
+        {% if user.can_create_listings %}
+          <a href="{% url 'buyrequests:add' %}" class="btn btn-dark btn-sm w-100 text-wrap mt-2">+ Добавить запрос</a>
+        {% elif not user.is_authenticated %}
+          <a href="{% url 'accounts:login' %}?next={% url 'buyrequests:add' %}" class="btn btn-dark btn-sm w-100 text-wrap mt-2">+ Добавить запрос</a>
+        {% endif %}
       </div>
 
       <div class="col-md-3">
@@ -52,16 +62,4 @@
     </div>
   </form>
 </div>
-
-{% if user.can_trade or not user.is_authenticated %}
-<div class="p-3 bg-white rounded-3 shadow-sm d-flex justify-content-end align-items-center flex-wrap gap-2">
-  {% if user.can_trade %}
-    <a href="{% url 'ads:add' %}" class="btn btn-dark btn-sm">+ Добавить предложение</a>
-    <a href="{% url 'buyrequests:add' %}" class="btn btn-dark btn-sm">+ Добавить запрос</a>
-  {% endif %}
-  {% if not user.is_authenticated %}
-    <a href="{% url 'accounts:register' %}" class="btn btn-dark btn-sm">Зарегистрироваться, чтобы разместить объявление</a>
-  {% endif %}
-</div>
-{% endif %}
 {% endblock %}

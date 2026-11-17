@@ -1608,6 +1608,8 @@ class EntityFormTests(TestCase):
         resp = self.client.get(reverse("buyrequests:add"))
         self.assertEqual(resp.status_code, 200)
         self.assertNotContains(resp, "Данные о товаре")
+        self.assertContains(resp, 'enctype="multipart/form-data"')
+        self.assertContains(resp, "Фотография запроса (обязательно)")
         self.assertContains(resp, f'href="{reverse("buyrequests:my_requests")}"')
 
 
@@ -1639,17 +1641,25 @@ class TableEmptyRowTests(TestCase):
         )
         self.client.force_login(user)
         cases = [
-            (reverse("ads:my_ads"), "Ничего не найдено."),
-            (reverse("buyrequests:my_requests"), "Ничего не найдено."),
-            (reverse("matching:list"), "Совпадений пока нет."),
-            (reverse("core:archive"), "Архив объявлений пуст."),
+            (
+                reverse("ads:my_ads"),
+                "По вашему запросу ничего не найдено",
+                "text-center text-muted fs-5 py-5 mb-0",
+            ),
+            (
+                reverse("buyrequests:my_requests"),
+                "По вашему запросу ничего не найдено",
+                "text-center text-muted fs-5 py-5 mb-0",
+            ),
+            (reverse("matching:list"), "Совпадений пока нет.", "text-center text-muted py-4"),
+            (reverse("core:archive"), "Архив объявлений пуст.", "text-center text-muted py-4"),
         ]
-        for url, text in cases:
+        for url, text, css_class in cases:
             with self.subTest(url=url):
                 resp = self.client.get(url)
                 self.assertEqual(resp.status_code, 200)
                 self.assertContains(resp, text)
-                self.assertContains(resp, 'class="text-center text-muted py-4"')
+                self.assertContains(resp, f'class="{css_class}"')
 
 
 class CardTablePartialTests(TestCase):
@@ -1714,6 +1724,12 @@ class DetailPageLayoutTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertTemplateUsed(resp, "partials/detail_page.html")
         self.assertContains(resp, "Вишня Шпанка")
+
+    def test_request_detail_shows_photo(self):
+        self.request.image = "requests/cherry.jpg"
+        self.request.save(update_fields=["image"])
+        resp = self.client.get(reverse("buyrequests:detail", args=[self.request.pk]))
+        self.assertContains(resp, self.request.image.url)
 
     def test_detail_pages_use_shared_back_link(self):
         for url in (
@@ -1789,6 +1805,25 @@ class EntityListLayoutTests(TestCase):
         resp = self.client.get(reverse("buyrequests:list"))
         self.assertTemplateUsed(resp, "partials/listing_card.html")
         self.assertContains(resp, 'listing-card-placeholder">Запрос')
+
+    def test_request_card_shows_photo_and_badge(self):
+        self.buy_request.image = "requests/pears.jpg"
+        self.buy_request.save(update_fields=["image"])
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("buyrequests:list"))
+        self.assertContains(resp, self.buy_request.image.url)
+        self.assertContains(resp, "listing-card-badge")
+        self.assertContains(resp, "Запрос")
+
+    def test_card_shows_price_name_volume_contact_date_and_payment(self):
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("ads:list"))
+        self.assertContains(resp, "80,00 руб.")
+        self.assertContains(resp, "Яблоки Антоновка")
+        self.assertContains(resp, "— 500,000 кг")
+        self.assertContains(resp, "+375000000000")
+        self.assertContains(resp, date_format(self.ad.created_at, "d.m.Y"))
+        self.assertContains(resp, "Наличные")
 
     def test_card_favorite_is_post_form_to_toggle(self):
         self.client.force_login(self.viewer)
@@ -1891,6 +1926,11 @@ class ModalDragResizeAssetTests(TestCase):
         self.assertContains(resp, "js/modal-drag-resize.js")
         self.assertIsNotNone(finders.find("js/modal-drag-resize.js"))
 
+    def test_base_includes_textarea_resize_script(self):
+        resp = self.client.get(reverse("core:home"))
+        self.assertContains(resp, "js/textarea-resize.js")
+        self.assertIsNotNone(finders.find("js/textarea-resize.js"))
+
 
 class FilterCardTests(TestCase):
     """Общая карточка GET-фильтра для админских списков (partials/filter_card.html)."""
@@ -1941,35 +1981,51 @@ class CollapsibleFiltersTests(TestCase):
     def setUp(self):
         self.client.force_login(self.trader)
 
-    def test_filter_bar_is_expanded_by_default(self):
+    def test_filter_bar_is_collapsed_by_default(self):
         resp = self.client.get(reverse("ads:list"))
         self.assertContains(resp, 'data-bs-toggle="collapse"')
-        self.assertContains(resp, 'aria-expanded="true"')
+        self.assertContains(resp, 'aria-expanded="false"')
         self.assertContains(resp, 'aria-controls="filterBarBody"')
-        self.assertContains(resp, 'class="collapse show"')
+        self.assertContains(resp, 'class="collapse"')
+        self.assertContains(resp, "Развернуть")
         self.assertNotContains(resp, 'data-filters-lock-expanded="1"')
         self.assertContains(resp, "js/filters.js")
 
-    def test_filter_bar_stays_expanded_when_filter_is_active(self):
+    def test_filter_bar_is_expanded_when_filter_is_active(self):
         resp = self.client.get(reverse("ads:list"), {"product": "Яблоки"})
         self.assertContains(resp, 'data-filters-lock-expanded="1"')
+        self.assertContains(resp, 'class="collapse show"')
+        self.assertContains(resp, 'aria-expanded="true"')
+        self.assertContains(resp, "Свернуть")
 
-    def test_filter_bar_stays_expanded_when_form_has_errors(self):
+    def test_filter_bar_is_expanded_when_form_has_errors(self):
         resp = self.client.get(reverse("ads:list"), {"price_from": "не-цена"})
         self.assertContains(resp, 'data-filters-lock-expanded="1"')
+        self.assertContains(resp, 'class="collapse show"')
+        self.assertContains(resp, 'aria-expanded="true"')
 
-    def test_filter_card_collapse_and_active_state(self):
+    def test_filter_card_is_collapsed_and_expands_when_active(self):
         self.client.force_login(self.admin)
         plain = self.client.get(reverse("accounts:user_list"))
         self.assertContains(plain, 'aria-controls="filterCardBody"')
+        self.assertContains(plain, 'class="collapse"')
+        self.assertContains(plain, 'aria-expanded="false"')
         self.assertContains(plain, "js/filters.js")
         self.assertNotContains(plain, 'data-filters-lock-expanded="1"')
 
         active = self.client.get(reverse("accounts:user_list"), {"q": "abc"})
         self.assertContains(active, 'data-filters-lock-expanded="1"')
+        self.assertContains(active, 'class="collapse show"')
+        self.assertContains(active, 'aria-expanded="true"')
 
     def test_filters_script_exists_in_static(self):
         self.assertIsNotNone(finders.find("js/filters.js"))
+
+    def test_filters_script_does_not_remember_state(self):
+        path = finders.find("js/filters.js")
+        with open(path, encoding="utf-8") as script:
+            source = script.read()
+        self.assertNotIn("localStorage", source)
 
 
 class FoundCountAndHomeTests(TestCase):
@@ -2032,6 +2088,11 @@ class CreateButtonsVisibilityTests(TestCase):
         )
         cls.admin.role = User.Role.ADMIN
         cls.admin.save(update_fields=["role"])
+        cls.superuser = User.objects.create_superuser(
+            username="create_root",
+            email="create_root@test.local",
+            password="CreatePass123!",
+        )
 
     def test_trader_sees_create_buttons_on_home_and_lists(self):
         self.client.force_login(self.trader)
@@ -2054,6 +2115,35 @@ class CreateButtonsVisibilityTests(TestCase):
         resp = self.client.get(reverse("core:home"))
         self.assertContains(resp, f'href="{reverse("ads:add")}"')
         self.assertContains(resp, f'href="{reverse("buyrequests:add")}"')
+
+    def test_superuser_sees_create_buttons_on_home_lists_and_profile(self):
+        self.client.force_login(self.superuser)
+        ads_url = reverse("ads:add")
+        requests_url = reverse("buyrequests:add")
+
+        home = self.client.get(reverse("core:home"))
+        self.assertContains(home, "+ Добавить предложение")
+        self.assertContains(home, "+ Добавить запрос")
+        self.assertContains(home, f'href="{ads_url}"')
+        self.assertContains(home, f'href="{requests_url}"')
+
+        ads_page = self.client.get(reverse("ads:list"))
+        self.assertContains(ads_page, "+ Добавить предложение")
+        self.assertContains(ads_page, f'href="{ads_url}"')
+        self.assertNotContains(ads_page, requests_url)
+
+        requests_page = self.client.get(reverse("buyrequests:list"))
+        self.assertContains(requests_page, "+ Добавить запрос")
+        self.assertContains(requests_page, f'href="{requests_url}"')
+        self.assertNotContains(requests_page, ads_url)
+
+    def test_guest_sees_login_links_with_next(self):
+        resp = self.client.get(reverse("core:home"))
+        login_url = reverse("accounts:login")
+        self.assertContains(resp, f'href="{login_url}?next={reverse("ads:add")}"')
+        self.assertContains(resp, f'href="{login_url}?next={reverse("buyrequests:add")}"')
+        self.assertContains(resp, "+ Добавить предложение")
+        self.assertContains(resp, "+ Добавить запрос")
 
     def test_admin_has_no_create_buttons(self):
         self.client.force_login(self.admin)

@@ -36,7 +36,7 @@
 
 {% if viewer_is_admin and request.user != profile_user %}
   <div class="mt-3">
-    {% include "partials/user_admin_actions.html" with u=profile_user %}
+    {% include "partials/user_admin_actions.html" with u=profile_user can_manage=can_manage %}
   </div>
 {% endif %}
 

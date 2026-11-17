@@ -3,5 +3,5 @@
 
 {% block content %}
 {% url 'buyrequests:my_requests' as cancel_url %}
-{% include "partials/entity_form.html" with form=form object=object heading_add="Добавить запрос покупателя" heading_edit="Редактировать запрос" cancel_url=cancel_url %}
+{% include "partials/entity_form.html" with form=form object=object heading_add="Добавить запрос покупателя" heading_edit="Редактировать запрос" cancel_url=cancel_url enctype="multipart/form-data" %}
 {% endblock %}

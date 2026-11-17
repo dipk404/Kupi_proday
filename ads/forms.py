@@ -62,7 +62,7 @@ class AdForm(forms.ModelForm):
             "payment_method": "Форма оплаты",
             "contact": "Контакт (адрес/телефон)",
             "note": "Примечание",
-            "image": "Фотография товара (необязательно)",
+            "image": "Фотография товара (обязательно)",
         }
         widgets = {
             "product_name": forms.TextInput(attrs={"class": "form-control"}),
@@ -77,7 +77,18 @@ class AdForm(forms.ModelForm):
         }
         help_texts = {
             "note": "Например: «Посредников прошу не беспокоить»",
+            "image": "JPEG, PNG или WEBP, до 5 МБ, не более 4000×4000 пикселей",
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Фото обязательно при создании и при правке записи без фото. При уже
+        # загруженном фото Django подставит исходный файл, поэтому повторная
+        # загрузка не нужна. required и is_required выставляем вместе: первый
+        # проверяет поле, второй скрывает чекбокс «Очистить» у виджета.
+        field = self.fields["image"]
+        field.required = True
+        field.widget.is_required = True
 
     def clean_image(self):
         image = self.cleaned_data.get("image")

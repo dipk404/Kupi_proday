@@ -15,7 +15,7 @@
     {% include "partials/listing_card.html" with kind="ad" obj=ad mine=mine detail_name="ads:detail" edit_name="ads:edit" archive_name="ads:archive" delete_name="ads:delete" admin_delete_name="ads:admin_delete" toggle_name="ads:toggle_favorite" favorite_ids=favorite_ad_ids matches_count=ad.matches_count delete_title="Удалить объявление?" %}
   {% empty %}
     <div class="col-12">
-      <div class="text-center text-muted py-4">Ничего не найдено.</div>
+      <p class="text-center text-muted fs-5 py-5 mb-0">🔎 По вашему запросу ничего не найдено</p>
     </div>
   {% endfor %}
 </div>

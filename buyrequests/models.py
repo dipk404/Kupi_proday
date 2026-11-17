@@ -14,15 +14,30 @@ buyrequests/models.py
 конфликтовать со стандартной библиотекой Python/пакетом requests.
 """
 
-from django.conf import settings
-from django.core.validators import MaxValueValidator, MinLengthValidator, MinValueValidator
-from django.db import models, transaction
+import uuid
 
+from django.conf import settings
+from django.core.validators import (
+    FileExtensionValidator,
+    MaxValueValidator,
+    MinLengthValidator,
+    MinValueValidator,
+)
+from django.db import models, transaction
+from django.utils import timezone
+
+from ads.models import validate_image_size
 from core.choices import PaymentMethod, Unit
 from core.models import StatusTransitionMixin
 
 MAX_VOLUME = 100000
 MAX_PRICE = 10000000
+
+
+def request_image_upload_path(instance, filename):
+    """Случайное имя файла (UUID) в каталоге requests/YYYY/MM/."""
+    ext = f".{filename.split('.')[-1].lower()}" if "." in filename else ""
+    return f"requests/{timezone.now():%Y/%m}/{uuid.uuid4().hex}{ext}"
 
 
 class RequestStatus(models.TextChoices):
@@ -82,6 +97,17 @@ class BuyRequest(StatusTransitionMixin, models.Model):
     )
     contact = models.CharField("Контактный адрес/телефон", max_length=255)
     note = models.CharField("Примечание", max_length=500, blank=True)
+
+    image = models.ImageField(
+        "Фотография",
+        upload_to=request_image_upload_path,
+        blank=True,
+        null=True,
+        validators=[
+            FileExtensionValidator(allowed_extensions=["jpg", "jpeg", "png", "webp"]),
+            validate_image_size,
+        ],
+    )
 
     status = models.CharField(
         "Статус",

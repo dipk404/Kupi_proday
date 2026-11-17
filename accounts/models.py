@@ -95,6 +95,20 @@ class User(AbstractUser):
         return self.role == self.Role.USER
 
     @property
+    def can_create_listings(self):
+        """Может создавать предложения и запросы: торговец или суперпользователь."""
+        return self.is_superuser or self.can_trade
+
+    @property
+    def is_owner(self):
+        """Владелец сервиса: суперпользователь с адресом из OWNER_EMAIL."""
+        return (
+            bool(settings.OWNER_EMAIL)
+            and self.is_superuser
+            and (self.email or "").lower() == settings.OWNER_EMAIL
+        )
+
+    @property
     def is_admin_role(self):
         return self.role == self.Role.ADMIN
 

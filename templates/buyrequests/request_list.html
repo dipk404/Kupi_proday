@@ -15,7 +15,7 @@
     {% include "partials/listing_card.html" with kind="request" obj=req mine=mine detail_name="buyrequests:detail" edit_name="buyrequests:edit" archive_name="buyrequests:archive" delete_name="buyrequests:delete" admin_delete_name="buyrequests:admin_delete" toggle_name="buyrequests:toggle_favorite" favorite_ids=favorite_request_ids matches_count=req.matches_count delete_title="Удалить запрос?" %}
   {% empty %}
     <div class="col-12">
-      <div class="text-center text-muted py-4">Ничего не найдено.</div>
+      <p class="text-center text-muted fs-5 py-5 mb-0">🔎 По вашему запросу ничего не найдено</p>
     </div>
   {% endfor %}
 </div>

@@ -16,18 +16,29 @@ core/tests_api.py
 """
 
 import json
+import shutil
+import tempfile
 from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from accounts.models import User
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
+from core.test_utils import make_test_image
 from notifications.models import Notification, NotificationType
+
+# Загрузки в API не должны попадать в настоящий media/: на всё время тестов
+# модуля подменяем MEDIA_ROOT временным каталогом.
+TEST_MEDIA_ROOT = tempfile.mkdtemp()
+
+
+def tearDownModule():
+    shutil.rmtree(TEST_MEDIA_ROOT, ignore_errors=True)
 
 
 def make_user(username="user", email=None, password="AlicePass123!", **kwargs):
@@ -196,6 +207,7 @@ class WriteRequiresAuthenticationTests(ApiTestMixin, TestCase):
         self.assertIn(response.status_code, (401, 403))
 
 
+@override_settings(MEDIA_ROOT=TEST_MEDIA_ROOT)
 class OwnerWriteTests(ApiTestMixin, TestCase):
     """Владелец создаёт и правит свои объекты; чужие ему не принадлежат."""
 
@@ -236,7 +248,11 @@ class OwnerWriteTests(ApiTestMixin, TestCase):
 
     def test_create_ad_goes_to_moderation(self):
         self.client.force_login(self.owner)
-        response = self.client.post(reverse("api:my-ad-list"), self.payload)
+        response = self.client.post(
+            reverse("api:my-ad-list"),
+            {**self.payload, "image": make_test_image()},
+            format="multipart",
+        )
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["status"], AdStatus.MODERATION)
         self.assertEqual(Ad.objects.filter(seller=self.owner).count(), 2)
@@ -244,7 +260,9 @@ class OwnerWriteTests(ApiTestMixin, TestCase):
     def test_cannot_create_published_ad_directly(self):
         self.client.force_login(self.owner)
         response = self.client.post(
-            reverse("api:my-ad-list"), {**self.payload, "status": "published"}
+            reverse("api:my-ad-list"),
+            {**self.payload, "status": "published", "image": make_test_image()},
+            format="multipart",
         )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(
@@ -299,6 +317,7 @@ class OwnerWriteTests(ApiTestMixin, TestCase):
         self.assertFalse(Ad.objects.filter(pk=self.own_ad.pk).exists())
 
 
+@override_settings(MEDIA_ROOT=TEST_MEDIA_ROOT)
 class BuyRequestApiTests(ApiTestMixin, TestCase):
     """Запросы покупателей: те же правила, что у объявлений."""
 
@@ -338,14 +357,20 @@ class BuyRequestApiTests(ApiTestMixin, TestCase):
 
     def test_owner_creates_request_goes_to_moderation(self):
         self.client.force_login(self.buyer)
-        response = self.client.post(reverse("api:my-request-list"), self.payload)
+        response = self.client.post(
+            reverse("api:my-request-list"),
+            {**self.payload, "image": make_test_image()},
+            format="multipart",
+        )
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["status"], RequestStatus.MODERATION)
 
     def test_cannot_create_active_request_directly(self):
         self.client.force_login(self.buyer)
         response = self.client.post(
-            reverse("api:my-request-list"), {**self.payload, "status": "active"}
+            reverse("api:my-request-list"),
+            {**self.payload, "status": "active", "image": make_test_image()},
+            format="multipart",
         )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(
@@ -373,6 +398,92 @@ class BuyRequestApiTests(ApiTestMixin, TestCase):
         response = self.client.delete(reverse("api:my-request-detail", args=[self.own_request.pk]))
         self.assertEqual(response.status_code, 204)
         self.assertFalse(BuyRequest.objects.filter(pk=self.own_request.pk).exists())
+
+
+@override_settings(MEDIA_ROOT=TEST_MEDIA_ROOT)
+class ImageUploadApiTests(ApiTestMixin, TestCase):
+    """Фото обязательно при создании; при правке можно не перезагружать."""
+
+    ad_payload = {
+        "product_name": "Пшеница",
+        "volume": "10.000",
+        "unit": "kg",
+        "price": "250.00",
+        "payment_method": "cash",
+        "contact": "+375291112233",
+    }
+    request_payload = {
+        "product_name": "Мука",
+        "volume": "5.000",
+        "unit": "kg",
+        "price_min": "100.00",
+        "price_max": "300.00",
+        "payment_method": "cash",
+        "contact": "buyer@test.local",
+    }
+
+    def setUp(self):
+        super().setUp()
+        self.user = make_user("uploader")
+        self.client.force_login(self.user)
+
+    def test_create_ad_without_image_is_rejected(self):
+        response = self.client.post(reverse("api:my-ad-list"), self.ad_payload, format="multipart")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("image", response.data["errors"])
+
+    def test_create_request_without_image_is_rejected(self):
+        response = self.client.post(
+            reverse("api:my-request-list"), self.request_payload, format="multipart"
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("image", response.data["errors"])
+
+    def test_create_ad_returns_absolute_image_url(self):
+        response = self.client.post(
+            reverse("api:my-ad-list"),
+            {**self.ad_payload, "image": make_test_image()},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(response.data["image"].startswith("http"))
+        self.assertIn("/media/ads/", response.data["image"])
+
+    def test_create_request_stores_uuid_image_and_returns_url(self):
+        response = self.client.post(
+            reverse("api:my-request-list"),
+            {**self.request_payload, "image": make_test_image()},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(response.data["image"].startswith("http"))
+        self.assertRegex(response.data["image"], r"/media/requests/\d{4}/\d{2}/[0-9a-f]{32}\.png$")
+
+    def test_patch_ad_without_new_image_keeps_existing(self):
+        ad = make_ad(self.user, status=AdStatus.MODERATION)
+        ad.image.name = "ads/2026/01/existing.png"
+        ad.save(update_fields=["image"])
+        response = self.client.patch(
+            reverse("api:my-ad-detail", args=[ad.pk]),
+            data=json.dumps({"price": "300.00"}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        ad.refresh_from_db()
+        self.assertEqual(ad.image.name, "ads/2026/01/existing.png")
+
+    def test_patch_request_without_new_image_keeps_existing(self):
+        obj = make_request(self.user, status=RequestStatus.MODERATION)
+        obj.image.name = "requests/2026/01/existing.png"
+        obj.save(update_fields=["image"])
+        response = self.client.patch(
+            reverse("api:my-request-detail", args=[obj.pk]),
+            data=json.dumps({"price_max": "350.00"}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        obj.refresh_from_db()
+        self.assertEqual(obj.image.name, "requests/2026/01/existing.png")
 
 
 class BannedUserApiTests(ApiTestMixin, TestCase):
@@ -471,6 +582,7 @@ class NonTraderApiTests(ApiTestMixin, TestCase):
         self.assertEqual(Ad.objects.count(), 0)
 
 
+@override_settings(MEDIA_ROOT=TEST_MEDIA_ROOT)
 class ThrottlingTests(ApiTestMixin, TestCase):
     """Ограничение частоты запросов."""
 
@@ -523,7 +635,12 @@ class ThrottlingTests(ApiTestMixin, TestCase):
         try:
             self.client.force_login(make_user("writer"))
             statuses = [
-                self.client.post(reverse("api:my-ad-list"), payload).status_code for _ in range(4)
+                self.client.post(
+                    reverse("api:my-ad-list"),
+                    {**payload, "image": make_test_image()},
+                    format="multipart",
+                ).status_code
+                for _ in range(4)
             ]
         finally:
             restore()
@@ -631,6 +748,7 @@ class ApiRootTests(ApiTestMixin, TestCase):
                 self.assertTrue(resolve(urlparse(url).path))
 
 
+@override_settings(MEDIA_ROOT=TEST_MEDIA_ROOT)
 class BuyRequestPriceRangeApiTests(ApiTestMixin, TestCase):
     """Цена «до» не может быть меньше цены «от»: 400 вместо 500."""
 
@@ -652,7 +770,13 @@ class BuyRequestPriceRangeApiTests(ApiTestMixin, TestCase):
     def test_create_with_inverted_range_is_rejected(self):
         resp = self.client.post(
             reverse("api:my-request-list"),
-            {**self.payload, "price_min": "90.00", "price_max": "70.00"},
+            {
+                **self.payload,
+                "price_min": "90.00",
+                "price_max": "70.00",
+                "image": make_test_image(),
+            },
+            format="multipart",
         )
         self.assertEqual(resp.status_code, 400)
         self.assertIn("price_max", resp.data["errors"])
@@ -670,10 +794,15 @@ class BuyRequestPriceRangeApiTests(ApiTestMixin, TestCase):
         self.assertEqual(obj.price_max, Decimal("300.00"))
 
     def test_valid_range_still_works(self):
-        resp = self.client.post(reverse("api:my-request-list"), self.payload)
+        resp = self.client.post(
+            reverse("api:my-request-list"),
+            {**self.payload, "image": make_test_image()},
+            format="multipart",
+        )
         self.assertEqual(resp.status_code, 201)
 
 
+@override_settings(MEDIA_ROOT=TEST_MEDIA_ROOT)
 class AdminNotifiedOnModerationTests(ApiTestMixin, TestCase):
     """Любая отправка на модерацию уведомляет администратора."""
 
@@ -700,7 +829,9 @@ class AdminNotifiedOnModerationTests(ApiTestMixin, TestCase):
                 "price": "250.00",
                 "payment_method": "cash",
                 "contact": "+375291112233",
+                "image": make_test_image(),
             },
+            format="multipart",
         )
         self.assertEqual(resp.status_code, 201)
         self.assertEqual(self._pending(), before + 1)
@@ -728,7 +859,9 @@ class AdminNotifiedOnModerationTests(ApiTestMixin, TestCase):
                 "price_max": "300.00",
                 "payment_method": "cash",
                 "contact": "buyer@test.local",
+                "image": make_test_image(),
             },
+            format="multipart",
         )
         self.assertEqual(resp.status_code, 201)
         self.assertEqual(self._pending(), before + 1)

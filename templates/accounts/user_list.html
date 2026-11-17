@@ -1,5 +1,5 @@
 {% extends "partials/table_page.html" %}
-{% load ui_tags %}
+{% load ui_tags accounts_extras %}
 {% block title %}Пользователи — Купи-Продай{% endblock %}
 
 {% block heading %}
@@ -41,7 +41,8 @@
   </td>
   <td class="text-nowrap small">{{ u.date_joined|date:"d.m.Y" }}</td>
   <td class="text-end text-nowrap">
-    {% include "partials/user_admin_actions.html" with u=u align_end=True %}
+    {% can_manage request.user u as manageable %}
+    {% include "partials/user_admin_actions.html" with u=u align_end=True can_manage=manageable %}
   </td>
 </tr>
 {% empty %}

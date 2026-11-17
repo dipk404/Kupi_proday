@@ -15,9 +15,10 @@ api/serializers.py
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from ads.models import MAX_PRICE, MAX_VOLUME, Ad, AdStatus
+from ads.models import MAX_PRICE, MAX_VOLUME, Ad, AdStatus, process_image, validate_image_size
 from buyrequests.models import BuyRequest, RequestStatus
 
 User = get_user_model()
@@ -26,6 +27,15 @@ User = get_user_model()
 # (MinValueValidator(0.001)), и DRF на этом ругается на float в min_value.
 VOLUME_MIN = Decimal("0.001")
 PRICE_MIN = Decimal("0")
+
+
+def clean_uploaded_image(value):
+    """Проверяет фото и пересохраняет его без метаданных, как формы сайта."""
+    try:
+        validate_image_size(value)
+        return process_image(value)
+    except DjangoValidationError as exc:
+        raise serializers.ValidationError(exc.messages) from exc
 
 
 def volume_field(**kwargs):
@@ -131,6 +141,7 @@ class AdWriteSerializer(serializers.ModelSerializer):
 
     volume = volume_field()
     price = price_field()
+    image = serializers.ImageField(required=False)
 
     class Meta:
         model = Ad
@@ -143,7 +154,16 @@ class AdWriteSerializer(serializers.ModelSerializer):
             "payment_method",
             "contact",
             "note",
+            "image",
         )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Фото обязательно только при создании; при правке его можно не менять.
+        self.fields["image"].required = self.instance is None
+
+    def validate_image(self, value):
+        return clean_uploaded_image(value)
 
     def validate(self, attrs):
         # Статус выставляется только модерацией; значение из тела запроса
@@ -159,6 +179,7 @@ class BuyRequestSerializer(serializers.ModelSerializer):
     """Запрос покупателя."""
 
     buyer = UserBriefSerializer(read_only=True)
+    image = serializers.ImageField(read_only=True, allow_null=True)
     volume = volume_field(required=False)
     price_min = price_field(required=False)
     price_max = price_field(required=False)
@@ -176,6 +197,7 @@ class BuyRequestSerializer(serializers.ModelSerializer):
             "payment_method",
             "contact",
             "note",
+            "image",
             "status",
             "created_at",
         )
@@ -200,6 +222,7 @@ class BuyRequestWriteSerializer(serializers.ModelSerializer):
     volume = volume_field()
     price_min = price_field()
     price_max = price_field()
+    image = serializers.ImageField(required=False)
 
     class Meta:
         model = BuyRequest
@@ -212,7 +235,16 @@ class BuyRequestWriteSerializer(serializers.ModelSerializer):
             "payment_method",
             "contact",
             "note",
+            "image",
         )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Фото обязательно только при создании; при правке его можно не менять.
+        self.fields["image"].required = self.instance is None
+
+    def validate_image(self, value):
+        return clean_uploaded_image(value)
 
     def validate(self, attrs):
         if (

@@ -179,6 +179,7 @@ def public_profile_view(request, pk):
             "profile_user": user,
             "profiles": user.get_profiles(),
             "viewer_is_admin": viewer_is_admin,
+            "can_manage": can_manage_user(request.user, user),
             "reviews": profile_reviews(user),
             **profile_summary(user),
         },
@@ -186,6 +187,21 @@ def public_profile_view(request, pk):
 
 
 # --- Управление учётными записями (Администратор) -------------------------------
+
+
+def _deny_manage(request, target):
+    """Сообщение об отказе в управлении и возврат к списку пользователей."""
+    if target.pk == request.user.pk:
+        messages.error(request, "Нельзя управлять собственной учётной записью.")
+    elif target.is_owner:
+        messages.error(request, "Владельцем сервиса управлять нельзя.")
+    elif target.is_superuser:
+        messages.error(request, "Управлять суперпользователем может только владелец сервиса.")
+    elif target.is_admin_role:
+        messages.error(request, "Управлять администраторами может только главный администратор.")
+    else:
+        messages.error(request, "У вас нет прав на управление этой учётной записью.")
+    return redirect("accounts:user_list")
 
 
 class UserListView(AdminRequiredMixin, PageSizeMixin, ListView):
@@ -281,12 +297,8 @@ def user_block_view(request, pk):
     if target.pk == request.user.pk:
         messages.error(request, "Нельзя заблокировать самого себя.")
         return redirect("accounts:user_list")
-    if target.is_superuser:
-        messages.error(request, "Нельзя заблокировать суперпользователя.")
-        return redirect("accounts:user_list")
     if not can_manage_user(request.user, target):
-        messages.error(request, "Управлять администраторами может только главный администратор.")
-        return redirect("accounts:user_list")
+        return _deny_manage(request, target)
     target.is_blocked = not target.is_blocked
     target.save(update_fields=["is_blocked"])
     Notification.objects.create(
@@ -324,12 +336,8 @@ def user_delete_view(request, pk):
     if target.pk == request.user.pk:
         messages.error(request, "Нельзя удалить самого себя.")
         return redirect("accounts:user_list")
-    if target.is_superuser:
-        messages.error(request, "Нельзя удалить суперпользователя.")
-        return redirect("accounts:user_list")
     if not can_manage_user(request.user, target):
-        messages.error(request, "Управлять администраторами может только главный администратор.")
-        return redirect("accounts:user_list")
+        return _deny_manage(request, target)
     if request.method == "POST":
         user_email = target.email
         username = target.username
@@ -354,7 +362,9 @@ def user_promote_admin_view(request, pk):
         messages.error(request, "Нельзя изменить статус администратора у самого себя.")
         return redirect("accounts:user_list")
     if not can_manage_user(request.user, target):
-        messages.error(request, "Управлять администраторами может только главный администратор.")
+        return _deny_manage(request, target)
+    if target.is_superuser:
+        messages.error(request, "Роль суперпользователя изменить нельзя.")
         return redirect("accounts:user_list")
 
     if target.role == User.Role.ADMIN:
@@ -376,12 +386,8 @@ def user_ban_view(request, pk):
     if target.pk == request.user.pk:
         messages.error(request, "Нельзя заблокировать самого себя.")
         return redirect("accounts:user_list")
-    if target.is_superuser:
-        messages.error(request, "Нельзя заблокировать суперпользователя.")
-        return redirect("accounts:user_list")
     if not can_manage_user(request.user, target):
-        messages.error(request, "Управлять администраторами может только главный администратор.")
-        return redirect("accounts:user_list")
+        return _deny_manage(request, target)
 
     if request.method == "POST":
         if "unban" in request.POST:
@@ -457,8 +463,7 @@ def profile_delete_view(request):
 def user_quick_unban_view(request, pk):
     target = get_object_or_404(User, pk=pk)
     if not can_manage_user(request.user, target):
-        messages.error(request, "Управлять администраторами может только главный администратор.")
-        return redirect("accounts:user_list")
+        return _deny_manage(request, target)
     if not target.is_currently_banned:
         messages.info(request, f"«{target.username}» не заблокирован.")
         return redirect("accounts:user_list")
@@ -475,18 +480,14 @@ def user_ban_delete_view(request, pk):
     if target.pk == request.user.pk:
         messages.error(request, "Нельзя удалить самого себя.")
         return redirect("accounts:user_list")
-    if target.is_superuser:
-        messages.error(request, "Нельзя удалить суперпользователя.")
-        return redirect("accounts:user_list")
     if not can_manage_user(request.user, target):
-        messages.error(request, "Управлять администраторами может только главный администратор.")
-        return redirect("accounts:user_list")
+        return _deny_manage(request, target)
 
     if request.method == "POST":
         reason = request.POST.get("reason", "")
         BannedContact.objects.create(
             email=target.email,
-            phone=target.phone,
+            phone=target.phone or "",
             reason=reason,
             banned_by=request.user,
         )

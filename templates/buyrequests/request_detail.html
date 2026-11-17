@@ -3,6 +3,12 @@
 
 {% block heading %}{{ req.product_name }}{% endblock %}
 
+{% block media %}
+{% if req.image %}
+  <img src="{{ req.image.url }}" alt="{{ req.product_name }}" class="img-fluid rounded mb-3 ad-detail-image">
+{% endif %}
+{% endblock %}
+
 {% block owner_card %}
 {% url 'buyrequests:toggle_favorite' req.pk as toggle_url %}
 {% include "partials/owner_card.html" with owner=req.buyer rating=req.buyer.buyer_profile.rating count_label="Все запросы" count=buyer_requests_count reviews_count=buyer_reviews_count toggle_url=toggle_url %}

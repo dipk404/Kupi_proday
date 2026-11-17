@@ -7,7 +7,7 @@ from unittest import mock
 
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 
@@ -15,6 +15,7 @@ from accounts.models import User
 from buyrequests.models import BuyRequest, RequestStatus
 from core.models import AuditLog, Complaint
 from core.templatetags.ui_tags import status_class
+from core.test_utils import make_test_image
 from notifications.models import Notification, NotificationType
 
 from .forms import AdForm
@@ -441,27 +442,57 @@ class AdImageValidationTests(TestCase):
         with Image.open(saved_path) as reopened:
             self.assertNotIn(0x010F, reopened.getexif())
 
+    def test_image_is_required_on_create(self):
+        form = AdForm(data=_valid_ad_form_data())
+        self.assertFalse(form.is_valid())
+        self.assertIn("image", form.errors)
+
+    def test_clear_checkbox_is_hidden_for_required_image(self):
+        ad = Ad()
+        ad.image.name = "ads/2026/01/existing.png"
+        html = AdForm(instance=ad).as_p()
+        self.assertIn("existing.png", html)
+        self.assertNotIn("image-clear", html)
+
+    def test_existing_image_is_kept_when_editing_without_upload(self):
+        with self.settings(MEDIA_ROOT=self.tmpdir):
+            form = AdForm(data=_valid_ad_form_data(), files={"image": self._png((10, 10))})
+            self.assertTrue(form.is_valid(), form.errors)
+            ad = form.save(commit=False)
+            ad.seller = self.seller
+            ad.save()
+            original_name = ad.image.name
+            edit_form = AdForm(instance=ad, data=_valid_ad_form_data(product_name="Яблоки новые"))
+            self.assertTrue(edit_form.is_valid(), edit_form.errors)
+            edit_form.save()
+        ad.refresh_from_db()
+        self.assertEqual(ad.image.name, original_name)
+
 
 class AdFieldValidatorTests(TestCase):
     """Валидация названия, объёма и цены в форме объявления."""
 
     def test_short_product_name_rejected(self):
-        form = AdForm(data=_valid_ad_form_data(product_name="АБ"))
+        form = AdForm(
+            data=_valid_ad_form_data(product_name="АБ"), files={"image": make_test_image()}
+        )
         self.assertFalse(form.is_valid())
         self.assertIn("product_name", form.errors)
 
     def test_oversized_volume_rejected(self):
-        form = AdForm(data=_valid_ad_form_data(volume="100001"))
+        form = AdForm(data=_valid_ad_form_data(volume="100001"), files={"image": make_test_image()})
         self.assertFalse(form.is_valid())
         self.assertIn("volume", form.errors)
 
     def test_oversized_price_rejected(self):
-        form = AdForm(data=_valid_ad_form_data(price="10000001"))
+        form = AdForm(
+            data=_valid_ad_form_data(price="10000001"), files={"image": make_test_image()}
+        )
         self.assertFalse(form.is_valid())
         self.assertIn("price", form.errors)
 
     def test_zero_price_allowed(self):
-        form = AdForm(data=_valid_ad_form_data(price="0"))
+        form = AdForm(data=_valid_ad_form_data(price="0"), files={"image": make_test_image()})
         self.assertTrue(form.is_valid(), form.errors)
 
 
@@ -680,7 +711,14 @@ class AdIdorAndOwnershipTests(TestCase):
         )
         self.admin.role = User.Role.ADMIN
         self.admin.save(update_fields=["role"])
+        self.tmpdir = tempfile.mkdtemp()
+        media_override = override_settings(MEDIA_ROOT=self.tmpdir)
+        media_override.enable()
+        self.addCleanup(shutil.rmtree, self.tmpdir, ignore_errors=True)
+        self.addCleanup(media_override.disable)
         self.ad = make_published_ad(self.seller)
+        self.ad.image.save("existing.png", make_test_image(), save=True)
+        self.ad_image_name = self.ad.image.name
         cache.clear()
 
     def tearDown(self):
@@ -734,6 +772,13 @@ class AdIdorAndOwnershipTests(TestCase):
                 ad=self.ad,
             ).exists()
         )
+
+    def test_owner_post_edit_keeps_existing_image_without_upload(self):
+        self.client.force_login(self.seller)
+        resp = self.client.post(reverse("ads:edit", args=[self.ad.pk]), self._edit_payload())
+        self.assertEqual(resp.status_code, 302)
+        self.ad.refresh_from_db()
+        self.assertEqual(self.ad.image.name, self.ad_image_name)
 
     def test_anonymous_cannot_edit(self):
         # ObjectOwnerRequiredMixin поднимает PermissionDenied и для анонимов.

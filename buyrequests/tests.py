@@ -1,13 +1,20 @@
+import io
+import re
+import shutil
+import tempfile
 from unittest import mock
 
 from django.core.cache import cache
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
+from PIL import Image
 
 from accounts.models import User
 from core.models import AuditLog, Complaint
 from core.templatetags.ui_tags import status_class
+from core.test_utils import make_test_image
 from notifications.models import Notification, NotificationType
 
 from .forms import BuyRequestForm
@@ -210,17 +217,24 @@ class BuyRequestFieldValidatorTests(TestCase):
     """Валидация названия, объёма и цены в форме запроса."""
 
     def test_short_product_name_rejected(self):
-        form = BuyRequestForm(data=_valid_request_form_data(product_name="АБ"))
+        form = BuyRequestForm(
+            data=_valid_request_form_data(product_name="АБ"), files={"image": make_test_image()}
+        )
         self.assertFalse(form.is_valid())
         self.assertIn("product_name", form.errors)
 
     def test_oversized_volume_rejected(self):
-        form = BuyRequestForm(data=_valid_request_form_data(volume="100001"))
+        form = BuyRequestForm(
+            data=_valid_request_form_data(volume="100001"), files={"image": make_test_image()}
+        )
         self.assertFalse(form.is_valid())
         self.assertIn("volume", form.errors)
 
     def test_oversized_price_rejected(self):
-        form = BuyRequestForm(data=_valid_request_form_data(price_max="10000001"))
+        form = BuyRequestForm(
+            data=_valid_request_form_data(price_max="10000001"),
+            files={"image": make_test_image()},
+        )
         self.assertFalse(form.is_valid())
         self.assertIn("price_max", form.errors)
 
@@ -239,6 +253,86 @@ class BuyRequestFieldValidatorTests(TestCase):
                 payment_method="card",
                 contact="+375000000001",
             )
+
+
+class BuyRequestImageValidationTests(TestCase):
+    """Фото запроса: обязательность, UUID-имя и пересохранение без EXIF."""
+
+    def setUp(self):
+        self.buyer = User.objects.create_user(
+            username="image_buyer", email="image_buyer@test.local", password="BuyerPass123!"
+        )
+        self.tmpdir = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def test_image_is_required_on_create(self):
+        form = BuyRequestForm(data=_valid_request_form_data())
+        self.assertFalse(form.is_valid())
+        self.assertIn("image", form.errors)
+
+    def test_valid_image_stored_with_uuid_name(self):
+        with self.settings(MEDIA_ROOT=self.tmpdir):
+            form = BuyRequestForm(
+                data=_valid_request_form_data(),
+                files={"image": make_test_image()},
+            )
+            self.assertTrue(form.is_valid(), form.errors)
+            req = form.save(commit=False)
+            req.buyer = self.buyer
+            req.save()
+        self.assertRegex(req.image.name, re.compile(r"requests/\d{4}/\d{2}/[0-9a-f]{32}\.png"))
+
+    def test_exif_is_stripped_when_saved(self):
+        buf = io.BytesIO()
+        img = Image.new("RGB", (10, 10), (255, 0, 0))
+        exif = Image.Exif()
+        exif[0x010F] = "TestCamera"
+        img.save(buf, format="JPEG", exif=exif)
+        file = SimpleUploadedFile("camera.jpg", buf.getvalue(), content_type="image/jpeg")
+        with self.settings(MEDIA_ROOT=self.tmpdir):
+            form = BuyRequestForm(data=_valid_request_form_data(), files={"image": file})
+            self.assertTrue(form.is_valid(), form.errors)
+            req = form.save(commit=False)
+            req.buyer = self.buyer
+            req.save()
+            saved_path = req.image.path
+        with Image.open(saved_path) as reopened:
+            self.assertNotIn(0x010F, reopened.getexif())
+
+    def test_existing_image_is_kept_when_editing_without_upload(self):
+        with self.settings(MEDIA_ROOT=self.tmpdir):
+            form = BuyRequestForm(
+                data=_valid_request_form_data(),
+                files={"image": make_test_image()},
+            )
+            self.assertTrue(form.is_valid(), form.errors)
+            req = form.save(commit=False)
+            req.buyer = self.buyer
+            req.save()
+            original_name = req.image.name
+            edit_form = BuyRequestForm(
+                instance=req, data=_valid_request_form_data(product_name="Яблоки новые")
+            )
+            self.assertTrue(edit_form.is_valid(), edit_form.errors)
+            edit_form.save()
+        req.refresh_from_db()
+        self.assertEqual(req.image.name, original_name)
+
+
+class BuyRequestImageMigrationTests(SimpleTestCase):
+    """Миграция 0013 добавляет только поле image."""
+
+    def test_migration_only_adds_image_field(self):
+        from django.db.migrations.loader import MigrationLoader
+
+        migration = MigrationLoader(None).disk_migrations[("buyrequests", "0013_buyrequest_image")]
+        self.assertEqual(len(migration.operations), 1)
+        operation = migration.operations[0]
+        self.assertEqual(operation.__class__.__name__, "AddField")
+        self.assertEqual(operation.model_name, "buyrequest")
+        self.assertEqual(operation.name, "image")
 
 
 class RequestAdminActionTests(TestCase):
@@ -442,7 +536,14 @@ class RequestIdorAndOwnershipTests(TestCase):
         )
         self.admin.role = User.Role.ADMIN
         self.admin.save(update_fields=["role"])
+        self.tmpdir = tempfile.mkdtemp()
+        media_override = override_settings(MEDIA_ROOT=self.tmpdir)
+        media_override.enable()
+        self.addCleanup(shutil.rmtree, self.tmpdir, ignore_errors=True)
+        self.addCleanup(media_override.disable)
         self.req = make_active_request(self.buyer)
+        self.req.image.save("existing.png", make_test_image(), save=True)
+        self.req_image_name = self.req.image.name
         cache.clear()
 
     def tearDown(self):
@@ -496,6 +597,15 @@ class RequestIdorAndOwnershipTests(TestCase):
                 buy_request=self.req,
             ).exists()
         )
+
+    def test_owner_edit_keeps_existing_image_without_upload(self):
+        self.client.force_login(self.buyer)
+        resp = self.client.post(
+            reverse("buyrequests:edit", args=[self.req.pk]), self._edit_payload()
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.image.name, self.req_image_name)
 
     def test_stranger_cannot_delete(self):
         self.client.force_login(self.stranger)

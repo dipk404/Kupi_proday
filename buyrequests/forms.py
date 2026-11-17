@@ -5,7 +5,9 @@ buyrequests/forms.py — форма добавления/редактирова�
 """
 
 from django import forms
+from django.db.models.fields.files import FieldFile
 
+from ads.models import process_image
 from core.choices import PaymentMethod
 
 from .models import BuyRequest
@@ -23,6 +25,7 @@ class BuyRequestForm(forms.ModelForm):
             "payment_method",
             "contact",
             "note",
+            "image",
         )
         labels = {
             "product_name": "Наименование товара",
@@ -33,6 +36,7 @@ class BuyRequestForm(forms.ModelForm):
             "payment_method": "Желаемая форма оплаты",
             "contact": "Контакт (адрес/телефон)",
             "note": "Примечание",
+            "image": "Фотография запроса (обязательно)",
         }
         widgets = {
             "product_name": forms.TextInput(attrs={"class": "form-control"}),
@@ -43,7 +47,29 @@ class BuyRequestForm(forms.ModelForm):
             "payment_method": forms.Select(attrs={"class": "form-select"}),
             "contact": forms.TextInput(attrs={"class": "form-control"}),
             "note": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
+            "image": forms.ClearableFileInput(attrs={"class": "form-control"}),
         }
+        help_texts = {
+            "image": "JPEG, PNG или WEBP, до 5 МБ, не более 4000×4000 пикселей",
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Фото обязательно при создании и при правке записи без фото. При уже
+        # загруженном фото Django подставит исходный файл, поэтому повторная
+        # загрузка не нужна; ClearableFileInput в этом случае скрывает «Очистить».
+        field = self.fields["image"]
+        field.required = True
+        field.widget.is_required = True
+
+    def clean_image(self):
+        image = self.cleaned_data.get("image")
+        if not image:
+            return image
+        # Существующий файл (форма отредактирована без новой загрузки) не трогаем.
+        if isinstance(image, FieldFile):
+            return image
+        return process_image(image)
 
 
 class BuyRequestFilterForm(forms.Form):

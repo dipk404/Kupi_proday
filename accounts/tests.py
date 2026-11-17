@@ -27,6 +27,7 @@ from core.models import AuditLog
 from . import captcha
 from . import forms as accounts_forms
 from .models import BannedContact, User, UserSession
+from .permissions import can_manage_user
 
 
 def _form_errors(response):
@@ -1814,6 +1815,179 @@ class AdminHierarchyTests(TestCase):
         resp = self.client.get(reverse("accounts:user_list"), {"page_size": 50})
         self.assertContains(resp, "управление недоступно")
         self.assertNotContains(resp, reverse("accounts:user_delete", args=[self.other_admin.pk]))
+
+
+@override_settings(OWNER_EMAIL="owner@test.local")
+class OwnerManagementTests(TestCase):
+    """Владелец сервиса управляет всеми, включая суперпользователей."""
+
+    def setUp(self):
+        self.owner = User.objects.create_superuser(
+            username="owner", email="owner@test.local", password="OwnerPass123!"
+        )
+        self.superuser2 = User.objects.create_superuser(
+            username="root2", email="root2@test.local", password="RootPass123!"
+        )
+        self.superuser3 = User.objects.create_superuser(
+            username="root3", email="root3@test.local", password="RootPass123!"
+        )
+        self.admin = User.objects.create_user(
+            username="helper",
+            email="helper@test.local",
+            password="HelperPass123!",
+            role=User.Role.ADMIN,
+        )
+        self.other_admin = User.objects.create_user(
+            username="helper2",
+            email="helper2@test.local",
+            password="HelperPass123!",
+            role=User.Role.ADMIN,
+        )
+        self.plain = User.objects.create_user(
+            username="plain", email="plain@test.local", password="PlainPass123!"
+        )
+        self.list_url = reverse("accounts:user_list")
+
+    def _post(self, name, target, data=None):
+        return self.client.post(reverse(name, args=[target.pk]), data or {}, follow=True)
+
+    def test_is_owner_depends_on_setting(self):
+        self.assertTrue(self.owner.is_owner)
+        self.assertFalse(self.superuser2.is_owner)
+        self.assertFalse(self.admin.is_owner)
+        self.assertFalse(self.plain.is_owner)
+
+    def test_can_manage_matrix(self):
+        self.assertTrue(can_manage_user(self.owner, self.superuser2))
+        self.assertTrue(can_manage_user(self.owner, self.admin))
+        self.assertTrue(can_manage_user(self.owner, self.plain))
+        self.assertFalse(can_manage_user(self.owner, self.owner))
+        self.assertFalse(can_manage_user(self.superuser2, self.owner))
+        self.assertFalse(can_manage_user(self.superuser2, self.superuser3))
+        self.assertFalse(can_manage_user(self.admin, self.other_admin))
+        self.assertFalse(can_manage_user(self.admin, self.superuser2))
+        self.assertFalse(can_manage_user(self.admin, self.owner))
+        self.assertTrue(can_manage_user(self.admin, self.plain))
+
+    def test_owner_blocks_other_superuser_and_action_is_audited(self):
+        self.client.force_login(self.owner)
+        resp = self._post("accounts:user_block", self.superuser2)
+        self.assertRedirects(resp, self.list_url)
+        self.superuser2.refresh_from_db()
+        self.assertTrue(self.superuser2.is_blocked)
+        entry = AuditLog.objects.filter(
+            action="user.block", target_type="accounts.user", target_id=self.superuser2.pk
+        ).first()
+        self.assertIsNotNone(entry)
+        self.assertEqual(entry.actor, self.owner)
+
+    def test_owner_bans_and_unbans_other_superuser(self):
+        self.client.force_login(self.owner)
+        resp = self._post("accounts:user_ban", self.superuser2, {"days": 3})
+        self.assertRedirects(resp, self.list_url)
+        self.superuser2.refresh_from_db()
+        self.assertTrue(self.superuser2.is_currently_banned)
+
+        resp = self._post("accounts:user_ban", self.superuser2, {"unban": "1"})
+        self.assertRedirects(resp, self.list_url)
+        self.superuser2.refresh_from_db()
+        self.assertIsNone(self.superuser2.banned_until)
+
+    def test_owner_quick_unbans_other_superuser(self):
+        self.superuser2.banned_until = timezone.now() + timedelta(days=2)
+        self.superuser2.save(update_fields=["banned_until"])
+        self.client.force_login(self.owner)
+        resp = self._post("accounts:user_quick_unban", self.superuser2)
+        self.assertRedirects(resp, self.list_url)
+        self.superuser2.refresh_from_db()
+        self.assertIsNone(self.superuser2.banned_until)
+
+    def test_owner_deletes_other_superuser(self):
+        self.client.force_login(self.owner)
+        resp = self._post("accounts:user_delete", self.superuser2)
+        self.assertRedirects(resp, self.list_url)
+        self.assertFalse(User.objects.filter(pk=self.superuser2.pk).exists())
+
+    def test_owner_ban_deletes_other_superuser(self):
+        self.client.force_login(self.owner)
+        resp = self._post("accounts:user_ban_delete", self.superuser2, {"reason": "спам"})
+        self.assertRedirects(resp, self.list_url)
+        self.assertFalse(User.objects.filter(pk=self.superuser2.pk).exists())
+        self.assertTrue(BannedContact.objects.filter(email=self.superuser2.email).exists())
+
+    def test_owner_manages_admin(self):
+        self.client.force_login(self.owner)
+        resp = self._post("accounts:user_block", self.admin)
+        self.assertRedirects(resp, self.list_url)
+        self.admin.refresh_from_db()
+        self.assertTrue(self.admin.is_blocked)
+
+    def test_owner_cannot_manage_self(self):
+        self.client.force_login(self.owner)
+        resp = self._post("accounts:user_block", self.owner)
+        self.assertRedirects(resp, self.list_url)
+        self.assertContains(resp, "самого себя")
+        self.owner.refresh_from_db()
+        self.assertFalse(self.owner.is_blocked)
+
+    def test_other_superuser_cannot_manage_owner(self):
+        self.client.force_login(self.superuser2)
+        resp = self._post("accounts:user_block", self.owner)
+        self.assertRedirects(resp, self.list_url)
+        self.assertContains(resp, "Владельцем сервиса управлять нельзя.")
+        self.owner.refresh_from_db()
+        self.assertFalse(self.owner.is_blocked)
+
+    def test_other_superuser_cannot_manage_other_superuser(self):
+        self.client.force_login(self.superuser2)
+        resp = self._post("accounts:user_block", self.superuser3)
+        self.assertRedirects(resp, self.list_url)
+        self.assertContains(resp, "Управлять суперпользователем может только владелец сервиса.")
+        self.superuser3.refresh_from_db()
+        self.assertFalse(self.superuser3.is_blocked)
+
+    def test_ordinary_admin_cannot_manage_protected_targets(self):
+        self.client.force_login(self.admin)
+        cases = (
+            (self.other_admin, "Управлять администраторами может только главный администратор."),
+            (self.superuser2, "Управлять суперпользователем может только владелец сервиса."),
+            (self.owner, "Владельцем сервиса управлять нельзя."),
+        )
+        for target, message in cases:
+            with self.subTest(target=target.username):
+                resp = self._post("accounts:user_block", target)
+                self.assertRedirects(resp, self.list_url)
+                self.assertContains(resp, message)
+                target.refresh_from_db()
+                self.assertFalse(target.is_blocked)
+
+    def test_owner_sees_actions_for_superuser_but_not_for_self(self):
+        self.client.force_login(self.owner)
+        resp = self.client.get(reverse("accounts:public_profile", args=[self.superuser2.pk]))
+        self.assertContains(resp, reverse("accounts:user_block", args=[self.superuser2.pk]))
+        self.assertContains(resp, reverse("accounts:user_ban_delete", args=[self.superuser2.pk]))
+        self.assertNotContains(resp, "управление недоступно")
+
+        resp = self.client.get(reverse("accounts:public_profile", args=[self.owner.pk]))
+        self.assertNotContains(resp, reverse("accounts:user_block", args=[self.owner.pk]))
+
+    def test_promote_superuser_target_is_rejected(self):
+        self.client.force_login(self.owner)
+        resp = self._post("accounts:user_promote", self.superuser2)
+        self.assertRedirects(resp, self.list_url)
+        self.assertContains(resp, "Роль суперпользователя изменить нельзя.")
+        self.superuser2.refresh_from_db()
+        self.assertEqual(self.superuser2.role, User.Role.ADMIN)
+
+    @override_settings(OWNER_EMAIL="")
+    def test_empty_owner_email_keeps_old_behavior(self):
+        self.assertFalse(self.owner.is_owner)
+        self.client.force_login(self.owner)
+        resp = self._post("accounts:user_block", self.superuser2)
+        self.assertRedirects(resp, self.list_url)
+        self.assertContains(resp, "Управлять суперпользователем может только владелец сервиса.")
+        self.superuser2.refresh_from_db()
+        self.assertFalse(self.superuser2.is_blocked)
 
 
 class CenteredCardLayoutTests(TestCase):

@@ -8,9 +8,9 @@ buyrequests/request_list.html, а ошибки формы молча прогл�
 Поля выводятся циклом по filter_form, поэтому новое поле в AdFilterForm
 или BuyRequestFilterForm появляется здесь само.
 
-Блок сворачивается по кнопке, состояние запоминает static/js/filters.js.
-Если в GET есть непустой фильтр или у формы есть ошибки, блок принудительно
-остаётся развёрнутым (data-filters-lock-expanded).
+Блок сворачивается по кнопке и по умолчанию свёрнут. Если в GET есть
+непустой фильтр или у формы есть ошибки, сервер сразу рисует его
+развёрнутым (data-filters-lock-expanded), чтобы не было мигания.
 
 Контекст:
   filter_form    — форма фильтра (обязательна);
@@ -25,9 +25,9 @@ buyrequests/request_list.html, а ошибки формы молча прогл�
       {% include "partials/section_label.html" with text="Фильтры" mb="mb-3" %}
       <button type="button" class="btn btn-sm btn-outline-secondary mb-3"
               data-bs-toggle="collapse" data-bs-target="#filterBarBody"
-              aria-expanded="true" aria-controls="filterBarBody" data-filters-toggle>Свернуть</button>
+              aria-expanded="{% if filters_active or filter_form.errors %}true{% else %}false{% endif %}" aria-controls="filterBarBody" data-filters-toggle>{% if filters_active or filter_form.errors %}Свернуть{% else %}Развернуть{% endif %}</button>
     </div>
-    <div class="collapse show" id="filterBarBody" data-filters-body>
+    <div class="collapse{% if filters_active or filter_form.errors %} show{% endif %}" id="filterBarBody" data-filters-body>
       {% include "partials/non_field_errors.html" with form=filter_form small=True %}
       <form method="get" class="row g-2 align-items-end">
         {% for field in filter_form %}

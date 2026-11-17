@@ -8,8 +8,9 @@
   placeholder, maxlength  — для текстового поля;
   choices, empty_label    — для select.
 
-Блок сворачивается по кнопке, состояние запоминает static/js/filters.js.
-Если в GET есть непустой фильтр, блок принудительно остаётся развёрнутым.
+Блок сворачивается по кнопке и по умолчанию свёрнут. Если в GET есть
+непустой фильтр, сервер сразу рисует его развёрнутым, чтобы не было
+мигания при загрузке.
 
 Контекст: filter_fields, filters_active, filter_submit_label,
 filter_submit_col, filter_reset_url.
@@ -21,9 +22,9 @@ filter_submit_col, filter_reset_url.
       {% include "partials/section_label.html" with text="Фильтры" mb="mb-3" %}
       <button type="button" class="btn btn-sm btn-outline-secondary mb-3"
               data-bs-toggle="collapse" data-bs-target="#filterCardBody"
-              aria-expanded="true" aria-controls="filterCardBody" data-filters-toggle>Свернуть</button>
+              aria-expanded="{% if filters_active %}true{% else %}false{% endif %}" aria-controls="filterCardBody" data-filters-toggle>{% if filters_active %}Свернуть{% else %}Развернуть{% endif %}</button>
     </div>
-    <div class="collapse show" id="filterCardBody" data-filters-body>
+    <div class="collapse{% if filters_active %} show{% endif %}" id="filterCardBody" data-filters-body>
       <div class="row g-2 align-items-end">
         {% for field in filter_fields %}
           <div class="{{ field.col }}">

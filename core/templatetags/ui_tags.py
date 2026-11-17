@@ -109,3 +109,9 @@ def price_range(minimum, maximum):
 def volume(value, unit_label=None):
     """«500,000 кг» — локализованный объём с единицей измерения."""
     return formatting.volume(value, unit_label)
+
+
+@register.simple_tag
+def day(value):
+    """«07.03.2026» — дата размещения в карточке объекта."""
+    return formatting.day(value)
