@@ -93,6 +93,7 @@ class AdFavoritesTableTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, f'href="{reverse("ads:detail", args=[self.ad.pk])}"')
         self.assertContains(resp, 'aria-label="Убрать из избранного"')
+        self.assertContains(resp, "fav-icon-on")
         self.assertContains(resp, "Добавлено:")
         self.assertContains(resp, "80,00 руб.")
         self.assertContains(resp, self.ad.contact)

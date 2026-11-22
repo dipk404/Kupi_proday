@@ -1,10 +1,7 @@
-{% extends "base.html" %}
+{% extends "partials/moderation_grid.html" %}
 {% block title %}Модерация объявлений — Купи-Продай{% endblock %}
 
 {% comment %}
 Очередь приходит из core.views.moderation_cards и рисуется той же сеткой
-карточек, что и очередь запросов.
+карточек, что и очередь запросов. Каркас — partials/card_page.html.
 {% endcomment %}
-{% block content %}
-{% include "partials/moderation_grid.html" %}
-{% endblock %}

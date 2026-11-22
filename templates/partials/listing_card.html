@@ -18,8 +18,8 @@ archive (архив) и moderation (очередь администратора)
   archive_toggle_name — маршрут «Вернуть из архива»;
   matches_count, delete_title — как в partials/object_actions.html.
 
-Сердечко доступно всем вошедшим, кроме режимов mine/archive/moderation;
-гостю вместо него показывается ссылка на вход. Статус-бейдж показывается
+Звезда доступна всем вошедшим, кроме режимов mine/archive/moderation;
+гостю вместо неё показывается ссылка на вход. Статус-бейдж показывается
 в режиме mine, а в избранном — только если запись уже не опубликована.
 {% endcomment %}
 <div class="col">
@@ -50,7 +50,9 @@ archive (архив) и moderation (очередь администратора)
       {% elif mode == "list" or mode == "" %}
         <a class="card-favorite" href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}"
            aria-label="Войти, чтобы добавить в избранное" title="Войти, чтобы добавить в избранное">
-          <span class="btn btn-sm btn-light rounded-circle">♡</span>
+          <span class="btn btn-sm btn-light rounded-circle">
+            {% include "partials/favorite_star.html" with on=False %}
+          </span>
         </a>
       {% endif %}
     </div>

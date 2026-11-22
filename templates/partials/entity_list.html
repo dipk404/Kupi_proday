@@ -32,7 +32,7 @@ nav_mine_url, nav_mine_label, status_tabs, cards.
 
 {% include "partials/filter_bar.html" with reset_url=list_url %}
 
-{% if filters_active %}
+{% if filters_active and paginator.count %}
   <p class="text-muted mb-3">Найдено: <strong>{{ paginator.count }}</strong></p>
 {% endif %}
 {% endblock %}

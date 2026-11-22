@@ -6,10 +6,13 @@ SQL-запросов на страницах со списками.
 """
 
 import mimetypes
+import re
 from datetime import timedelta
 from decimal import Decimal
+from pathlib import Path
 from unittest import mock
 
+from django.conf import settings
 from django.contrib.staticfiles import finders
 from django.contrib.staticfiles.views import serve as serve_static
 from django.core.cache import cache
@@ -1585,6 +1588,9 @@ class FavoriteButtonPartialTests(TestCase):
         resp = self.client.get(reverse("ads:list"))
         self.assertTemplateUsed(resp, "partials/favorite_button.html")
         self.assertContains(resp, 'aria-label="В избранное"')
+        self.assertContains(resp, "fav-icon")
+        self.assertContains(resp, "fav-icon-off")
+        self.assertContains(resp, 'viewBox="0 0 24 24"')
 
     def test_favorites_grid_uses_shared_partial_with_remove_label(self):
         self.client.force_login(self.viewer)
@@ -1592,13 +1598,21 @@ class FavoriteButtonPartialTests(TestCase):
         resp = self.client.get(reverse("ads:favorites"))
         self.assertTemplateUsed(resp, "partials/favorite_button.html")
         self.assertContains(resp, 'aria-label="Убрать из избранного"')
-        self.assertContains(resp, "♥")
+        self.assertContains(resp, "fav-icon-on")
+
+    def test_guest_sees_login_link_with_outline_star(self):
+        resp = self.client.get(reverse("ads:list"))
+        self.assertContains(resp, 'aria-label="Войти, чтобы добавить в избранное"')
+        self.assertContains(resp, "fav-icon-off")
+        self.assertNotContains(resp, "♡")
 
     def test_owner_card_uses_shared_partial_with_wide_button(self):
         self.client.force_login(self.viewer)
         resp = self.client.get(reverse("ads:detail", args=[self.ad.pk]))
         self.assertTemplateUsed(resp, "partials/favorite_button.html")
         self.assertContains(resp, "btn-outline-secondary w-100")
+        self.assertContains(resp, "☆ В избранное")
+        self.assertNotContains(resp, "fav-icon")
 
 
 class EntityFormTests(TestCase):
@@ -1719,6 +1733,27 @@ class CardGridPartialTests(TestCase):
         self.assertTemplateUsed(resp, "partials/empty_state.html")
         self.assertContains(resp, f'href="{reverse("ads:list")}"')
 
+    def test_carded_pages_have_no_list_header(self):
+        cases = (
+            (self.buyer, reverse("ads:favorites")),
+            (self.buyer, reverse("buyrequests:favorites")),
+            (self.buyer, reverse("core:archive")),
+            (self.admin, reverse("ads:moderation")),
+            (self.admin, reverse("buyrequests:moderation")),
+        )
+        for user, url in cases:
+            with self.subTest(url=url):
+                self.client.force_login(user)
+                resp = self.client.get(url)
+                self.assertEqual(resp.status_code, 200)
+                self.assertTemplateUsed(resp, "partials/card_page.html")
+                self.assertTemplateNotUsed(resp, "partials/entity_list.html")
+                self.assertTemplateNotUsed(resp, "partials/filter_bar.html")
+                self.assertTemplateNotUsed(resp, "partials/status_tabs.html")
+                self.assertNotContains(resp, "data-filters-block")
+                self.assertNotContains(resp, 'class="nav nav-pills mb-3"')
+                self.assertNotContains(resp, "+ Добавить")
+
 
 class DetailPageLayoutTests(TestCase):
     """Каркас страницы объекта общий для объявления и запроса (partials/detail_page.html)."""
@@ -1806,6 +1841,19 @@ class EntityListLayoutTests(TestCase):
         self.assertTemplateUsed(resp, "partials/card_page.html")
         self.assertContains(resp, "Запросы покупателей")
 
+    def test_main_lists_keep_navigation_and_filters(self):
+        self.client.force_login(self.user)
+        for url, label in (
+            (reverse("ads:list"), "Все предложения"),
+            (reverse("buyrequests:list"), "Все запросы"),
+        ):
+            with self.subTest(url=url):
+                resp = self.client.get(url)
+                self.assertContains(resp, 'class="nav nav-pills mb-3"')
+                self.assertContains(resp, label)
+                self.assertContains(resp, "data-filters-block")
+                self.assertContains(resp, "+ Добавить")
+
     def test_my_lists_show_status_tabs(self):
         self.client.force_login(self.user)
         resp = self.client.get(reverse("ads:my_ads"))
@@ -1858,6 +1906,7 @@ class EntityListLayoutTests(TestCase):
         self.assertContains(resp, 'aria-label="В избранное"')
         self.assertContains(resp, f'action="{reverse("ads:toggle_favorite", args=[self.ad.pk])}"')
         self.assertContains(resp, "card-favorite")
+        self.assertContains(resp, "fav-icon-off")
 
 
 class TablePageLayoutTests(TestCase):
@@ -2083,6 +2132,14 @@ class FoundCountAndHomeTests(TestCase):
                 resp = self.client.get(url)
                 self.assertNotContains(resp, "Найдено:")
 
+    def test_filter_with_zero_results_hides_found_count(self):
+        for url in (reverse("ads:list"), reverse("buyrequests:list")):
+            with self.subTest(url=url):
+                resp = self.client.get(url, {"product": "НесуществующийТовар"})
+                self.assertEqual(resp.status_code, 200)
+                self.assertNotContains(resp, "Найдено:")
+                self.assertContains(resp, "По вашему запросу ничего не найдено")
+
     def test_ad_list_with_filter_shows_found_count(self):
         resp = self.client.get(reverse("ads:list"), {"product": "Яблоки"})
         self.assertContains(resp, "Найдено: <strong>1</strong>")
@@ -2230,6 +2287,13 @@ class PromptOneInterfaceTests(TestCase):
             password="UiPass123!",
             first_name="Продавец",
         )
+
+    def test_search_type_radios_are_stacked(self):
+        resp = self.client.get(reverse("core:home"))
+        self.assertNotContains(resp, "form-check-inline")
+        self.assertContains(resp, '<div class="form-check">', count=2)
+        self.assertContains(resp, 'value="ads" id="typeAds" checked')
+        self.assertContains(resp, 'value="requests" id="typeRequests"')
 
     def test_home_search_form_fits_one_row_on_large_screens(self):
         resp = self.client.get(reverse("core:home"))
@@ -2421,6 +2485,24 @@ class ProductSearchSqlTests(SimpleTestCase):
         sql = str(product_search(Ad.objects.all(), "арбузы").query)
         self.assertIn("LOWER", sql.upper())
         self.assertIn("REPLACE", sql.upper())
+
+
+class RuffExceptStyleTests(SimpleTestCase):
+    """Форматтер не должен убирать скобки в except нескольких исключений."""
+
+    def test_target_version_is_py313(self):
+        config = (Path(settings.BASE_DIR) / "ruff.toml").read_text(encoding="utf-8")
+        self.assertIn('target-version = "py313"', config)
+        self.assertNotIn('target-version = "py314"', config)
+
+    def test_no_unparenthesized_except_clauses(self):
+        pattern = re.compile(r"^\s*except\s+[A-Za-z_][A-Za-z0-9_.]*\s*,", re.MULTILINE)
+        skipped = {".venv", "venv", "htmlcov", "migrations"}
+        for path in Path(settings.BASE_DIR).rglob("*.py"):
+            if any(part in skipped for part in path.parts):
+                continue
+            with self.subTest(path=path):
+                self.assertIsNone(pattern.search(path.read_text(encoding="utf-8")))
 
 
 class StaticAssetTests(SimpleTestCase):

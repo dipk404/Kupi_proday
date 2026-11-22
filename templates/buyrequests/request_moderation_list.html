@@ -1,9 +1,7 @@
-{% extends "base.html" %}
+{% extends "partials/moderation_grid.html" %}
 {% block title %}Модерация запросов — Купи-Продай{% endblock %}
 
 {% comment %}
 Та же сетка карточек, что и в очереди объявлений: partials/moderation_grid.html.
+Каркас — partials/card_page.html.
 {% endcomment %}
-{% block content %}
-{% include "partials/moderation_grid.html" %}
-{% endblock %}

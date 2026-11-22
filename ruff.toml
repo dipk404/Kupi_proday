@@ -1,7 +1,9 @@
 # Единая конфигурация линтера и форматтера (Phase 5 CI).
 # Применяется одинаково локально, в pre-commit и в GitHub Actions.
 line-length = 100
-target-version = "py314"
+# py313 нужен, чтобы форматтер не убирал скобки в except (A, B);
+# проект по-прежнему запускается на Python 3.14.
+target-version = "py313"
 extend-exclude = [
     ".venv",
     "htmlcov",

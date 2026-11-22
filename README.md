@@ -449,6 +449,8 @@ mysql --defaults-extra-file=/etc/kupi_prodai/backup.env kupi_prodai_restore < /t
 
 Локально и в GitHub Actions выполняются одинаковые проверки.
 
+В `except` нескольких исключений всегда пишем скобки: `except (A, B):`.
+
 ### pre-commit
 
 ```bash

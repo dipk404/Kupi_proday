@@ -5,18 +5,25 @@
 
 Контекст: toggle_url — куда отправлять POST; is_favorited — текущее
 состояние; inline — форма внутри строки таблицы (d-inline); wide —
-растянуть кнопку на всю ширину (карточка владельца); icon — сердечко
+растянуть кнопку на всю ширину (карточка владельца); icon — звезда
 поверх фото в карточке списка (положение задаёт .card-favorite).
+
+Текстовый вариант («☆ В избранное» / «★ Убрать») на странице объекта
+остаётся прежним: там используется кнопка с подписью, а не иконка.
 {% endcomment %}
 {% if icon %}
 <form method="post" action="{{ toggle_url }}" class="card-favorite">
   {% csrf_token %}
   {% if is_favorited %}
     <button type="submit" class="btn btn-sm btn-light rounded-circle"
-            aria-label="Убрать из избранного" title="Убрать из избранного">♥</button>
+            aria-label="Убрать из избранного" title="Убрать из избранного">
+      {% include "partials/favorite_star.html" with on=True %}
+    </button>
   {% else %}
     <button type="submit" class="btn btn-sm btn-light rounded-circle"
-            aria-label="В избранное" title="В избранное">♡</button>
+            aria-label="В избранное" title="В избранное">
+      {% include "partials/favorite_star.html" with on=False %}
+    </button>
   {% endif %}
 </form>
 {% else %}

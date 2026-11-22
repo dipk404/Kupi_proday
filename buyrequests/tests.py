@@ -139,6 +139,7 @@ class RequestFavoritesTableTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, f'href="{reverse("buyrequests:detail", args=[self.req.pk])}"')
         self.assertContains(resp, 'aria-label="Убрать из избранного"')
+        self.assertContains(resp, "fav-icon-on")
         self.assertContains(resp, "70,00–90,00 руб.")
         self.assertContains(resp, self.req.contact)
 

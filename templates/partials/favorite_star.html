@@ -1,0 +1,11 @@
+{% comment %}
+Звезда кнопки избранного. Встроенный SVG не зависит от шрифта, поэтому
+одинаково центрируется в Chrome и Edge. Цвет и заливка задаются классами
+.fav-icon-off (контур) и .fav-icon-on (жёлтая заливка) в static/css/site.css.
+
+Контекст: on — показывать закрашенную звезду для уже добавленной записи.
+{% endcomment %}
+<svg class="fav-icon {% if on %}fav-icon-on{% else %}fav-icon-off{% endif %}"
+     viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+  <path d="M12 2.5l2.91 6.09 6.72.95-4.86 4.73 1.15 6.69L12 17.83l-5.92 3.13 1.15-6.69-4.86-4.73 6.72-.95L12 2.5z"/>
+</svg>
