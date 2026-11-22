@@ -9,25 +9,27 @@
   <form method="get" action="{% url 'core:home' %}" class="mt-4" aria-label="Быстрый поиск">
     {% include "partials/section_label.html" with text="Быстрый поиск" mb="mb-3" %}
 
-    <div class="row g-3 align-items-end">
-      <div class="col-md-4">
+    <div class="row g-3 align-items-start">
+      <div class="col-12 col-md-6 col-lg-3">
         <label class="form-label">Товар</label>
         <input type="text" name="product" class="form-control" placeholder="Например, яблоки">
       </div>
 
-      <div class="col-md-3">
+      <div class="col-12 col-md-6 col-lg-2">
         <label class="form-label d-block">Тип</label>
-        <div class="form-check form-check-inline">
-          <input class="form-check-input" type="radio" name="search_type" value="ads" id="typeAds" checked>
-          <label class="form-check-label" for="typeAds">Продаю</label>
-        </div>
-        <div class="form-check form-check-inline">
-          <input class="form-check-input" type="radio" name="search_type" value="requests" id="typeRequests">
-          <label class="form-check-label" for="typeRequests">Покупаю</label>
+        <div class="search-type-field">
+          <div class="form-check form-check-inline">
+            <input class="form-check-input" type="radio" name="search_type" value="ads" id="typeAds" checked>
+            <label class="form-check-label" for="typeAds">Продаю</label>
+          </div>
+          <div class="form-check form-check-inline">
+            <input class="form-check-input" type="radio" name="search_type" value="requests" id="typeRequests">
+            <label class="form-check-label" for="typeRequests">Покупаю</label>
+          </div>
         </div>
       </div>
 
-      <div class="col-md-2">
+      <div class="col-12 col-md-6 col-lg-2">
         <label class="form-label">Цена от</label>
         <input type="number" step="0.01" name="price_from" class="form-control">
         {% if user.can_create_listings %}
@@ -36,7 +38,7 @@
           <a href="{% url 'accounts:login' %}?next={% url 'ads:add' %}" class="btn btn-dark btn-sm w-100 text-wrap mt-2">+ Добавить предложение</a>
         {% endif %}
       </div>
-      <div class="col-md-2">
+      <div class="col-12 col-md-6 col-lg-2">
         <label class="form-label">Цена до</label>
         <input type="number" step="0.01" name="price_to" class="form-control">
         {% if user.can_create_listings %}
@@ -46,7 +48,7 @@
         {% endif %}
       </div>
 
-      <div class="col-md-3">
+      <div class="col-12 col-md-6 col-lg-2">
         <label class="form-label">Форма оплаты</label>
         <select name="payment_method" class="form-select">
           <option value="">Все</option>
@@ -56,8 +58,9 @@
         </select>
       </div>
 
-      <div class="col-md-2">
-        <button type="submit" name="q_submit" value="1" class="btn btn-dark w-100">Найти</button>
+      <div class="col-12 col-md-6 col-lg-1">
+        <label class="form-label invisible">&nbsp;</label>
+        <button type="submit" name="q_submit" value="1" class="btn btn-dark w-100 search-submit">Найти</button>
       </div>
     </div>
   </form>

@@ -5,8 +5,15 @@ Django settings for проекта «Купи-Продай».
 (Python 3.14, Django 5.2 LTS, MVT-архитектура, MySQL, Bootstrap 5).
 """
 
+import mimetypes
 import sys
 from pathlib import Path
+
+# Windows берёт MIME-типы из реестра: там .css/.js часто значатся как text/plain.
+# При SECURE_CONTENT_TYPE_NOSNIFF это заставляет Edge игнорировать стили.
+mimetypes.add_type("text/css", ".css", True)
+mimetypes.add_type("application/javascript", ".js", True)
+mimetypes.add_type("image/svg+xml", ".svg", True)
 
 import pymysql
 from decouple import Csv, config
@@ -113,6 +120,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "core.context_processors.notifications",
                 "core.context_processors.auth_forms",
+                "core.context_processors.my_list_links",
             ],
         },
     },
@@ -160,6 +168,9 @@ AUTH_USER_MODEL = "accounts.User"
 LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/"
+
+# Частота GET-запросов анонима к публичным каталогам (настраивается без .env).
+ANON_CATALOG_RATE_LIMIT = config("ANON_CATALOG_RATE_LIMIT", default="120/m")
 
 # --- Валидация паролей ---------------------------------------------------------
 AUTH_PASSWORD_VALIDATORS = [
@@ -221,6 +232,10 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 WHITENOISE_AUTOREFRESH = DEBUG
 WHITENOISE_USE_ETAGS = True
 WHITENOISE_MAX_AGE = 0 if DEBUG else 31536000
+WHITENOISE_MIMETYPES = {
+    ".css": "text/css",
+    ".js": "application/javascript",
+}
 
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"

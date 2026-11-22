@@ -6,17 +6,17 @@
 {% block add_label %}+ Добавить запрос{% endblock %}
 {% block nav_all_url %}{% url 'buyrequests:list' %}{% endblock %}
 {% block nav_all_label %}Все запросы{% endblock %}
-{% block nav_mine_url %}{% url 'buyrequests:my_requests' %}{% endblock %}
+{% block nav_mine_url %}{{ my_requests_url }}{% endblock %}
 {% block nav_mine_label %}Мои запросы{% endblock %}
 
 {% block cards %}
+{% if requests %}
 <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3">
   {% for req in requests %}
-    {% include "partials/listing_card.html" with kind="request" obj=req mine=mine detail_name="buyrequests:detail" edit_name="buyrequests:edit" archive_name="buyrequests:archive" delete_name="buyrequests:delete" admin_delete_name="buyrequests:admin_delete" toggle_name="buyrequests:toggle_favorite" favorite_ids=favorite_request_ids matches_count=req.matches_count delete_title="Удалить запрос?" %}
-  {% empty %}
-    <div class="col-12">
-      <p class="text-center text-muted fs-5 py-5 mb-0">🔎 По вашему запросу ничего не найдено</p>
-    </div>
+    {% include "partials/listing_card.html" with mode=mine|yesno:"mine,list" kind="request" obj=req mine=mine detail_name="buyrequests:detail" edit_name="buyrequests:edit" archive_name="buyrequests:archive" delete_name="buyrequests:delete" admin_delete_name="buyrequests:admin_delete" toggle_name="buyrequests:toggle_favorite" favorite_ids=favorite_request_ids matches_count=req.matches_count delete_title="Удалить запрос?" %}
   {% endfor %}
 </div>
+{% else %}
+  {% include "partials/empty_state.html" %}
+{% endif %}
 {% endblock %}

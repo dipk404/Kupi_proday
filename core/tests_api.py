@@ -876,3 +876,46 @@ class AdminNotifiedOnModerationTests(ApiTestMixin, TestCase):
         )
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(self._pending(), before + 1)
+
+
+class ApiProductSearchTests(ApiTestMixin, TestCase):
+    """API-поиск использует ту же нормализацию, что и веб-списки."""
+
+    def setUp(self):
+        super().setUp()
+        self.user = make_user("api_searcher")
+        self.watermelons = [
+            make_ad(self.user, product_name="Арбуз Гладкий"),
+            make_ad(self.user, product_name="Арбузы Сочные"),
+            make_ad(self.user, product_name="Арбузы Нежные"),
+        ]
+        make_ad(self.user, product_name="Яблоки")
+        make_ad(self.user, product_name="Ёж лесной")
+
+    def _names(self, url, query):
+        response = self.client.get(url, {"search": query})
+        self.assertEqual(response.status_code, 200)
+        return {item["product_name"] for item in response.data["results"]}
+
+    def test_case_and_word_forms_give_the_same_ads(self):
+        expected = {ad.product_name for ad in self.watermelons}
+        for query in ("арбузы", "Арбузы", "АРБУЗЫ", "арбуз", "АрБуЗ"):
+            with self.subTest(query=query):
+                self.assertEqual(self._names(self.ad_list_url, query), expected)
+
+    def test_and_across_tokens(self):
+        self.assertEqual(self._names(self.ad_list_url, "арбуз сочные"), {"Арбузы Сочные"})
+
+    def test_single_yo_letter_is_equivalent_to_e(self):
+        make_ad(self.user, product_name="Ёж лесной")
+        for query in ("ё", "е", "Ё", "Е"):
+            with self.subTest(query=query):
+                self.assertEqual(self._names(self.ad_list_url, query), {"Ёж лесной"})
+
+    def test_request_search_uses_the_same_rules(self):
+        for name in ("Арбуз Гладкий", "Арбузы Сочные", "Яблоки"):
+            make_request(self.user, product_name=name)
+        expected = {"Арбуз Гладкий", "Арбузы Сочные"}
+        for query in ("арбузы", "АРБУЗЫ", "арбуз"):
+            with self.subTest(query=query):
+                self.assertEqual(self._names(self.request_list_url, query), expected)

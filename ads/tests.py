@@ -60,9 +60,12 @@ class AdContactVisibilityTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, self.ad.contact)
 
-    def test_anonymous_list_redirects_to_login(self):
+    def test_anonymous_list_is_public_and_hides_contact(self):
         resp = self.client.get(reverse("ads:list"))
-        self.assertRedirects(resp, f"{reverse('accounts:login')}?next={reverse('ads:list')}")
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, self.ad.product_name)
+        self.assertNotContains(resp, self.ad.contact)
+        self.assertContains(resp, "Контакт виден после входа")
 
     def test_authenticated_list_shows_contact(self):
         self.client.force_login(self.buyer)
@@ -72,7 +75,7 @@ class AdContactVisibilityTests(TestCase):
 
 
 class AdFavoritesTableTests(TestCase):
-    """Избранное: общая таблица показывает ссылку, статус и дату добавления."""
+    """Избранное: карточка показывает ссылку, статус и дату добавления."""
 
     def setUp(self):
         self.seller = User.objects.create_user(
@@ -84,13 +87,13 @@ class AdFavoritesTableTests(TestCase):
         self.ad = make_published_ad(self.seller)
         FavoriteAd.objects.create(user=self.buyer, ad=self.ad)
 
-    def test_row_links_to_object_and_shows_status(self):
+    def test_card_links_to_object_and_shows_added_date(self):
         self.client.force_login(self.buyer)
         resp = self.client.get(reverse("ads:favorites"))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, f'href="{reverse("ads:detail", args=[self.ad.pk])}"')
-        self.assertContains(resp, status_class(AdStatus.PUBLISHED))
-        self.assertContains(resp, "Добавлено")
+        self.assertContains(resp, 'aria-label="Убрать из избранного"')
+        self.assertContains(resp, "Добавлено:")
         self.assertContains(resp, "80,00 руб.")
         self.assertContains(resp, self.ad.contact)
 
@@ -849,3 +852,42 @@ class AdIdorAndOwnershipTests(TestCase):
         )
         self.assertEqual(resp.status_code, 302)
         self.assertIn(reverse("accounts:login"), resp["Location"])
+
+
+class AdProductSearchTests(TestCase):
+    """Поиск предложений: регистр, ё/е и формы слова дают один результат."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.seller = User.objects.create_user(
+            username="search_seller", email="search_seller@test.local", password="SearchPass123!"
+        )
+        cls.watermelons = [
+            make_published_ad(cls.seller, product_name="Арбуз Гладкий"),
+            make_published_ad(cls.seller, product_name="Арбузы Сочные"),
+            make_published_ad(cls.seller, product_name="Арбузы Нежные"),
+        ]
+        cls.apples = make_published_ad(cls.seller, product_name="Яблоки")
+        cls.hedgehog = make_published_ad(cls.seller, product_name="Ёж лесной")
+
+    def _names(self, query):
+        resp = self.client.get(reverse("ads:list"), {"product": query})
+        self.assertEqual(resp.status_code, 200)
+        return {ad.product_name for ad in resp.context["ads"]}
+
+    def test_all_case_and_number_variants_match_the_same_ads(self):
+        expected = {ad.product_name for ad in self.watermelons}
+        for query in ("арбузы", "Арбузы", "АРБУЗЫ", "арбуз", "АрБуЗ"):
+            with self.subTest(query=query):
+                self.assertEqual(self._names(query), expected)
+
+    def test_other_product_is_not_matched(self):
+        self.assertEqual(self._names("яблоки"), {"Яблоки"})
+
+    def test_tokens_are_combined_with_and(self):
+        self.assertEqual(self._names("арбуз сочные"), {"Арбузы Сочные"})
+
+    def test_yo_and_e_are_equivalent(self):
+        for query in ("ёж", "ЕЖ", "еж", "ё", "е"):
+            with self.subTest(query=query):
+                self.assertEqual(self._names(query), {"Ёж лесной"})

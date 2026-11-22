@@ -13,7 +13,6 @@ from PIL import Image
 
 from accounts.models import User
 from core.models import AuditLog, Complaint
-from core.templatetags.ui_tags import status_class
 from core.test_utils import make_test_image
 from notifications.models import Notification, NotificationType
 
@@ -122,7 +121,7 @@ class RequestContactVisibilityTests(TestCase):
 
 
 class RequestFavoritesTableTests(TestCase):
-    """Избранное запросов рисуется той же таблицей, что и избранное объявлений."""
+    """Избранное запросов рисуется той же карточкой, что и избранное объявлений."""
 
     def setUp(self):
         self.buyer = User.objects.create_user(
@@ -134,12 +133,12 @@ class RequestFavoritesTableTests(TestCase):
         self.req = make_active_request(self.buyer)
         FavoriteRequest.objects.create(user=self.other, request=self.req)
 
-    def test_row_links_to_object_and_shows_price_range(self):
+    def test_card_links_to_object_and_shows_price_range(self):
         self.client.force_login(self.other)
         resp = self.client.get(reverse("buyrequests:favorites"))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, f'href="{reverse("buyrequests:detail", args=[self.req.pk])}"')
-        self.assertContains(resp, status_class(RequestStatus.ACTIVE))
+        self.assertContains(resp, 'aria-label="Убрать из избранного"')
         self.assertContains(resp, "70,00–90,00 руб.")
         self.assertContains(resp, self.req.contact)
 
@@ -664,3 +663,44 @@ class RequestIdorAndOwnershipTests(TestCase):
         )
         self.assertEqual(resp.status_code, 302)
         self.assertFalse(Complaint.objects.filter(object_id=self.req.pk).exists())
+
+
+class RequestProductSearchTests(TestCase):
+    """Поиск запросов: регистр, ё/е и формы слова дают один результат."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.buyer = User.objects.create_user(
+            username="request_searcher",
+            email="request_searcher@test.local",
+            password="SearchPass123!",
+        )
+        cls.watermelons = [
+            make_active_request(cls.buyer, product_name="Арбуз Гладкий"),
+            make_active_request(cls.buyer, product_name="Арбузы Сочные"),
+            make_active_request(cls.buyer, product_name="Арбузы Нежные"),
+        ]
+        cls.apples = make_active_request(cls.buyer, product_name="Яблоки")
+        cls.hedgehog = make_active_request(cls.buyer, product_name="Ёж лесной")
+
+    def _names(self, query):
+        resp = self.client.get(reverse("buyrequests:list"), {"product": query})
+        self.assertEqual(resp.status_code, 200)
+        return {obj.product_name for obj in resp.context["requests"]}
+
+    def test_all_case_and_number_variants_match_the_same_requests(self):
+        expected = {obj.product_name for obj in self.watermelons}
+        for query in ("арбузы", "Арбузы", "АРБУЗЫ", "арбуз", "АрБуЗ"):
+            with self.subTest(query=query):
+                self.assertEqual(self._names(query), expected)
+
+    def test_other_product_is_not_matched(self):
+        self.assertEqual(self._names("яблоки"), {"Яблоки"})
+
+    def test_tokens_are_combined_with_and(self):
+        self.assertEqual(self._names("арбуз сочные"), {"Арбузы Сочные"})
+
+    def test_yo_and_e_are_equivalent(self):
+        for query in ("ёж", "ЕЖ", "еж", "ё", "е"):
+            with self.subTest(query=query):
+                self.assertEqual(self._names(query), {"Ёж лесной"})

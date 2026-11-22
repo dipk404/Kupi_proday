@@ -285,3 +285,81 @@ form {
   left: -4px;
   cursor: nesw-resize;
 }
+
+/* Форма быстрого поиска: шесть колонок в одном ряду на широких экранах. */
+.search-type-field {
+  display: flex;
+  align-items: center;
+  min-height: calc(1.5em + 0.75rem + 2px);
+}
+
+.search-type-field .form-check-inline {
+  margin-bottom: 0;
+}
+
+.search-submit {
+  padding-right: 0.25rem;
+  padding-left: 0.25rem;
+  white-space: nowrap;
+}
+
+/* Пустое состояние занимает всю ширину и центрируется по области контента. */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 50vh;
+  text-align: center;
+}
+
+/* Подсказка рядом с заголовком архива: только CSS, без JavaScript. */
+.help-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  margin-left: 0.35rem;
+  border-radius: 50%;
+  background-color: #adb5bd;
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+  cursor: help;
+}
+
+.help-tooltip {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  left: 0;
+  z-index: 10;
+  width: 320px;
+  max-width: calc(100vw - 2rem);
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.4rem;
+  background-color: rgba(73, 80, 87, 0.92);
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.4;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.help-badge:hover .help-tooltip,
+.help-badge:focus .help-tooltip,
+.help-badge:focus-within .help-tooltip {
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (max-width: 575.98px) {
+  .help-tooltip {
+    right: 0;
+    left: auto;
+  }
+}

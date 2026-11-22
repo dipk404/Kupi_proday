@@ -1,22 +1,22 @@
 {% extends "partials/entity_list.html" %}
-{% block title %}{% if mine %}Мои объявления{% else %}Предложения продавцов{% endif %} — Купи-Продай{% endblock %}
+{% block title %}{% if mine %}Мои предложения{% else %}Предложения продавцов{% endif %} — Купи-Продай{% endblock %}
 
-{% block heading_text %}{% if mine %}Мои объявления{% else %}Предложения продавцов{% endif %}{% endblock %}
+{% block heading_text %}{% if mine %}Мои предложения{% else %}Предложения продавцов{% endif %}{% endblock %}
 {% block add_url %}{% url 'ads:add' %}{% endblock %}
 {% block add_label %}+ Добавить предложение{% endblock %}
 {% block nav_all_url %}{% url 'ads:list' %}{% endblock %}
 {% block nav_all_label %}Все предложения{% endblock %}
-{% block nav_mine_url %}{% url 'ads:my_ads' %}{% endblock %}
-{% block nav_mine_label %}Мои объявления{% endblock %}
+{% block nav_mine_url %}{{ my_ads_url }}{% endblock %}
+{% block nav_mine_label %}Мои предложения{% endblock %}
 
 {% block cards %}
+{% if ads %}
 <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3">
   {% for ad in ads %}
-    {% include "partials/listing_card.html" with kind="ad" obj=ad mine=mine detail_name="ads:detail" edit_name="ads:edit" archive_name="ads:archive" delete_name="ads:delete" admin_delete_name="ads:admin_delete" toggle_name="ads:toggle_favorite" favorite_ids=favorite_ad_ids matches_count=ad.matches_count delete_title="Удалить объявление?" %}
-  {% empty %}
-    <div class="col-12">
-      <p class="text-center text-muted fs-5 py-5 mb-0">🔎 По вашему запросу ничего не найдено</p>
-    </div>
+    {% include "partials/listing_card.html" with mode=mine|yesno:"mine,list" kind="ad" obj=ad mine=mine detail_name="ads:detail" edit_name="ads:edit" archive_name="ads:archive" delete_name="ads:delete" admin_delete_name="ads:admin_delete" toggle_name="ads:toggle_favorite" favorite_ids=favorite_ad_ids matches_count=ad.matches_count delete_title="Удалить объявление?" %}
   {% endfor %}
 </div>
+{% else %}
+  {% include "partials/empty_state.html" %}
+{% endif %}
 {% endblock %}

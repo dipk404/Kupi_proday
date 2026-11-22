@@ -1,0 +1,24 @@
+{% extends "partials/card_page.html" %}
+
+{% comment %}
+Сетка карточек избранного. Заголовок со счётчиком и пустое состояние с
+кнопкой возврата к каталогу общие для предложений и запросов.
+{% endcomment %}
+{% block heading %}
+<h1 class="h4 mb-4">
+  {{ title }}
+  <span class="badge text-bg-secondary align-middle">{{ count }}</span>
+</h1>
+{% endblock %}
+
+{% block cards %}
+{% if entries %}
+<div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3">
+  {% for entry in entries %}
+    {% include "partials/listing_card.html" with mode="favorite" kind=kind obj=entry.obj added=entry.added detail_name=detail_name toggle_name=toggle_name %}
+  {% endfor %}
+</div>
+{% else %}
+  {% include "partials/empty_state.html" with text=empty catalog_url=catalog_url catalog_label="Перейти к списку" %}
+{% endif %}
+{% endblock %}

@@ -4,7 +4,7 @@ ads/views.py
 AdListView    — Экран 3 (LABA_21.html): список предложений продавцов
                 с фильтрами и пагинацией. Публично доступен (видны
                 только объявления со статусом «Опубликовано»), кроме
-                продавца, который на странице «Мои объявления» видит
+                продавца, который на странице «Мои предложения» видит
                 все свои объявления независимо от статуса.
 AdCreateView  — Экран 2: форма добавления предложения (только продавец).
 AdUpdateView  — тот же Экран 2 в режиме редактирования (только автор).
@@ -31,6 +31,7 @@ from accounts.permissions import (
 )
 from core.audit import log_action
 from core.models import Complaint
+from core.search import product_search
 from core.views import (
     FilterListView,
     ModerationListView,
@@ -39,7 +40,7 @@ from core.views import (
     VisibleDetailViewMixin,
     admin_delete_view,
     detail_specs,
-    favorites_table,
+    favorites_cards,
     toggle_favorite,
 )
 from deals.models import Review
@@ -60,13 +61,14 @@ class AdListView(FilterListView):
     list_url_name = "ads:list"
     status_choices = AdStatus
     default_status = "published"
+    my_list_section = "ads"
 
     def _apply_filters(self, qs):
         self.filter_form = self.filter_form_class(self.request.GET or None)
         if self.filter_form.is_valid():
             data = self.filter_form.cleaned_data
             if data.get("product"):
-                qs = qs.filter(product_name__icontains=data["product"])
+                qs = product_search(qs, data["product"])
             if data.get("price_from") is not None:
                 qs = qs.filter(price__gte=data["price_from"])
             if data.get("price_to") is not None:
@@ -250,6 +252,7 @@ class AdModerationListView(ModerationListView):
     owner_field = "seller"
     moderation_status = AdStatus.MODERATION
     moderation_title = "Объявления на модерации"
+    kind = "ad"
     detail_url_name = "ads:detail"
     approve_url_name = "ads:moderate_approve"
     reject_url_name = "ads:moderate_reject"
@@ -357,9 +360,10 @@ def favorites_view(request):
     return render(
         request,
         "ads/favorites.html",
-        favorites_table(
+        favorites_cards(
             title="Избранное — предложения",
             entries=[(favorite.ad, favorite.created_at) for favorite in favorites],
+            kind="ad",
             detail_url_name="ads:detail",
             toggle_url_name="ads:toggle_favorite",
             empty="Нет избранных объявлений.",

@@ -2,9 +2,9 @@
 {% block title %}Модерация объявлений — Купи-Продай{% endblock %}
 
 {% comment %}
-Строка очереди приходит готовой из core.views.moderation_table, поэтому шаблон
-не повторяет разметку таблицы: раньше она была копией шаблона очереди запросов.
+Очередь приходит из core.views.moderation_cards и рисуется той же сеткой
+карточек, что и очередь запросов.
 {% endcomment %}
 {% block content %}
-{% include "partials/moderation_table.html" %}
+{% include "partials/moderation_grid.html" %}
 {% endblock %}

@@ -1,21 +1,26 @@
 {% load ui_tags %}
 {% comment %}
-Карточка одного объекта в списках предложений и запросов (сетка, как на
-Куфаре). Сверху фото 4:3; у запросов поверх него слева плашка «Запрос»,
-справа — сердечко «в избранное» (.card-favorite). Если фото нет (старые
-записи), показывается серая заглушка того же размера.
-
-Под фото по макету: цена, строка «Название — объём», контакт, дата и форма
-оплаты. Название — stretched-link, поэтому кликабельна вся карточка.
+Карточка одного объекта (объявления или запроса) в сетке. Одна разметка для
+режимов list (публичный список), mine (свои записи), favorite (избранное),
+archive (архив) и moderation (очередь администратора).
 
 Контекст:
+  mode         — один из перечисленных режимов (по умолчанию list);
   kind         — "ad" для предложения, иначе запрос;
   obj          — объект объявления или запроса;
-  mine         — режим «мои»: статус и действия владельца;
   detail_name, edit_name, archive_name, delete_name, admin_delete_name,
   toggle_name  — имена URL;
-  favorite_ids — множество избранных pk;
+  favorite_ids — множество избранных pk (для публичного списка);
+  added        — дата добавления в избранное (режим favorite);
+  owner        — e-mail автора (режим moderation);
+  label_status, label — пометка «Жалоба»/«Новое» (режим moderation);
+  approve_name, reject_name, modal_title — действия модератора;
+  archive_toggle_name — маршрут «Вернуть из архива»;
   matches_count, delete_title — как в partials/object_actions.html.
+
+Сердечко доступно всем вошедшим, кроме режимов mine/archive/moderation;
+гостю вместо него показывается ссылка на вход. Статус-бейдж показывается
+в режиме mine, а в избранном — только если запись уже не опубликована.
 {% endcomment %}
 <div class="col">
   <div class="card h-100 listing-card position-relative">
@@ -28,13 +33,25 @@
       {% if kind == "request" %}
         <span class="badge rounded-pill listing-card-badge">Запрос</span>
       {% endif %}
-      {% if user.is_authenticated and not user.is_admin_role and not mine %}
-        {% url toggle_name obj.pk as toggle_url %}
-        {% if obj.pk in favorite_ids %}
+      {% if user.is_authenticated %}
+        {% if mode == "favorite" %}
+          {% url toggle_name obj.pk as toggle_url %}
           {% include "partials/favorite_button.html" with toggle_url=toggle_url is_favorited=True icon=True %}
-        {% else %}
-          {% include "partials/favorite_button.html" with toggle_url=toggle_url is_favorited=False icon=True %}
+        {% elif mode == "list" or mode == "" %}
+          {% if not mine and not is_mine %}
+            {% url toggle_name obj.pk as toggle_url %}
+            {% if obj.pk in favorite_ids %}
+              {% include "partials/favorite_button.html" with toggle_url=toggle_url is_favorited=True icon=True %}
+            {% else %}
+              {% include "partials/favorite_button.html" with toggle_url=toggle_url is_favorited=False icon=True %}
+            {% endif %}
+          {% endif %}
         {% endif %}
+      {% elif mode == "list" or mode == "" %}
+        <a class="card-favorite" href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}"
+           aria-label="Войти, чтобы добавить в избранное" title="Войти, чтобы добавить в избранное">
+          <span class="btn btn-sm btn-light rounded-circle">♡</span>
+        </a>
       {% endif %}
     </div>
     <div class="card-body d-flex flex-column">
@@ -42,19 +59,60 @@
         {% if kind == "ad" %}{% money obj.price %}{% else %}{% price_range obj.price_min obj.price_max %}{% endif %}
       </p>
       <h2 class="h6 mb-2">
-        <a class="stretched-link" href="{% url detail_name obj.pk %}">{{ obj.product_name }}</a>
+        {% if mode == "favorite" or mode == "archive" or mode == "moderation" %}
+          <a href="{% url detail_name obj.pk %}">{{ obj.product_name }}</a>
+        {% else %}
+          <a class="stretched-link" href="{% url detail_name obj.pk %}">{{ obj.product_name }}</a>
+        {% endif %}
         <span class="fw-normal">— {% volume obj.volume obj.get_unit_display %}</span>
       </h2>
-      <p class="text-muted small mb-1">{% include "partials/contact_cell.html" with contact=obj.contact %}</p>
-      <p class="text-muted small mb-1">{% day obj.created_at %}</p>
+      {% if mode == "moderation" %}
+        <p class="text-muted small mb-1">Автор: {{ owner }}</p>
+      {% else %}
+        <p class="text-muted small mb-1">{% include "partials/contact_cell.html" with contact=obj.contact login_hint=1 %}</p>
+      {% endif %}
+      {% if mode == "favorite" %}
+        <p class="text-muted small mb-1">Добавлено: {{ added }}</p>
+      {% elif mode == "archive" %}
+        <p class="text-muted small mb-1">Дата архивирования: {% day obj.updated_at %}</p>
+      {% else %}
+        <p class="text-muted small mb-1">{% day obj.created_at %}</p>
+      {% endif %}
       <p class="text-muted small mb-0">{{ obj.get_payment_method_display }}</p>
-      {% if mine %}
+      {% if mode == "archive" %}
+        <div class="mt-2">
+          {% include "partials/status_badge.html" with status="archived" display="В архиве" %}
+        </div>
+      {% elif mode == "moderation" %}
+        <div class="mt-2">
+          {% include "partials/status_badge.html" with status=label_status display=label %}
+        </div>
+      {% elif mode == "favorite" %}
+        {% if obj.status != "published" and obj.status != "active" %}
+          <div class="mt-2">
+            {% include "partials/status_badge.html" with status=obj.status display=obj.get_status_display %}
+          </div>
+        {% endif %}
+      {% elif mine or mode == "mine" %}
         <div class="mt-2">
           {% include "partials/status_badge.html" with status=obj.status display=obj.get_status_display %}
         </div>
       {% endif %}
     </div>
-    {% if mine or user.is_admin_role %}
+    {% if mode == "archive" %}
+      <div class="card-footer bg-transparent border-0 pt-0">
+        <form method="post" action="{% url archive_toggle_name obj.pk %}" class="card-action">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-sm btn-outline-secondary">Вернуть из архива</button>
+        </form>
+      </div>
+    {% elif mode == "moderation" %}
+      <div class="card-footer bg-transparent border-0 pt-0">
+        {% url approve_name obj.pk as approve_url %}
+        {% url reject_name obj.pk as reject_url %}
+        {% include "partials/moderation_actions.html" with approve_url=approve_url reject_url=reject_url pk=obj.pk modal_title=modal_title has_complaint=obj.has_pending_complaint %}
+      </div>
+    {% elif mine or mode == "mine" or user.is_admin_role %}
       <div class="card-footer bg-transparent border-0 pt-0">
         {% include "partials/object_actions.html" with pk=obj.pk mine=mine edit_name=edit_name archive_name=archive_name delete_name=delete_name admin_delete_name=admin_delete_name status=obj.status matches_count=matches_count delete_title=delete_title %}
       </div>

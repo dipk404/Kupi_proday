@@ -17,9 +17,10 @@ healthz_view  — healthcheck для Docker и балансировщика: п�
                 база отвечает.
 """
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.views import redirect_to_login
 from django.db import DatabaseError, connection
 from django.db.models import Count, Q
 from django.http import JsonResponse
@@ -27,11 +28,11 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.utils.decorators import method_decorator
-from django.utils.formats import date_format
 from django.utils.http import urlencode
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 from django.views.generic import ListView
+from django_ratelimit.decorators import ratelimit
 
 from accounts.models import BannedContact, User
 from accounts.permissions import AdminRequiredMixin, admin_required
@@ -41,7 +42,7 @@ from core.audit import log_action
 from core.choices import PaymentMethod
 from core.formatting import day, money, price_range, volume
 from core.models import AuditLog
-from core.safety import safe_next, safe_referer
+from core.safety import is_my_list_path, safe_next, safe_referer
 from deals.models import Deal, Review
 from notifications.models import Notification
 
@@ -91,7 +92,24 @@ def page_window(current, total, radius=2):
     return window
 
 
-class FilterListView(LoginRequiredMixin, PageSizeMixin, ListView):
+def anonymous_catalog_rate(group, request):
+    """Ограничивать частоту GET-запросов только для гостей."""
+    if request.user.is_authenticated:
+        return None
+    return settings.ANON_CATALOG_RATE_LIMIT
+
+
+@method_decorator(
+    ratelimit(
+        group="anonymous_catalog",
+        key="ip",
+        rate=anonymous_catalog_rate,
+        method="GET",
+        block=True,
+    ),
+    name="dispatch",
+)
+class FilterListView(PageSizeMixin, ListView):
     """Базовый ListView с пагинацией из GET-параметра page_size и поддержкой mine_only."""
 
     mine_only = False
@@ -101,9 +119,16 @@ class FilterListView(LoginRequiredMixin, PageSizeMixin, ListView):
     status_choices = None  # класс choices для фильтрации по статусу (AdStatus / RequestStatus)
     default_status = None  # статус по умолчанию для "моих" (published / active)
     list_url_name = None  # имя URL списка для кнопки «Сброс» — задаётся в подклассе
+    my_list_section = None  # 'ads' или 'requests' — для запоминания вкладки
+
+    def dispatch(self, request, *args, **kwargs):
+        """Публичные списки открыты всем, а режим «Мои» требует входа."""
+        if not request.user.is_authenticated and (self.mine_only or request.GET.get("mine") == "1"):
+            return redirect_to_login(request.get_full_path())
+        return super().dispatch(request, *args, **kwargs)
 
     def _get_mine_qs(self):
-        """Вернуть queryset «Мои объявления/запросы»."""
+        """Вернуть queryset «Мои предложения/запросы»."""
         if not self.request.user.is_authenticated or not self.owner_field:
             return self.model.objects.none()
         return self.model.objects.filter(**{self.owner_field: self.request.user})
@@ -153,6 +178,11 @@ class FilterListView(LoginRequiredMixin, PageSizeMixin, ListView):
             )
         if self.list_url_name is not None:
             ctx["list_url"] = reverse(self.list_url_name)
+        if getattr(self, "show_mine", False) and self.request.user.is_authenticated:
+            section = self.my_list_section
+            path = self.request.get_full_path()
+            if section and is_my_list_path(path, section):
+                self.request.session[f"last_my_list:{section}"] = path
         return ctx
 
 
@@ -179,12 +209,13 @@ class ModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
     """Очередь модерации: объекты на модерации или с активной жалобой.
 
     Наследники задают model, template_name, context_object_name, owner_field,
-    moderation_status и параметры таблицы (заголовок, имена URL, пустой текст).
+    moderation_status и параметры карточек (заголовок, имена URL, пустой текст).
     """
 
     owner_field = ""
     moderation_status = ""
     moderation_title = ""
+    kind = ""
     detail_url_name = ""
     approve_url_name = ""
     reject_url_name = ""
@@ -203,10 +234,11 @@ class ModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx.update(
-            moderation_table(
+            moderation_cards(
                 title=self.moderation_title,
                 objects=ctx[self.context_object_name],
                 owner_field=self.owner_field,
+                kind=self.kind,
                 detail_url_name=self.detail_url_name,
                 approve_url_name=self.approve_url_name,
                 reject_url_name=self.reject_url_name,
@@ -414,59 +446,37 @@ def detail_specs(obj):
     return rows
 
 
-def favorites_table(title, entries, detail_url_name, toggle_url_name, empty, catalog_url_name):
+def favorites_cards(
+    title, entries, kind, detail_url_name, toggle_url_name, empty, catalog_url_name
+):
     """
-    Контекст для partials/favorites_table.html.
+    Контекст для partials/favorites_grid.html.
 
-    Страницы избранного у объявлений и у запросов были почти одинаковыми
-    (различалась только ячейка с ценой), поэтому обе собирают одну и ту же
-    таблицу. Заодно видно, когда запись добавлена и в каком она статусе:
-    раньше дата избранного терялась, а название не вело на страницу объекта.
+    Страницы избранного у объявлений и у запросов отличаются только видом
+    объекта, поэтому обе собирают один и тот же набор карточек. Дата
+    добавления остаётся отдельным полем: карточка показывает её строкой
+    «Добавлено: дд.мм.гггг».
 
     entries — список пар (объект, datetime добавления в избранное).
     """
-    rows = [
-        {
-            "name": obj.product_name,
-            "url": reverse(detail_url_name, args=[obj.pk]),
-            "volume": volume(obj.volume, obj.get_unit_display()),
-            "price": money(obj.price)
-            if hasattr(obj, "price")
-            else price_range(obj.price_min, obj.price_max),
-            "payment": obj.get_payment_method_display(),
-            "contact": obj.contact,
-            "added": day(added_at),
-            "status": obj.status,
-            "status_display": obj.get_status_display(),
-            "toggle_url": reverse(toggle_url_name, args=[obj.pk]),
-        }
-        for obj, added_at in entries
-    ]
+    items = [{"obj": obj, "added": day(added_at)} for obj, added_at in entries]
     return {
         "title": title,
-        "rows": rows,
-        "count": len(rows),
+        "kind": kind,
+        "entries": items,
+        "count": len(items),
+        "detail_name": detail_url_name,
+        "toggle_name": toggle_url_name,
         "empty": empty,
         "catalog_url": reverse(catalog_url_name),
     }
 
 
-MODERATION_COLUMNS = (
-    "Товар",
-    "Автор",
-    "Объём",
-    "Цена",
-    "Форма оплаты",
-    "Пометка",
-    "Создано",
-    "Действия",
-)
-
-
-def moderation_table(
+def moderation_cards(
     title,
     objects,
     owner_field,
+    kind,
     detail_url_name,
     approve_url_name,
     reject_url_name,
@@ -474,49 +484,39 @@ def moderation_table(
     empty,
 ):
     """
-    Контекст для partials/moderation_table.html.
+    Контекст для partials/moderation_grid.html.
 
-    Очереди модерации объявлений и запросов были двумя копиями одной таблицы
-    (различались только имена URL и вывод цены). Теперь обе собираются здесь, а
-    шаблон один. Заодно строка стала полезнее: название ведёт на саму заявку,
-    числа и дата выводятся теми же локализованными помощниками, что и в
-    архиве и избранном, а пометка «Жалоба»/«Новое» берёт цвет из общей палитры
-    статусов.
+    Очереди модерации объявлений и запросов собираются здесь одним набором
+    карточек: автора показываем e-mail, пометку «Жалоба»/«Новое» — общим
+    бейджем, а действия остаются теми же POST-маршрутами и модалкой.
     """
-    rows = [
-        {
-            "name": obj.product_name,
-            "url": reverse(detail_url_name, args=[obj.pk]),
-            "owner": getattr(obj, owner_field).email,
-            "volume": volume(obj.volume, obj.get_unit_display()),
-            "price": money(obj.price)
-            if hasattr(obj, "price")
-            else price_range(obj.price_min, obj.price_max),
-            "payment": obj.get_payment_method_display(),
-            "has_complaint": obj.has_pending_complaint,
-            "created": date_format(obj.created_at, "d.m.Y H:i"),
-            "approve_url": reverse(approve_url_name, args=[obj.pk]),
-            "reject_url": reverse(reject_url_name, args=[obj.pk]),
-            "pk": obj.pk,
-        }
-        for obj in objects
-    ]
-    for row in rows:
-        row["label_status"] = "complaint" if row["has_complaint"] else "new"
-        row["label"] = "Жалоба" if row["has_complaint"] else "Новое"
-        row["modal_title"] = modal_title
+    entries = []
+    for obj in objects:
+        has_complaint = obj.has_pending_complaint
+        entries.append(
+            {
+                "obj": obj,
+                "owner": getattr(obj, owner_field).email,
+                "label_status": "complaint" if has_complaint else "new",
+                "label": "Жалоба" if has_complaint else "Новое",
+            }
+        )
     return {
         "title": title,
-        "columns": MODERATION_COLUMNS,
-        "rows": rows,
-        "count": len(rows),
+        "kind": kind,
+        "entries": entries,
+        "count": len(entries),
+        "detail_name": detail_url_name,
+        "approve_name": approve_url_name,
+        "reject_name": reject_url_name,
+        "modal_title": modal_title,
         "empty": empty,
     }
 
 
-def _archive_section(title, url_name, url_label, columns, rows, empty):
-    """Описание одной таблицы архива: заголовок, колонки и готовые строки."""
-    return {
+def _archive_section(title, url_name, url_label, columns, rows, empty, **cards):
+    """Описание одной секции архива: таблицы или сетки карточек."""
+    section = {
         "title": title,
         "url": reverse(url_name),
         "url_label": url_label,
@@ -525,6 +525,10 @@ def _archive_section(title, url_name, url_label, columns, rows, empty):
         "count": len(rows),
         "empty": empty,
     }
+    section.update(cards)
+    if "objects" in cards:
+        section["count"] = len(cards["objects"])
+    return section
 
 
 @login_required
@@ -539,46 +543,42 @@ def archive_view(request):
     user = request.user
     sections = []
     if not user.is_admin_role:
-        archived_ads = Ad.objects.filter(seller=user, status=AdStatus.ARCHIVED).select_related(
-            "seller"
+        archived_ads = list(
+            Ad.objects.filter(seller=user, status=AdStatus.ARCHIVED).select_related("seller")
         )
         sections.append(
             _archive_section(
-                "Мои архивные объявления",
+                "Мои архивные предложения",
                 "ads:list",
                 "Все объявления",
-                ("Товар", "Объём", "Цена", "Дата"),
-                [
-                    (
-                        ad.product_name,
-                        volume(ad.volume, ad.get_unit_display()),
-                        money(ad.price),
-                        day(ad.updated_at),
-                    )
-                    for ad in archived_ads
-                ],
+                (),
+                (),
                 "Архив объявлений пуст.",
+                objects=archived_ads,
+                card_mode="archive",
+                kind="ad",
+                detail_name="ads:detail",
+                archive_toggle_name="ads:archive",
             )
         )
-        archived_requests = BuyRequest.objects.filter(
-            buyer=user, status=RequestStatus.ARCHIVED
-        ).select_related("buyer")
+        archived_requests = list(
+            BuyRequest.objects.filter(buyer=user, status=RequestStatus.ARCHIVED).select_related(
+                "buyer"
+            )
+        )
         sections.append(
             _archive_section(
                 "Мои архивные запросы",
                 "buyrequests:list",
                 "Все запросы",
-                ("Товар", "Объём", "Цена", "Дата"),
-                [
-                    (
-                        req.product_name,
-                        volume(req.volume, req.get_unit_display()),
-                        price_range(req.price_min, req.price_max),
-                        day(req.updated_at),
-                    )
-                    for req in archived_requests
-                ],
+                (),
+                (),
                 "Архив запросов пуст.",
+                objects=archived_requests,
+                card_mode="archive",
+                kind="request",
+                detail_name="buyrequests:detail",
+                archive_toggle_name="buyrequests:archive",
             )
         )
     deals = (

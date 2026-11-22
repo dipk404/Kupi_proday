@@ -2,38 +2,58 @@
 {% block title %}Архив — Купи-Продай{% endblock %}
 
 {% comment %}
-Секции приходят из core.views.archive_view готовыми (заголовок, колонки,
-строки), поэтому все таблицы архива рисуются одним циклом: раньше здесь
-лежали три почти одинаковые таблицы, а цена выводилась по-разному.
+Секции приходят из core.views.archive_view. Архивные предложения и запросы
+рисуются теми же карточками, что и списки, а завершённые сделки остаются
+таблицей (у сделки нет своего фото).
 {% endcomment %}
 {% block content %}
-<h1 class="h4 mb-4">Архив</h1>
+<h1 class="h4 mb-4">
+  Архив
+  <span class="help-badge" tabindex="0" role="img"
+        aria-label="Архив — это раздел, куда попадают ваши предложения и запросы, которые вы убрали с публикации вручную или которые полностью исчерпаны сделкой, а также список ваших завершённых сделок. Архивные записи не видны другим пользователям. Предложение или запрос можно вернуть из архива на страницах «Мои предложения» и «Мои запросы».">?
+    <span class="help-tooltip" role="tooltip">Архив — это раздел, куда попадают ваши предложения и запросы, которые вы убрали с публикации вручную или которые полностью исчерпаны сделкой, а также список ваших завершённых сделок. Архивные записи не видны другим пользователям. Предложение или запрос можно вернуть из архива на страницах «Мои предложения» и «Мои запросы».</span>
+  </span>
+</h1>
 
 {% for section in sections %}
-<div class="card shadow-sm mb-4">
-  <div class="card-header d-flex justify-content-between align-items-center gap-2">
+<div class="mb-4">
+  <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
     <span class="text-uppercase text-muted small">
       {{ section.title }}
       <span class="badge text-bg-secondary">{{ section.count }}</span>
     </span>
     <a href="{{ section.url }}" class="btn btn-outline-secondary btn-sm">{{ section.url_label }}</a>
   </div>
-  <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
-      <thead class="table-light">
-        <tr>{% for column in section.columns %}<th>{{ column }}</th>{% endfor %}</tr>
-      </thead>
-      <tbody>
-        {% for row in section.rows %}
-        <tr>
-          {% for cell in row %}<td>{{ cell }}</td>{% endfor %}
-        </tr>
-        {% empty %}
-        {% include "partials/table_empty.html" with colspan=section.columns|length text=section.empty %}
+  {% if section.card_mode %}
+    {% if section.objects %}
+      <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3">
+        {% for obj in section.objects %}
+          {% include "partials/listing_card.html" with mode=section.card_mode kind=section.kind obj=obj detail_name=section.detail_name archive_toggle_name=section.archive_toggle_name %}
         {% endfor %}
-      </tbody>
-    </table>
-  </div>
+      </div>
+    {% else %}
+      {% include "partials/empty_state.html" with text=section.empty %}
+    {% endif %}
+  {% else %}
+    <div class="card shadow-sm">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>{% for column in section.columns %}<th>{{ column }}</th>{% endfor %}</tr>
+          </thead>
+          <tbody>
+            {% for row in section.rows %}
+            <tr>
+              {% for cell in row %}<td>{{ cell }}</td>{% endfor %}
+            </tr>
+            {% empty %}
+            {% include "partials/table_empty.html" with colspan=section.columns|length text=section.empty %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
 </div>
 {% endfor %}
 {% endblock %}

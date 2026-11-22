@@ -22,6 +22,7 @@ from accounts.permissions import (
 )
 from core.audit import log_action
 from core.models import Complaint
+from core.search import product_search
 from core.views import (
     FilterListView,
     ModerationListView,
@@ -30,7 +31,7 @@ from core.views import (
     VisibleDetailViewMixin,
     admin_delete_view,
     detail_specs,
-    favorites_table,
+    favorites_cards,
     toggle_favorite,
 )
 from deals.models import Review
@@ -51,13 +52,14 @@ class BuyRequestListView(FilterListView):
     list_url_name = "buyrequests:list"
     status_choices = RequestStatus
     default_status = "active"
+    my_list_section = "requests"
 
     def _apply_filters(self, qs):
         self.filter_form = self.filter_form_class(self.request.GET or None)
         if self.filter_form.is_valid():
             data = self.filter_form.cleaned_data
             if data.get("product"):
-                qs = qs.filter(product_name__icontains=data["product"])
+                qs = product_search(qs, data["product"])
             if data.get("price_from") is not None:
                 qs = qs.filter(price_max__gte=data["price_from"])
             if data.get("price_to") is not None:
@@ -240,6 +242,7 @@ class RequestModerationListView(ModerationListView):
     owner_field = "buyer"
     moderation_status = RequestStatus.MODERATION
     moderation_title = "Запросы на модерации"
+    kind = "request"
     detail_url_name = "buyrequests:detail"
     approve_url_name = "buyrequests:moderate_approve"
     reject_url_name = "buyrequests:moderate_reject"
@@ -346,9 +349,10 @@ def favorites_view(request):
     return render(
         request,
         "buyrequests/favorites.html",
-        favorites_table(
+        favorites_cards(
             title="Избранное — запросы",
             entries=[(favorite.request, favorite.created_at) for favorite in favorites],
+            kind="request",
             detail_url_name="buyrequests:detail",
             toggle_url_name="buyrequests:toggle_favorite",
             empty="Нет избранных запросов.",

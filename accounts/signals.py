@@ -11,6 +11,8 @@ from django.db import transaction
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
+from core.safety import MY_LIST_SESSION_KEYS
+
 from .models import BuyerProfile, SellerProfile, User, UserSession
 from .sessions import current_session_key
 
@@ -57,6 +59,9 @@ def track_user_logout(sender, request, user, **kwargs):
     Сигнал отправляется до request.session.flush(), поэтому в момент
     обработки в request.session.session_key ещё ключ завершаемой сессии.
     """
+    if request is not None and hasattr(request, "session"):
+        for session_key in MY_LIST_SESSION_KEYS:
+            request.session.pop(session_key, None)
     if user is None:
         return
     key = current_session_key(request)

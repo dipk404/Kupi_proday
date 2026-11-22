@@ -1,0 +1,24 @@
+{% extends "partials/card_page.html" %}
+
+{% comment %}
+Сетка карточек очереди модерации. Одна разметка для объявлений и запросов:
+отличаются только имя объекта и маршруты действий.
+{% endcomment %}
+{% block heading %}
+<h1 class="h4 mb-4">
+  {{ title }}
+  <span class="badge text-bg-secondary align-middle">{{ count }}</span>
+</h1>
+{% endblock %}
+
+{% block cards %}
+{% if entries %}
+<div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3">
+  {% for entry in entries %}
+    {% include "partials/listing_card.html" with mode="moderation" kind=kind obj=entry.obj owner=entry.owner label_status=entry.label_status label=entry.label detail_name=detail_name approve_name=approve_name reject_name=reject_name modal_title=modal_title %}
+  {% endfor %}
+</div>
+{% else %}
+  {% include "partials/empty_state.html" with text=empty %}
+{% endif %}
+{% endblock %}

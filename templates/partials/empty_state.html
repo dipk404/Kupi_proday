@@ -1,0 +1,12 @@
+{% comment %}
+Общее пустое состояние для сеток карточек. По умолчанию центрирует сообщение
+по области содержимого; text и catalog_url передаются при необходимости.
+{% endcomment %}
+<div class="empty-state text-muted fs-5">
+  <p class="mb-0">{{ text|default:"🔎 По вашему запросу ничего не найдено" }}</p>
+  {% if catalog_url %}
+    <a href="{{ catalog_url }}" class="btn btn-outline-secondary btn-sm mt-3">
+      {{ catalog_label|default:"Вернуться к каталогу" }}
+    </a>
+  {% endif %}
+</div>

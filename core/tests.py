@@ -5,19 +5,22 @@ core/tests.py
 SQL-запросов на страницах со списками.
 """
 
+import mimetypes
 from datetime import timedelta
 from decimal import Decimal
 from unittest import mock
 
 from django.contrib.staticfiles import finders
+from django.contrib.staticfiles.views import serve as serve_static
 from django.core.cache import cache
 from django.db import DatabaseError, connection
 from django.template.loader import render_to_string
-from django.test import RequestFactory, SimpleTestCase, TestCase
+from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.formats import date_format
+from django.utils.html import escape
 
 from accounts.models import BannedContact, User
 from ads.models import Ad, AdStatus
@@ -492,11 +495,9 @@ class BannedUserRestrictionMiddlewareTests(TestCase):
     def test_anonymous_not_restricted(self):
         self.assertEqual(self.client.get(reverse("core:home")).status_code, 200)
         self.assertEqual(self.client.get(reverse("accounts:login")).status_code, 200)
-        # Списки объявлений для анонимов отдают обычный редирект на вход,
-        # а не сообщение о блокировке.
+        # Публичные списки доступны анонимам: это не сообщение о блокировке.
         resp = self.client.get(reverse("ads:list"))
-        self.assertEqual(resp.status_code, 302)
-        self.assertIn(reverse("accounts:login"), resp["Location"])
+        self.assertEqual(resp.status_code, 200)
 
 
 class HealthzTests(TestCase):
@@ -859,13 +860,27 @@ class ArchiveSectionsTests(TestCase):
         sections = resp.context["sections"]
         self.assertEqual(
             [section["title"] for section in sections],
-            ["Мои архивные объявления", "Мои архивные запросы", "Завершённые сделки"],
+            ["Мои архивные предложения", "Мои архивные запросы", "Завершённые сделки"],
         )
-        for section in sections:
+        for section in sections[:2]:
             with self.subTest(title=section["title"]):
-                self.assertEqual(section["count"], len(section["rows"]))
-                self.assertEqual(len(section["columns"]), len(section["rows"][0]))
+                self.assertEqual(section["card_mode"], "archive")
+                self.assertEqual(section["count"], len(section["objects"]))
+                self.assertTrue(section["detail_name"])
+                self.assertTrue(section["archive_toggle_name"])
                 self.assertTrue(section["url"])
+        deals = sections[2]
+        self.assertNotIn("card_mode", deals)
+        self.assertEqual(deals["count"], len(deals["rows"]))
+        self.assertEqual(len(deals["columns"]), len(deals["rows"][0]))
+
+    def test_archived_sections_use_cards_with_return_button(self):
+        resp = self.client.get(reverse("core:archive"))
+        ad_pk = resp.context["sections"][0]["objects"][0].pk
+        self.assertContains(resp, "В архиве")
+        self.assertContains(resp, "Дата архивирования")
+        self.assertContains(resp, "Вернуть из архива")
+        self.assertContains(resp, f'href="{reverse("ads:detail", args=[ad_pk])}"')
 
     def test_rows_are_preformatted_and_localized(self):
         resp = self.client.get(reverse("core:archive"))
@@ -1063,7 +1078,7 @@ class ConfirmPageLayoutTests(TestCase):
 
 
 class ModerationTableTests(TestCase):
-    """Очереди модерации: одна таблица, локализованные числа, ссылка на заявку."""
+    """Очереди модерации: карточки с локализованными числами и ссылкой на заявку."""
 
     def setUp(self):
         self.admin = User.objects.create_superuser(
@@ -1074,6 +1089,16 @@ class ModerationTableTests(TestCase):
         )
         self.ad = make_ad(self.trader, status=AdStatus.MODERATION)
         self.buy_request = make_request(self.trader, status=RequestStatus.MODERATION)
+
+    def test_moderation_card_shows_owner_and_label(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("ads:moderation"))
+        self.assertTemplateUsed(resp, "partials/moderation_grid.html")
+        self.assertTemplateUsed(resp, "partials/listing_card.html")
+        self.assertContains(resp, self.trader.email)
+        self.assertContains(resp, "Новое")
+        self.assertContains(resp, "Одобрить")
+        self.assertContains(resp, "Отклонить")
 
     def test_ad_row_links_to_ad_and_shows_localized_numbers(self):
         self.client.force_login(self.admin)
@@ -1561,13 +1586,13 @@ class FavoriteButtonPartialTests(TestCase):
         self.assertTemplateUsed(resp, "partials/favorite_button.html")
         self.assertContains(resp, 'aria-label="В избранное"')
 
-    def test_favorites_table_uses_shared_partial_with_remove_label(self):
+    def test_favorites_grid_uses_shared_partial_with_remove_label(self):
         self.client.force_login(self.viewer)
         self.client.post(reverse("ads:toggle_favorite", args=[self.ad.pk]))
         resp = self.client.get(reverse("ads:favorites"))
         self.assertTemplateUsed(resp, "partials/favorite_button.html")
-        self.assertContains(resp, "★ Убрать")
-        self.assertContains(resp, "btn-outline-danger")
+        self.assertContains(resp, 'aria-label="Убрать из избранного"')
+        self.assertContains(resp, "♥")
 
     def test_owner_card_uses_shared_partial_with_wide_button(self):
         self.client.force_login(self.viewer)
@@ -1614,7 +1639,7 @@ class EntityFormTests(TestCase):
 
 
 class TableEmptyRowTests(TestCase):
-    """Строка «пусто» общая для табличных списков (partials/table_empty.html)."""
+    """Общие пустые состояния: строка для таблиц и блок для карточных сеток."""
 
     @classmethod
     def setUpTestData(cls):
@@ -1635,35 +1660,38 @@ class TableEmptyRowTests(TestCase):
                 self.assertContains(resp, text)
                 self.assertContains(resp, 'class="text-center text-muted py-4"')
 
-    def test_trade_lists_use_shared_empty_row(self):
+    def test_trade_lists_use_shared_empty_state(self):
         user = User.objects.create_user(
             username="empty_user", email="empty_user@test.local", password="EmptyPass123!"
         )
         self.client.force_login(user)
+        for url in (reverse("ads:my_ads"), reverse("buyrequests:my_requests")):
+            with self.subTest(url=url):
+                resp = self.client.get(url)
+                self.assertEqual(resp.status_code, 200)
+                self.assertTemplateUsed(resp, "partials/empty_state.html")
+                self.assertContains(resp, "По вашему запросу ничего не найдено")
+                self.assertContains(resp, 'class="empty-state text-muted fs-5"')
+
+    def test_table_lists_still_use_shared_empty_row(self):
+        user = User.objects.create_user(
+            username="empty_row_user", email="empty_row_user@test.local", password="EmptyPass123!"
+        )
+        self.client.force_login(user)
         cases = [
-            (
-                reverse("ads:my_ads"),
-                "По вашему запросу ничего не найдено",
-                "text-center text-muted fs-5 py-5 mb-0",
-            ),
-            (
-                reverse("buyrequests:my_requests"),
-                "По вашему запросу ничего не найдено",
-                "text-center text-muted fs-5 py-5 mb-0",
-            ),
-            (reverse("matching:list"), "Совпадений пока нет.", "text-center text-muted py-4"),
-            (reverse("core:archive"), "Архив объявлений пуст.", "text-center text-muted py-4"),
+            (reverse("matching:list"), "Совпадений пока нет."),
+            (reverse("core:archive"), "Архив объявлений пуст."),
         ]
-        for url, text, css_class in cases:
+        for url, text in cases:
             with self.subTest(url=url):
                 resp = self.client.get(url)
                 self.assertEqual(resp.status_code, 200)
                 self.assertContains(resp, text)
-                self.assertContains(resp, f'class="{css_class}"')
+                self.assertContains(resp, 'class="text-center text-muted py-4"')
 
 
-class CardTablePartialTests(TestCase):
-    """Таблицы избранного и модерации используют общий каркас card_table.html."""
+class CardGridPartialTests(TestCase):
+    """Избранное и модерация используют общую сетку карточек listing_card.html."""
 
     @classmethod
     def setUpTestData(cls):
@@ -1675,21 +1703,20 @@ class CardTablePartialTests(TestCase):
         )
         cls.ad = make_ad(cls.buyer, status=AdStatus.MODERATION)
 
-    def test_moderation_table_uses_card_table(self):
+    def test_moderation_uses_card_grid(self):
         self.client.force_login(self.admin)
         resp = self.client.get(reverse("ads:moderation"))
         self.assertEqual(resp.status_code, 200)
-        self.assertTemplateUsed(resp, "partials/moderation_table.html")
-        self.assertTemplateUsed(resp, "partials/card_table.html")
-        self.assertTemplateUsed(resp, "partials/trade_cells.html")
+        self.assertTemplateUsed(resp, "partials/moderation_grid.html")
+        self.assertTemplateUsed(resp, "partials/listing_card.html")
+        self.assertContains(resp, "row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3")
 
-    def test_favorites_table_uses_card_table_and_shared_empty_row(self):
+    def test_favorites_use_card_grid_and_shared_empty_state(self):
         self.client.force_login(self.buyer)
         resp = self.client.get(reverse("ads:favorites"))
         self.assertEqual(resp.status_code, 200)
-        self.assertTemplateUsed(resp, "partials/favorites_table.html")
-        self.assertTemplateUsed(resp, "partials/card_table.html")
-        self.assertTemplateUsed(resp, "partials/table_empty.html")
+        self.assertTemplateUsed(resp, "partials/favorites_grid.html")
+        self.assertTemplateUsed(resp, "partials/empty_state.html")
         self.assertContains(resp, f'href="{reverse("ads:list")}"')
 
 
@@ -2190,3 +2217,244 @@ class FavoritesMenuTerminologyTests(TestCase):
         resp = self.client.get(reverse("ads:favorites"))
         self.assertContains(resp, "Избранное — предложения")
         self.assertNotContains(resp, "Избранное — Предложения")
+
+
+class PromptOneInterfaceTests(TestCase):
+    """Правки интерфейса из первого промта: поиск, пустота, меню, архив."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.trader = User.objects.create_user(
+            username="ui_trader",
+            email="ui_trader@test.local",
+            password="UiPass123!",
+            first_name="Продавец",
+        )
+
+    def test_home_search_form_fits_one_row_on_large_screens(self):
+        resp = self.client.get(reverse("core:home"))
+        self.assertContains(resp, 'class="row g-3 align-items-start"')
+        for field_class in (
+            "col-12 col-md-6 col-lg-3",
+            "col-12 col-md-6 col-lg-2",
+            "col-12 col-md-6 col-lg-1",
+        ):
+            self.assertContains(resp, field_class)
+        self.assertContains(resp, "search-type-field")
+        self.assertContains(resp, '<label class="form-label invisible">&nbsp;</label>')
+        self.assertContains(resp, 'class="btn btn-dark w-100 search-submit"')
+        for name in ("product", "search_type", "price_from", "price_to", "payment_method"):
+            self.assertContains(resp, f'name="{name}"')
+
+    def test_empty_state_partial_is_centered(self):
+        html = render_to_string("partials/empty_state.html")
+        self.assertIn('class="empty-state text-muted fs-5"', html)
+        self.assertIn("По вашему запросу ничего не найдено", html)
+
+    def test_profile_menu_has_no_add_items(self):
+        self.client.force_login(self.trader)
+        resp = self.client.get(reverse("core:archive"))
+        self.assertNotContains(resp, "+ Добавить предложение")
+        self.assertNotContains(resp, "+ Добавить запрос")
+        self.assertContains(resp, "Мои предложения")
+
+    def test_archive_has_help_badge_with_css_tooltip(self):
+        self.client.force_login(self.trader)
+        resp = self.client.get(reverse("core:archive"))
+        self.assertContains(resp, 'class="help-badge" tabindex="0" role="img"')
+        self.assertContains(resp, 'class="help-tooltip" role="tooltip"')
+        self.assertContains(resp, "Архивные записи не видны другим пользователям.")
+
+
+class GuestCatalogAccessTests(TestCase):
+    """Гость видит только публичные каталоги и не видит контакты."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.seller = User.objects.create_user(
+            username="guest_seller",
+            email="guest_seller@test.local",
+            password="GuestPass123!",
+            first_name="Продавец",
+        )
+        cls.ad = make_ad(cls.seller, name="Яблоки для гостя")
+        cls.request = make_request(cls.seller, name="Груши для гостя")
+
+    def test_public_lists_are_open_and_contain_only_public_records(self):
+        ad_statuses = [AdStatus.MODERATION, AdStatus.REJECTED, AdStatus.ARCHIVED]
+        request_statuses = [
+            RequestStatus.MODERATION,
+            RequestStatus.REJECTED,
+            RequestStatus.ARCHIVED,
+        ]
+        for status in ad_statuses:
+            make_ad(self.seller, name=f"Скрытое объявление {status}", status=status)
+        for status in request_statuses:
+            make_request(self.seller, name=f"Скрытый запрос {status}", status=status)
+
+        ads_page = self.client.get(reverse("ads:list"))
+        self.assertEqual(ads_page.status_code, 200)
+        self.assertContains(ads_page, "Яблоки для гостя")
+        for status in ad_statuses:
+            self.assertNotContains(ads_page, f"Скрытое объявление {status}")
+        self.assertNotContains(ads_page, self.ad.contact)
+        self.assertContains(ads_page, "Контакт виден после входа")
+
+        requests_page = self.client.get(reverse("buyrequests:list"))
+        self.assertEqual(requests_page.status_code, 200)
+        self.assertContains(requests_page, "Груши для гостя")
+        for status in request_statuses:
+            self.assertNotContains(requests_page, f"Скрытый запрос {status}")
+        self.assertNotContains(requests_page, self.request.contact)
+        self.assertContains(requests_page, "Контакт виден после входа")
+
+    def test_guest_can_search_and_change_page_size(self):
+        for url, name in (
+            (reverse("ads:list"), "Яблоки для гостя"),
+            (reverse("buyrequests:list"), "Груши для гостя"),
+        ):
+            with self.subTest(url=url):
+                found = self.client.get(url, {"product": name})
+                self.assertEqual(found.status_code, 200)
+                self.assertContains(found, name)
+                paged = self.client.get(url, {"page_size": 50, "page": 1})
+                self.assertEqual(paged.status_code, 200)
+                self.assertEqual(paged.context["page_size"], 50)
+
+    def test_my_lists_require_login_with_next(self):
+        for url in (reverse("ads:my_ads"), reverse("buyrequests:my_requests")):
+            with self.subTest(url=url):
+                resp = self.client.get(url)
+                self.assertEqual(resp.status_code, 302)
+                self.assertIn(reverse("accounts:login"), resp["Location"])
+                self.assertIn("next=", resp["Location"])
+        resp = self.client.get(reverse("ads:list"), {"mine": "1"})
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("next=", resp["Location"])
+
+    def test_home_search_redirect_works_for_guest(self):
+        resp = self.client.get(
+            reverse("core:home"),
+            {"q_submit": "1", "search_type": "requests", "product": "Груши"},
+        )
+        self.assertRedirects(
+            resp, f"{reverse('buyrequests:list')}?product=%D0%93%D1%80%D1%83%D1%88%D0%B8"
+        )
+
+    def test_public_profile_is_open_and_hides_private_data(self):
+        resp = self.client.get(reverse("accounts:public_profile", args=[self.seller.pk]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, self.seller.username)
+        self.assertNotContains(resp, self.seller.email)
+        self.assertNotContains(resp, "Оставить отзыв")
+
+    @override_settings(ANON_CATALOG_RATE_LIMIT="1/m")
+    def test_guest_catalog_rate_limit_is_configurable(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        url = reverse("ads:list")
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+
+class MyListTabMemoryTests(TestCase):
+    """Вкладка «Мои…» запоминается в сессии и сбрасывается при выходе."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.trader = User.objects.create_user(
+            username="memory_trader",
+            email="memory_trader@test.local",
+            password="MemoryPass123!",
+            first_name="Продавец",
+        )
+
+    def setUp(self):
+        self.client.force_login(self.trader)
+
+    def test_visited_my_page_is_saved_and_used_in_menu(self):
+        path = f"{reverse('ads:my_ads')}?mine=1&status=archived"
+        self.client.get(path)
+        self.assertEqual(self.client.session["last_my_list:ads"], path)
+        home = self.client.get(reverse("core:home"))
+        self.assertContains(home, escape(path))
+        self.assertContains(home, f'href="{escape(path)}"')
+
+        requests_path = f"{reverse('buyrequests:my_requests')}?status=moderation"
+        self.client.get(requests_path)
+        home = self.client.get(reverse("core:home"))
+        self.assertContains(home, f'href="{escape(requests_path)}"')
+
+    def test_logout_clears_saved_paths(self):
+        self.client.get(f"{reverse('ads:my_ads')}?mine=1&status=archived")
+        self.client.post(reverse("accounts:logout"))
+        self.assertNotIn("last_my_list:ads", self.client.session)
+        self.assertNotIn("last_my_list:requests", self.client.session)
+
+    def test_forged_and_foreign_paths_are_ignored(self):
+        for saved in (
+            "https://evil.example/ads/my/?mine=1",
+            reverse("buyrequests:my_requests"),
+            reverse("ads:list"),
+            "/ads/my/../../admin/",
+        ):
+            with self.subTest(saved=saved):
+                session = self.client.session
+                session["last_my_list:ads"] = saved
+                session.save()
+                resp = self.client.get(reverse("core:home"))
+                self.assertNotContains(resp, "evil.example")
+                self.assertContains(resp, f'href="{reverse("ads:my_ads")}"')
+
+    def test_list_page_mine_param_is_saved_too(self):
+        path = f"{reverse('ads:list')}?mine=1&status=archived&page=1"
+        self.client.get(path)
+        self.assertEqual(self.client.session["last_my_list:ads"], path)
+
+
+class ProductSearchSqlTests(SimpleTestCase):
+    """Поиск строит выражение SQL, независимое от collation колонки."""
+
+    def test_query_lowercases_and_replaces_yo(self):
+        from core.search import product_search
+
+        sql = str(product_search(Ad.objects.all(), "арбузы").query)
+        self.assertIn("LOWER", sql.upper())
+        self.assertIn("REPLACE", sql.upper())
+
+
+class StaticAssetTests(SimpleTestCase):
+    """Локальные Bootstrap и MIME-типы: стили не зависят от реестра Windows и CDN."""
+
+    def test_mime_types_are_explicit(self):
+        self.assertEqual(mimetypes.guess_type("x.css")[0], "text/css")
+        self.assertEqual(mimetypes.guess_type("x.js")[0], "application/javascript")
+        self.assertEqual(mimetypes.guess_type("x.svg")[0], "image/svg+xml")
+
+    def test_static_response_has_css_content_type(self):
+        resp = serve_static(
+            RequestFactory().get("/static/css/site.css"), "css/site.css", insecure=True
+        )
+        self.assertEqual(resp["Content-Type"], "text/css")
+
+    def test_vendor_files_exist_with_expected_mime(self):
+        cases = (
+            ("css/site.css", "text/css"),
+            ("vendor/bootstrap/bootstrap.min.css", "text/css"),
+            ("vendor/bootstrap/bootstrap.bundle.min.js", "application/javascript"),
+            ("vendor/bootstrap-icons/bootstrap-icons.min.css", "text/css"),
+        )
+        for relative_path, expected_type in cases:
+            with self.subTest(path=relative_path):
+                path = finders.find(relative_path)
+                self.assertIsNotNone(path)
+                self.assertEqual(mimetypes.guess_type(path)[0], expected_type)
+
+    def test_pages_use_local_assets_instead_of_cdn(self):
+        resp = self.client.get(reverse("core:home"))
+        self.assertNotContains(resp, "cdn.jsdelivr.net")
+        self.assertContains(resp, "vendor/bootstrap/bootstrap.min.css")
+        self.assertContains(resp, "vendor/bootstrap/bootstrap.bundle.min.js")
+        info_card = render_to_string("partials/info_card.html")
+        self.assertNotIn("cdn.jsdelivr.net", info_card)
+        self.assertIn("vendor/bootstrap-icons/bootstrap-icons.min.css", info_card)

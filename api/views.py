@@ -22,6 +22,7 @@ from rest_framework.views import APIView
 
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
+from core.search import product_search
 from notifications.models import NotificationType
 from notifications.services import notify_admins
 
@@ -44,10 +45,7 @@ WRITE_THROTTLES = [AnonRateThrottle, UserRateThrottle, WriteRateThrottle]
 
 def _filtered(queryset, request):
     """Фильтр ?search=, одинаковый для объявлений и запросов."""
-    search = request.query_params.get("search")
-    if search:
-        queryset = queryset.filter(product_name__icontains=search)
-    return queryset
+    return product_search(queryset, request.query_params.get("search"))
 
 
 READ_PARAMS = [

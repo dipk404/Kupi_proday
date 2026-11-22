@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Купи-Продай{% endblock %}</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet">
   <link rel="stylesheet" href="{% static 'css/site.css' %}">
   {% block extra_head %}{% endblock %}
 </head>
@@ -28,8 +28,8 @@
               Моё
             </a>
             <ul class="dropdown-menu">
-              <li><a class="dropdown-item" href="{% url 'ads:my_ads' %}">Мои объявления</a></li>
-              <li><a class="dropdown-item" href="{% url 'buyrequests:my_requests' %}">Мои запросы</a></li>
+              <li><a class="dropdown-item" href="{{ my_ads_url }}">Мои предложения</a></li>
+              <li><a class="dropdown-item" href="{{ my_requests_url }}">Мои запросы</a></li>
             </ul>
           </li>
         {% endif %}
@@ -52,16 +52,8 @@
             </a>
             <ul class="dropdown-menu dropdown-menu-end">
               <li><a class="dropdown-item" href="{% url 'accounts:settings' %}">Профиль</a></li>
-              {% if user.can_create_listings %}
-                {% if request.resolver_match.app_name != "buyrequests" %}
-                  <li><a class="dropdown-item" href="{% url 'ads:add' %}">+ Добавить предложение</a></li>
-                {% endif %}
-                {% if request.resolver_match.app_name != "ads" %}
-                  <li><a class="dropdown-item" href="{% url 'buyrequests:add' %}">+ Добавить запрос</a></li>
-                {% endif %}
-              {% endif %}
-              {% if user.can_create_listings %}<li><a class="dropdown-item" href="{% url 'ads:my_ads' %}">Мои объявления</a></li>{% endif %}
-              {% if user.can_create_listings %}<li><a class="dropdown-item" href="{% url 'buyrequests:my_requests' %}">Мои запросы</a></li>{% endif %}
+              {% if user.can_create_listings %}<li><a class="dropdown-item" href="{{ my_ads_url }}">Мои предложения</a></li>{% endif %}
+              {% if user.can_create_listings %}<li><a class="dropdown-item" href="{{ my_requests_url }}">Мои запросы</a></li>{% endif %}
               <li><a class="dropdown-item" href="{% url 'matching:list' %}">Совпадения</a></li>
               <li><a class="dropdown-item" href="{% url 'ads:favorites' %}">Избранное (предложения)</a></li>
               <li><a class="dropdown-item" href="{% url 'buyrequests:favorites' %}">Избранное (запросы)</a></li>
@@ -103,7 +95,7 @@
 </footer>
 
 {% if not user.is_authenticated %}{% include "accounts/auth_modal.html" %}{% endif %}
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+<script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script>
 <script src="{% static 'js/modal-drag-resize.js' %}"></script>
 <script src="{% static 'js/textarea-resize.js' %}"></script>
 {% block extra_scripts %}{% endblock %}
