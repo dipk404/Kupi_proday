@@ -918,6 +918,23 @@ class AxesLockoutTests(TestCase):
         self.assertIn("_auth_user_id", self.client.session)
 
 
+class RegistrationEmailPlaceholderTests(TestCase):
+    """Пример e-mail в форме регистрации есть и на странице, и в модалке."""
+
+    def test_form_field_has_placeholder(self):
+        form = accounts_forms.RegistrationForm()
+        self.assertEqual(form.fields["email"].widget.attrs["placeholder"], "you@example.com")
+
+    def test_registration_page_shows_placeholder(self):
+        # Основная форма и форма в модальном окне сайта: всего три поля email.
+        resp = self.client.get(reverse("accounts:register"))
+        self.assertContains(resp, 'placeholder="you@example.com"', count=3)
+
+    def test_home_auth_modal_shows_both_email_placeholders(self):
+        resp = self.client.get(reverse("core:home"))
+        self.assertContains(resp, 'placeholder="you@example.com"', count=2)
+
+
 class RegistrationRatelimitTests(TestCase):
     """
     django-ratelimit: регистрация ограничена пятью POST в час с одного IP
@@ -1038,6 +1055,53 @@ class BanMiddlewareTests(TestCase):
 
     def test_anonymous_requests_are_not_blocked(self):
         self.assertEqual(self.client.get(reverse("core:home")).status_code, 200)
+
+
+class BannedContactPaginationTests(TestCase):
+    """Чёрный список: постраничный вывод и выбор размера, как в других админ-списках."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = User.objects.create_superuser(
+            username="bans_admin", email="bans_admin@test.local", password="BansAdmin123!"
+        )
+        cls.regular = User.objects.create_user(
+            username="bans_regular", email="bans_regular@test.local", password="BansPass123!"
+        )
+        for index in range(12):
+            BannedContact.objects.create(
+                email=f"banned{index}@test.local",
+                reason=f"Причина {index}",
+                banned_by=cls.admin,
+            )
+        cls.url = reverse("accounts:banned_contacts")
+
+    def test_twelve_contacts_are_split_into_pages(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(self.url, {"page_size": 10})
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.context["is_paginated"])
+        self.assertEqual(resp.context["page_obj"].paginator.count, 12)
+        self.assertEqual(len(resp.context["contacts"]), 10)
+        self.assertContains(resp, "Записей на странице:")
+        self.assertContains(resp, "page=2")
+        self.assertContains(resp, '<option value="10" selected>10</option>')
+
+        second = self.client.get(self.url, {"page_size": 10, "page": 2})
+        self.assertEqual(len(second.context["contacts"]), 2)
+        # Сортировка по убыванию даты: на второй странице самые старые записи.
+        self.assertContains(second, "banned0@test.local")
+        self.assertContains(second, "banned1@test.local")
+
+    def test_invalid_page_size_falls_back_to_ten(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(self.url, {"page_size": 7})
+        self.assertEqual(resp.context["page_obj"].paginator.per_page, 10)
+        self.assertContains(resp, '<option value="10" selected>10</option>')
+
+    def test_access_stays_admin_only(self):
+        self.client.force_login(self.regular)
+        self.assertIn(self.client.get(self.url).status_code, (302, 403))
 
 
 class RoleAccessMatrixTests(TestCase):

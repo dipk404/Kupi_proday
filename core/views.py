@@ -36,8 +36,8 @@ from django_ratelimit.decorators import ratelimit
 
 from accounts.models import BannedContact, User
 from accounts.permissions import AdminRequiredMixin, admin_required
-from ads.models import Ad, AdStatus
-from buyrequests.models import BuyRequest, RequestStatus
+from ads.models import Ad, AdStatus, FavoriteAd
+from buyrequests.models import BuyRequest, FavoriteRequest, RequestStatus
 from core.audit import log_action
 from core.choices import PaymentMethod
 from core.formatting import day, money, price_range, volume
@@ -67,6 +67,7 @@ class PageSizeMixin:
         ctx = super().get_context_data(**kwargs)
         ctx.setdefault("page_size", self.get_page_size())
         ctx.setdefault("page_sizes", self.PAGE_SIZES)
+        ctx.setdefault("min_page_size", self.PAGE_SIZES[0])
         page_obj = ctx.get("page_obj")
         if page_obj is not None:
             ctx["page_window"] = page_window(page_obj.number, page_obj.paginator.num_pages)
@@ -223,11 +224,14 @@ class ModerationListView(AdminRequiredMixin, PageSizeMixin, ListView):
     empty = ""
 
     def get_queryset(self):
+        # Явная сортировка по pk исключает «прыжки» объектов между страницами,
+        # когда у нескольких записей совпадает created_at.
         return (
             self.model.objects.filter(
                 Q(status=self.moderation_status) | Q(has_pending_complaint=True)
             )
             .select_related(self.owner_field)
+            .order_by("-created_at", "-pk")
             .distinct()
         )
 
@@ -324,10 +328,10 @@ def toggle_favorite(request, pk, *, model, status, favorite_model, field, list_u
     obj = get_object_or_404(model, pk=pk, status=status)
     fav, created = favorite_model.objects.get_or_create(user=request.user, **{field: obj})
     if created:
-        messages.success(request, "Добавлено в избранное.")
+        messages.success(request, "Добавлено в избранное.", extra_tags="toast")
     else:
         fav.delete()
-        messages.info(request, "Убрано из избранного.")
+        messages.info(request, "Убрано из избранного.", extra_tags="toast")
     return redirect(safe_referer(request, list_url_name))
 
 
@@ -446,30 +450,84 @@ def detail_specs(obj):
     return rows
 
 
-def favorites_cards(
-    title, entries, kind, detail_url_name, toggle_url_name, empty, catalog_url_name
-):
-    """
-    Контекст для partials/favorites_grid.html.
+@method_decorator(login_required, name="dispatch")
+class FavoritesView(PageSizeMixin, ListView):
+    """Единый раздел избранного: предложения и запросы в одном списке.
 
-    Страницы избранного у объявлений и у запросов отличаются только видом
-    объекта, поэтому обе собирают один и тот же набор карточек. Дата
-    добавления остаётся отдельным полем: карточка показывает её строкой
-    «Добавлено: дд.мм.гггг».
-
-    entries — список пар (объект, datetime добавления в избранное).
+    Оба типа избранного читаются двумя запросами с select_related, объединяются
+    и сортируются по дате добавления. Paginator из ListView работает с готовым
+    списком, поэтому N+1-запросов при рендере карточек нет.
     """
-    items = [{"obj": obj, "added": day(added_at)} for obj, added_at in entries]
-    return {
-        "title": title,
-        "kind": kind,
-        "entries": items,
-        "count": len(items),
-        "detail_name": detail_url_name,
-        "toggle_name": toggle_url_name,
-        "empty": empty,
-        "catalog_url": reverse(catalog_url_name),
-    }
+
+    template_name = "core/favorites.html"
+    context_object_name = "entries"
+    counts = {"all": 0, "ads": 0, "requests": 0}
+    tab = "all"
+
+    def get_queryset(self):
+        ad_favorites = list(
+            FavoriteAd.objects.filter(user=self.request.user)
+            .select_related("ad")
+            .order_by("-created_at", "-pk")
+        )
+        request_favorites = list(
+            FavoriteRequest.objects.filter(user=self.request.user)
+            .select_related("request")
+            .order_by("-created_at", "-pk")
+        )
+        self.counts = {
+            "all": len(ad_favorites) + len(request_favorites),
+            "ads": len(ad_favorites),
+            "requests": len(request_favorites),
+        }
+        requested_tab = self.request.GET.get("tab", "all")
+        self.tab = requested_tab if requested_tab in self.counts else "all"
+
+        entries = []
+        for favorite in ad_favorites:
+            entries.append(
+                {
+                    "obj": favorite.ad,
+                    "added": day(favorite.created_at),
+                    "added_at": favorite.created_at,
+                    "kind": "ad",
+                    "detail_name": "ads:detail",
+                    "toggle_name": "ads:toggle_favorite",
+                    "admin_delete_name": "ads:admin_delete",
+                    "delete_url": reverse("ads:admin_delete", args=[favorite.ad_id]),
+                    "delete_title": "Удалить объявление?",
+                }
+            )
+        for favorite in request_favorites:
+            entries.append(
+                {
+                    "obj": favorite.request,
+                    "added": day(favorite.created_at),
+                    "added_at": favorite.created_at,
+                    "kind": "request",
+                    "detail_name": "buyrequests:detail",
+                    "toggle_name": "buyrequests:toggle_favorite",
+                    "admin_delete_name": "buyrequests:admin_delete",
+                    "delete_url": reverse("buyrequests:admin_delete", args=[favorite.request_id]),
+                    "delete_title": "Удалить запрос?",
+                }
+            )
+        entries.sort(key=lambda item: item["added_at"], reverse=True)
+        if self.tab == "ads":
+            return [entry for entry in entries if entry["kind"] == "ad"]
+        if self.tab == "requests":
+            return [entry for entry in entries if entry["kind"] == "request"]
+        return entries
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["counts"] = self.counts
+        ctx["tab"] = self.tab
+        ctx["catalog_url"] = reverse("buyrequests:list" if self.tab == "requests" else "ads:list")
+        ctx["catalog_label"] = (
+            "Перейти к запросам" if self.tab == "requests" else "Перейти к предложениям"
+        )
+        return ctx
 
 
 def moderation_cards(
@@ -707,7 +765,9 @@ class AuditLogListView(AdminRequiredMixin, PageSizeMixin, ListView):
         ctx["action_filter"] = getattr(self, "action", "")
         ctx["actor_q"] = getattr(self, "actor_q", "")
         ctx["target_q"] = getattr(self, "target_q", "")
-        ctx["action_choices"] = AuditLog.objects.values_list("action", flat=True).distinct()
+        ctx["action_choices"] = (
+            AuditLog.objects.order_by("action").values_list("action", flat=True).distinct()
+        )
         ctx["filter_fields"] = [
             {
                 "name": "action",

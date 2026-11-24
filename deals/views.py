@@ -13,6 +13,7 @@ from accounts.models import User
 from accounts.permissions import AdminRequiredMixin, admin_required
 from core.audit import log_action
 from core.models import Complaint
+from core.views import PageSizeMixin
 from matching.models import MatchStatus
 from notifications.models import NotificationType
 from notifications.services import notify_admins
@@ -211,11 +212,15 @@ def review_report_view(request, pk):
     return redirect("accounts:public_profile", pk=review.target_id)
 
 
-class ReportedReviewsListView(AdminRequiredMixin, ListView):
+class ReportedReviewsListView(AdminRequiredMixin, PageSizeMixin, ListView):
     model = Review
     template_name = "deals/reported_reviews_list.html"
     context_object_name = "reviews"
-    queryset = Review.objects.filter(reported=True).select_related("author", "target")
+    queryset = (
+        Review.objects.filter(reported=True)
+        .select_related("author", "target")
+        .order_by("-created_at", "-pk")
+    )
 
 
 @require_POST

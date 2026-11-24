@@ -1,0 +1,11 @@
+{% comment %}
+Только кнопка-триггер модалки удаления администратором. Само окно выводится
+в блоке modals каркаса страницы, вне карточки: position: fixed окна внутри
+элемента с transform привязывается к этому элементу и оказывается под подложкой.
+{% endcomment %}
+{% if user.is_authenticated and user.is_admin_role %}
+<button type="button" class="btn btn-sm btn-outline-danger"
+        data-bs-toggle="modal" data-bs-target="#adminDeleteModal{{ pk }}">
+  Удалить
+</button>
+{% endif %}

@@ -20,6 +20,7 @@
 {% url 'ads:complain' ad.pk as complain_url %}
 {% include "partials/complain_modal.html" with post_url=complain_url title="Пожаловаться на объявление" owner=ad.seller %}
 
+{% include "partials/admin_delete_button.html" with pk=ad.pk %}
 {% url 'ads:admin_delete' ad.pk as admin_delete_url %}
 {% include "partials/admin_delete_modal.html" with pk=ad.pk delete_url=admin_delete_url title="Удалить объявление?" %}
 {% endblock %}

@@ -1,12 +1,10 @@
 {% comment %}
-Кнопки модерации для одной строки списка.
+Кнопки модерации для одной карточки списка. Модалка отклонения вынесена в
+partials/moderation_reject_modal.html и выводится каркасом страницы после
+сетки: вложенное в карточку окно Bootstrap перекрывается подложкой.
 
-has_complaint — на строки висит жалоба: «Одобрить» означает «Оставить»
-(снять жалобу, не меняя статус), а «Отклонить» — «Снять с публикации»
-(отклонить с обязательной причиной). Для строки на модерации, ожидающей
-первичного решения, подписи прежние.
-
-Оба действия — только POST.
+has_complaint — на карточке висит жалоба: «Оставить» означает снять жалобу,
+а «Снять с публикации» — отклонить с обязательной причиной.
 {% endcomment %}
 <form method="post" action="{{ approve_url }}" class="d-inline">
   {% csrf_token %}
@@ -18,8 +16,3 @@ has_complaint — на строки висит жалоба: «Одобрить�
         data-bs-toggle="modal" data-bs-target="#rejectModal{{ pk }}">
   {% if has_complaint %}Снять с публикации{% else %}Отклонить{% endif %}
 </button>
-{% if has_complaint %}
-  {% include "partials/modal.html" with modal_id_prefix="rejectModal" modal_id_key=pk action=reject_url title=modal_title body_template="partials/modal_reason.html" label="Причина снятия с публикации" submit_label="Снять с публикации" %}
-{% else %}
-  {% include "partials/modal.html" with modal_id_prefix="rejectModal" modal_id_key=pk action=reject_url title=modal_title body_template="partials/modal_reason.html" label="Причина отклонения" submit_label="Отклонить" %}
-{% endif %}

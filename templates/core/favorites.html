@@ -1,0 +1,55 @@
+{% extends "partials/card_page.html" %}
+{% block title %}Избранное — Купи-Продай{% endblock %}
+
+{% comment %}
+Единый раздел избранного. Три вкладки — единственная шапка страницы: здесь
+нет переключателя «Все/Мои», панели фильтров и кнопок «Добавить». Карточки
+рисует общий partials/listing_card.html, пагинацию — partials/pagination.html.
+{% endcomment %}
+
+{% block heading %}
+<h1 class="h4 mb-4">
+  Избранное
+  <span class="badge text-bg-secondary align-middle">{{ counts.all }}</span>
+</h1>
+{% endblock %}
+
+{% block before_table %}
+<ul class="nav nav-tabs mb-4">
+  <li class="nav-item">
+    <a class="nav-link {% if tab == 'all' %}active{% endif %}" href="?tab=all" aria-current="{% if tab == 'all' %}page{% endif %}">
+      Все <span class="badge text-bg-secondary">{{ counts.all }}</span>
+    </a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if tab == 'ads' %}active{% endif %}" href="?tab=ads" aria-current="{% if tab == 'ads' %}page{% endif %}">
+      Предложения <span class="badge text-bg-secondary">{{ counts.ads }}</span>
+    </a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if tab == 'requests' %}active{% endif %}" href="?tab=requests" aria-current="{% if tab == 'requests' %}page{% endif %}">
+      Запросы <span class="badge text-bg-secondary">{{ counts.requests }}</span>
+    </a>
+  </li>
+</ul>
+{% endblock %}
+
+{% block cards %}
+{% if entries %}
+<div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3">
+  {% for entry in entries %}
+    {% include "partials/listing_card.html" with mode="favorite" kind=entry.kind obj=entry.obj added=entry.added detail_name=entry.detail_name toggle_name=entry.toggle_name admin_delete_name=entry.admin_delete_name delete_title=entry.delete_title %}
+  {% endfor %}
+</div>
+{% else %}
+  {% include "partials/empty_state.html" with text="Здесь пока ничего нет" catalog_url=catalog_url catalog_label=catalog_label %}
+{% endif %}
+{% endblock %}
+
+{% block modals %}
+{% if user.is_authenticated and user.is_admin_role %}
+  {% for entry in entries %}
+    {% include "partials/admin_delete_modal.html" with pk=entry.obj.pk delete_url=entry.delete_url title=entry.delete_title %}
+  {% endfor %}
+{% endif %}
+{% endblock %}

@@ -22,3 +22,10 @@
   {% include "partials/empty_state.html" with text=empty %}
 {% endif %}
 {% endblock %}
+
+{% block modals %}
+{% for entry in entries %}
+  {% url reject_name entry.obj.pk as reject_url %}
+  {% include "partials/moderation_reject_modal.html" with pk=entry.obj.pk reject_url=reject_url modal_title=modal_title has_complaint=entry.obj.has_pending_complaint %}
+{% endfor %}
+{% endblock %}

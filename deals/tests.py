@@ -238,6 +238,63 @@ class ReviewComplaintTests(TestCase):
         )
 
 
+class ReportedReviewsPaginationTests(TestCase):
+    """Отзывы с жалобами: постраничный вывод и выбор размера для администратора."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.author = User.objects.create_user(
+            username="reports_author", email="reports_author@test.local", password="ReportsPass123!"
+        )
+        cls.target = User.objects.create_user(
+            username="reports_target", email="reports_target@test.local", password="ReportsPass123!"
+        )
+        cls.admin = User.objects.create_superuser(
+            username="reports_admin",
+            email="reports_admin@test.local",
+            password="ReportsAdmin123!",
+        )
+        cls.regular = User.objects.create_user(
+            username="reports_regular",
+            email="reports_regular@test.local",
+            password="ReportsPass123!",
+        )
+        for index in range(12):
+            Review.objects.create(
+                author=cls.author,
+                target=cls.target,
+                rating=1,
+                comment=f"Жалоба {index}",
+                report_reason=f"Причина {index}",
+                reported=True,
+            )
+        cls.url = reverse("deals:reported_reviews")
+
+    def test_twelve_reports_are_split_into_pages(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(self.url, {"page_size": 10})
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.context["is_paginated"])
+        self.assertEqual(resp.context["page_obj"].paginator.count, 12)
+        self.assertEqual(len(resp.context["reviews"]), 10)
+        self.assertContains(resp, "Записей на странице:")
+        self.assertContains(resp, "page=2")
+        self.assertContains(resp, '<option value="10" selected>10</option>')
+
+        second = self.client.get(self.url, {"page_size": 10, "page": 2})
+        self.assertEqual(len(second.context["reviews"]), 2)
+
+    def test_invalid_page_size_falls_back_to_ten(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(self.url, {"page_size": 7})
+        self.assertEqual(resp.context["page_obj"].paginator.per_page, 10)
+        self.assertContains(resp, '<option value="10" selected>10</option>')
+
+    def test_access_stays_admin_only(self):
+        self.client.force_login(self.regular)
+        self.assertIn(self.client.get(self.url).status_code, (302, 403))
+
+
 class ReviewAdminPostOnlyTests(TestCase):
     """Удаление отзывов и снятие жалоб — только POST."""
 

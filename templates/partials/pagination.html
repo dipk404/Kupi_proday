@@ -1,11 +1,17 @@
-{% if is_paginated %}
 {% load static %}
+{% comment %}
+Панель размера страницы показывается всегда, когда записей больше минимального
+размера (10) — даже если выбран size=50 и страница одна. Номера страниц
+рисуем только при is_paginated, чтобы на коротком списке не было пустой навигации.
+{% endcomment %}
+{% if page_obj and page_obj.paginator.count > min_page_size %}
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mt-3">
   <div class="small text-muted">
     Показано
     <strong>{{ page_obj.start_index }}&ndash;{{ page_obj.end_index }}</strong>
     из {{ page_obj.paginator.count }}
   </div>
+  {% if is_paginated %}
   <nav aria-label="Постраничная навигация">
     <ul class="pagination pagination-sm mb-0">
       <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
@@ -37,6 +43,7 @@
       </li>
     </ul>
   </nav>
+  {% endif %}
   <form method="get" class="d-flex align-items-center gap-2 small">
     {% for key, value in request.GET.items %}
       {% if key != "page_size" and key != "page" %}
@@ -44,7 +51,7 @@
       {% endif %}
     {% endfor %}
     <label class="mb-0">Записей на странице:</label>
-    <select name="page_size" class="form-select form-select-sm w-auto page-size-select" aria-label="Записей на странице">
+    <select name="page_size" class="form-select form-select-sm w-auto page-size-select" aria-label="Записей на странице" autocomplete="off">
       {% for size in page_sizes %}
         <option value="{{ size }}" {% if size == page_size %}selected{% endif %}>{{ size }}</option>
       {% endfor %}

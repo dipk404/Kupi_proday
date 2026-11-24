@@ -111,6 +111,7 @@ class RegistrationForm(UserCreationForm):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
             field.widget.attrs["class"] = "form-control"
+        self.fields["email"].widget.attrs["placeholder"] = "you@example.com"
         # Капча Turnstile: поле нужно только при фактическом ответе сервера,
         # в DEBUG и тестах форма работает как раньше.
         if captcha_enabled():

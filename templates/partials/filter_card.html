@@ -17,10 +17,10 @@ filter_submit_col, filter_reset_url.
 {% endcomment %}
 {% load static %}
 <form method="get" class="card shadow-sm mb-3" data-filters-block{% if filters_active %} data-filters-lock-expanded="1"{% endif %}>
-  <div class="card-body">
-    <div class="d-flex justify-content-between align-items-start">
-      {% include "partials/section_label.html" with text="Фильтры" mb="mb-3" %}
-      <button type="button" class="btn btn-sm btn-outline-secondary mb-3"
+  <div class="card-body py-2">
+    <div class="d-flex justify-content-between align-items-center">
+      {% include "partials/section_label.html" with text="Фильтры" css_class="filters-title" mb="mb-0" %}
+      <button type="button" class="btn btn-sm btn-outline-secondary"
               data-bs-toggle="collapse" data-bs-target="#filterCardBody"
               aria-expanded="{% if filters_active %}true{% else %}false{% endif %}" aria-controls="filterCardBody" data-filters-toggle>{% if filters_active %}Свернуть{% else %}Развернуть{% endif %}</button>
     </div>

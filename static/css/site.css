@@ -68,9 +68,11 @@ form {
   outline-offset: 2px;
 }
 
+/* Без transform: вложенное модальное окно с position: fixed привязывалось бы
+   к карточке и оказывалось под подложкой Bootstrap. */
 .listing-card:hover {
   box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
-  transform: translateY(-2px);
+  background-color: #fff;
 }
 
 .listing-card-media {
@@ -393,4 +395,43 @@ form {
     right: 0;
     left: auto;
   }
+}
+
+/* Всплывающие уведомления избранного: fixed, поэтому не двигают поток. */
+.toast-container {
+  position: fixed;
+  top: 4.5rem;
+  right: 1rem;
+  z-index: 1100;
+  pointer-events: none;
+}
+
+.toast-container .toast {
+  pointer-events: auto;
+}
+
+.favorite-toast {
+  min-width: 16rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background-color: rgba(33, 37, 41, 0.85);
+  color: #fff;
+  box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.25);
+}
+
+.favorite-toast .toast-body {
+  font-size: 0.95rem;
+}
+
+/* Компактная шапка блока фильтров. */
+.filters-title {
+  margin-bottom: 0;
+  color: #212529;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+[data-filters-body].show {
+  margin-top: 1rem;
 }

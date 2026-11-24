@@ -89,7 +89,7 @@ class AdFavoritesTableTests(TestCase):
 
     def test_card_links_to_object_and_shows_added_date(self):
         self.client.force_login(self.buyer)
-        resp = self.client.get(reverse("ads:favorites"))
+        resp = self.client.get(f"{reverse('core:favorites')}?tab=ads")
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, f'href="{reverse("ads:detail", args=[self.ad.pk])}"')
         self.assertContains(resp, 'aria-label="Убрать из избранного"')
@@ -102,19 +102,24 @@ class AdFavoritesTableTests(TestCase):
         self.ad.status = AdStatus.ARCHIVED
         self.ad.save(update_fields=["status"])
         self.client.force_login(self.buyer)
-        resp = self.client.get(reverse("ads:favorites"))
+        resp = self.client.get(f"{reverse('core:favorites')}?tab=ads")
         self.assertContains(resp, status_class(AdStatus.ARCHIVED))
 
     def test_empty_state_offers_catalog_link(self):
         self.client.force_login(self.seller)
-        resp = self.client.get(reverse("ads:favorites"))
-        self.assertContains(resp, "Нет избранных объявлений.")
+        resp = self.client.get(f"{reverse('core:favorites')}?tab=ads")
+        self.assertContains(resp, "Здесь пока ничего нет")
         self.assertContains(resp, f'href="{reverse("ads:list")}"')
 
     def test_toggle_url_present(self):
         self.client.force_login(self.buyer)
-        resp = self.client.get(reverse("ads:favorites"))
+        resp = self.client.get(f"{reverse('core:favorites')}?tab=ads")
         self.assertContains(resp, f'action="{reverse("ads:toggle_favorite", args=[self.ad.pk])}"')
+
+    def test_old_url_redirects_to_unified_page(self):
+        self.client.force_login(self.buyer)
+        resp = self.client.get(reverse("ads:favorites"))
+        self.assertRedirects(resp, f"{reverse('core:favorites')}?tab=ads")
 
 
 class OpenRedirectTests(TestCase):
@@ -826,7 +831,7 @@ class AdIdorAndOwnershipTests(TestCase):
         resp = self.client.post(reverse("ads:toggle_favorite", args=[self.ad.pk]))
         self.assertEqual(resp.status_code, 302)
         self.assertTrue(FavoriteAd.objects.filter(user=self.stranger, ad=self.ad).exists())
-        favorites = self.client.get(reverse("ads:favorites"))
+        favorites = self.client.get(reverse("core:favorites"))
         self.assertContains(favorites, self.ad.product_name)
 
     def test_owner_can_toggle_favorite_twice(self):

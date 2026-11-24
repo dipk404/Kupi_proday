@@ -9,6 +9,7 @@ import mimetypes
 import re
 from datetime import timedelta
 from decimal import Decimal
+from html.parser import HTMLParser
 from pathlib import Path
 from unittest import mock
 
@@ -26,8 +27,8 @@ from django.utils.formats import date_format
 from django.utils.html import escape
 
 from accounts.models import BannedContact, User
-from ads.models import Ad, AdStatus
-from buyrequests.models import BuyRequest, RequestStatus
+from ads.models import Ad, AdStatus, FavoriteAd
+from buyrequests.models import BuyRequest, FavoriteRequest, RequestStatus
 from core.audit import log_action
 from core.models import AuditLog
 from core.templatetags.ui_tags import (
@@ -77,6 +78,30 @@ def make_request(buyer, name="Яблоки сорт Фуджи", status=RequestS
         contact="+375000000001",
         status=status,
     )
+
+
+class ModalAncestorParser(HTMLParser):
+    """Находит элемент по id и запоминает классы всех его предков."""
+
+    def __init__(self, target_id):
+        super().__init__()
+        self.target_id = target_id
+        self.stack = []
+        self.ancestors = []
+        self.found = False
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if attributes.get("id") == self.target_id and not self.found:
+            self.found = True
+            self.ancestors = list(self.stack)
+        self.stack.append((tag, attributes.get("class", "").split()))
+
+    def handle_endtag(self, tag):
+        for index in range(len(self.stack) - 1, -1, -1):
+            if self.stack[index][0] == tag:
+                del self.stack[index:]
+                return
 
 
 class MatchesCountInMineListsTests(TestCase):
@@ -406,6 +431,48 @@ class AuditLogTests(TestCase):
         self.assertContains(resp, 'aria-current="page"')
         self.assertContains(resp, "page=2")
 
+    def test_action_choices_are_unique_and_sorted(self):
+        request = RequestFactory().post("/")
+        request.user = self.admin
+        for action in ("user.ban", "user.block", "user.block", "ad.publish"):
+            log_action(request, action, self.user)
+        self.client.force_login(self.admin)
+        resp = self.client.get(self.url)
+        self.assertEqual(
+            list(resp.context["action_choices"]),
+            ["ad.publish", "user.ban", "user.block"],
+        )
+        html = resp.content.decode()
+        self.assertEqual(html.count('<option value="user.block"'), 1)
+        self.assertLess(
+            html.index('<option value="user.ban"'), html.index('<option value="user.block"')
+        )
+
+    def test_page_size_panel_stays_when_single_page_but_many_rows(self):
+        request = RequestFactory().post("/")
+        request.user = self.admin
+        for index in range(12):
+            log_action(request, "user.block", self.user, index=index)
+        self.client.force_login(self.admin)
+        resp = self.client.get(self.url, {"page_size": 50})
+        self.assertFalse(resp.context["is_paginated"])
+        self.assertContains(resp, "Записей на странице:")
+        self.assertContains(resp, 'name="page_size"')
+        self.assertContains(resp, 'autocomplete="off"')
+        self.assertContains(resp, '<option value="50" selected>50</option>')
+        self.assertNotContains(resp, 'aria-current="page"')
+
+    def test_page_size_panel_is_hidden_for_short_lists(self):
+        request = RequestFactory().post("/")
+        request.user = self.admin
+        for index in range(5):
+            log_action(request, "user.block", self.user, index=index)
+        self.client.force_login(self.admin)
+        resp = self.client.get(self.url)
+        self.assertFalse(resp.context["is_paginated"])
+        self.assertNotContains(resp, "Записей на странице:")
+        self.assertNotContains(resp, 'name="page_size"')
+
     def test_admin_panel_is_read_only(self):
         self.client.force_login(self.superuser)
         changelist = self.client.get(reverse("admin:core_auditlog_changelist"))
@@ -728,6 +795,44 @@ class PaginationRenderingTests(TestCase):
         resp = self.client.get(reverse("ads:my_ads"), {"page_size": 50})
         self.assertFalse(resp.context["is_paginated"])
         self.assertNotContains(resp, 'aria-current="page"')
+        # Страница одна, но записей больше 10 — выбор размера должен остаться.
+        self.assertContains(resp, "Записей на странице:")
+        self.assertContains(resp, '<option value="50" selected>50</option>')
+
+
+class ModerationPaginationTests(TestCase):
+    """Очереди модерации используют общий выбор размера страницы."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = User.objects.create_superuser(
+            username="moderation_pager",
+            email="moderation_pager@test.local",
+            password="ModerationPager123!",
+        )
+        cls.seller = User.objects.create_user(
+            username="moderation_seller",
+            email="moderation_seller@test.local",
+            password="ModerationSeller123!",
+        )
+        for index in range(12):
+            make_ad(
+                cls.seller,
+                name=f"На модерации {index}",
+                status=AdStatus.MODERATION,
+            )
+
+    def test_ads_moderation_has_page_size_and_second_page(self):
+        self.client.force_login(self.admin)
+        url = reverse("ads:moderation")
+        resp = self.client.get(url, {"page_size": 10})
+        self.assertTrue(resp.context["is_paginated"])
+        self.assertEqual(resp.context["page_obj"].paginator.per_page, 10)
+        self.assertContains(resp, "Записей на странице:")
+        self.assertContains(resp, "page=2")
+        second = self.client.get(url, {"page_size": 10, "page": 2})
+        self.assertEqual(second.context["page_obj"].number, 2)
+        self.assertEqual(len(second.context["ads"]), 2)
 
 
 class FilterBarRenderingTests(TestCase):
@@ -777,6 +882,13 @@ class FilterBarRenderingTests(TestCase):
         resp = self.client.get(reverse("ads:list"))
         self.assertTemplateUsed(resp, "partials/non_field_errors.html")
 
+    def test_filter_header_is_compact(self):
+        resp = self.client.get(reverse("ads:list"))
+        self.assertContains(resp, 'class="card-body py-2"')
+        self.assertContains(resp, 'class="d-flex justify-content-between align-items-center"')
+        self.assertContains(resp, "filters-title")
+        self.assertContains(resp, "data-filters-toggle")
+
 
 class SectionLabelPartialTests(TestCase):
     """Мелкие подписи секций выводятся общим partials/section_label.html."""
@@ -797,10 +909,10 @@ class SectionLabelPartialTests(TestCase):
             resp, '<p class="text-uppercase text-muted small mb-3">Быстрый поиск</p>'
         )
 
-    def test_filter_bar_label_can_override_margin(self):
+    def test_filter_bar_label_uses_its_own_class(self):
         resp = self.client.get(reverse("ads:list"))
         self.assertTemplateUsed(resp, "partials/section_label.html")
-        self.assertContains(resp, '<p class="text-uppercase text-muted small mb-3">Фильтры</p>')
+        self.assertContains(resp, '<p class="text-uppercase filters-title mb-0">Фильтры</p>')
 
     def test_settings_extra_label_uses_default_margin(self):
         resp = self.client.get(reverse("accounts:settings"))
@@ -1592,10 +1704,10 @@ class FavoriteButtonPartialTests(TestCase):
         self.assertContains(resp, "fav-icon-off")
         self.assertContains(resp, 'viewBox="0 0 24 24"')
 
-    def test_favorites_grid_uses_shared_partial_with_remove_label(self):
+    def test_favorites_page_uses_shared_partial_with_remove_label(self):
         self.client.force_login(self.viewer)
         self.client.post(reverse("ads:toggle_favorite", args=[self.ad.pk]))
-        resp = self.client.get(reverse("ads:favorites"))
+        resp = self.client.get(reverse("core:favorites"))
         self.assertTemplateUsed(resp, "partials/favorite_button.html")
         self.assertContains(resp, 'aria-label="Убрать из избранного"')
         self.assertContains(resp, "fav-icon-on")
@@ -1613,6 +1725,32 @@ class FavoriteButtonPartialTests(TestCase):
         self.assertContains(resp, "btn-outline-secondary w-100")
         self.assertContains(resp, "☆ В избранное")
         self.assertNotContains(resp, "fav-icon")
+
+
+class FavoriteToastTests(TestCase):
+    """Сообщение избранного выводится тостом и не сдвигает поток страницы."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(
+            username="toast_user", email="toast_user@test.local", password="ToastPass123!"
+        )
+        cls.ad = make_ad(cls.user)
+
+    def test_toggle_favorite_shows_toast_instead_of_alert(self):
+        self.client.force_login(self.user)
+        resp = self.client.post(reverse("ads:toggle_favorite", args=[self.ad.pk]), follow=True)
+        self.assertContains(resp, 'class="toast favorite-toast fade"')
+        self.assertContains(resp, "Добавлено в избранное.")
+        self.assertNotContains(resp, "alert-success")
+        self.assertContains(resp, "js/toasts.js")
+        self.assertIsNotNone(finders.find("js/toasts.js"))
+
+    def test_regular_messages_remain_alerts(self):
+        self.client.force_login(self.user)
+        resp = self.client.post(reverse("ads:archive", args=[self.ad.pk]), follow=True)
+        self.assertContains(resp, "Объявление перенесено в архив.")
+        self.assertContains(resp, 'class="alert alert-success')
 
 
 class EntityFormTests(TestCase):
@@ -1727,16 +1865,19 @@ class CardGridPartialTests(TestCase):
 
     def test_favorites_use_card_grid_and_shared_empty_state(self):
         self.client.force_login(self.buyer)
-        resp = self.client.get(reverse("ads:favorites"))
+        resp = self.client.get(reverse("core:favorites"))
         self.assertEqual(resp.status_code, 200)
-        self.assertTemplateUsed(resp, "partials/favorites_grid.html")
+        self.assertTemplateUsed(resp, "core/favorites.html")
+        self.assertTemplateUsed(resp, "partials/card_page.html")
         self.assertTemplateUsed(resp, "partials/empty_state.html")
+        self.assertContains(resp, "Здесь пока ничего нет")
         self.assertContains(resp, f'href="{reverse("ads:list")}"')
 
     def test_carded_pages_have_no_list_header(self):
         cases = (
-            (self.buyer, reverse("ads:favorites")),
-            (self.buyer, reverse("buyrequests:favorites")),
+            (self.buyer, reverse("core:favorites")),
+            (self.buyer, f"{reverse('core:favorites')}?tab=ads"),
+            (self.buyer, f"{reverse('core:favorites')}?tab=requests"),
             (self.buyer, reverse("core:archive")),
             (self.admin, reverse("ads:moderation")),
             (self.admin, reverse("buyrequests:moderation")),
@@ -1753,6 +1894,81 @@ class CardGridPartialTests(TestCase):
                 self.assertNotContains(resp, "data-filters-block")
                 self.assertNotContains(resp, 'class="nav nav-pills mb-3"')
                 self.assertNotContains(resp, "+ Добавить")
+
+
+class FavoritesViewTests(TestCase):
+    """Единый раздел избранного: вкладки, сортировка и старые адреса."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user(
+            username="favorites_owner",
+            email="favorites_owner@test.local",
+            password="FavoritesOwner123!",
+        )
+        cls.viewer = User.objects.create_user(
+            username="favorites_viewer",
+            email="favorites_viewer@test.local",
+            password="FavoritesViewer123!",
+        )
+        cls.ad = make_ad(cls.owner, name="Яблоки в избранном")
+        cls.buy_request = make_request(cls.owner, name="Груши в избранном")
+        FavoriteAd.objects.create(user=cls.viewer, ad=cls.ad)
+        FavoriteRequest.objects.create(user=cls.viewer, request=cls.buy_request)
+        FavoriteAd.objects.filter(user=cls.viewer, ad=cls.ad).update(
+            created_at=timezone.now() - timedelta(days=2)
+        )
+
+    def setUp(self):
+        self.client.force_login(self.viewer)
+
+    def test_default_tab_contains_both_kinds(self):
+        resp = self.client.get(reverse("core:favorites"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertTemplateUsed(resp, "core/favorites.html")
+        self.assertEqual(resp.context["tab"], "all")
+        self.assertEqual(resp.context["counts"], {"all": 2, "ads": 1, "requests": 1})
+        self.assertEqual([entry["kind"] for entry in resp.context["entries"]], ["request", "ad"])
+        self.assertContains(resp, self.ad.product_name)
+        self.assertContains(resp, self.buy_request.product_name)
+        self.assertContains(resp, "Запрос")
+
+    def test_tabs_filter_objects_and_unknown_tab_falls_back_to_all(self):
+        cases = (
+            ("ads", ["ad"]),
+            ("requests", ["request"]),
+            ("мусор", ["request", "ad"]),
+        )
+        for tab, expected in cases:
+            with self.subTest(tab=tab):
+                resp = self.client.get(reverse("core:favorites"), {"tab": tab})
+                expected_tab = "all" if tab == "мусор" else tab
+                self.assertEqual(resp.context["tab"], expected_tab)
+                self.assertEqual([entry["kind"] for entry in resp.context["entries"]], expected)
+
+    def test_all_tab_sorts_by_favorite_date_not_object_date(self):
+        FavoriteRequest.objects.filter(user=self.viewer, request=self.buy_request).update(
+            created_at=timezone.now() - timedelta(days=3)
+        )
+        resp = self.client.get(reverse("core:favorites"))
+        self.assertEqual([entry["kind"] for entry in resp.context["entries"]], ["ad", "request"])
+
+    def test_anonymous_is_redirected_to_login(self):
+        self.client.logout()
+        resp = self.client.get(reverse("core:favorites"))
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn(reverse("accounts:login"), resp["Location"])
+        self.assertIn(reverse("core:favorites"), resp["Location"])
+
+    def test_tab_is_preserved_in_pagination(self):
+        for index in range(11):
+            ad = make_ad(self.owner, name=f"Дополнительное предложение {index}")
+            FavoriteAd.objects.create(user=self.viewer, ad=ad)
+        resp = self.client.get(reverse("core:favorites"), {"tab": "ads", "page_size": 10})
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.context["is_paginated"])
+        self.assertContains(resp, "tab=ads")
+        self.assertContains(resp, 'name="tab" value="ads"')
 
 
 class DetailPageLayoutTests(TestCase):
@@ -2002,10 +2218,61 @@ class ModalDragResizeAssetTests(TestCase):
         self.assertContains(resp, "js/modal-drag-resize.js")
         self.assertIsNotNone(finders.find("js/modal-drag-resize.js"))
 
+    def test_base_includes_modal_body_mount_script(self):
+        resp = self.client.get(reverse("core:home"))
+        self.assertContains(resp, "js/modal-body-mount.js")
+        self.assertIsNotNone(finders.find("js/modal-body-mount.js"))
+
     def test_base_includes_textarea_resize_script(self):
         resp = self.client.get(reverse("core:home"))
         self.assertContains(resp, "js/textarea-resize.js")
         self.assertIsNotNone(finders.find("js/textarea-resize.js"))
+
+
+class AdminModalPlacementTests(TestCase):
+    """Модалки администратора выводятся вне карточек и строк таблиц."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user(
+            username="modal_owner", email="modal_owner@test.local", password="ModalOwner123!"
+        )
+        cls.admin = User.objects.create_user(
+            username="modal_admin",
+            email="modal_admin@test.local",
+            password="ModalAdmin123!",
+            role=User.Role.ADMIN,
+        )
+        cls.ad = make_ad(cls.owner)
+        cls.buy_request = make_request(cls.owner)
+        cls.moderated_ad = make_ad(
+            cls.owner, name="Яблоки на модерации", status=AdStatus.MODERATION
+        )
+
+    def setUp(self):
+        self.client.force_login(self.admin)
+
+    def test_admin_delete_modal_is_not_inside_listing_card(self):
+        cases = (
+            (reverse("ads:list"), f"adminDeleteModal{self.ad.pk}"),
+            (reverse("buyrequests:list"), f"adminDeleteModal{self.buy_request.pk}"),
+        )
+        for url, modal_id in cases:
+            with self.subTest(url=url):
+                resp = self.client.get(url)
+                parser = ModalAncestorParser(modal_id)
+                parser.feed(resp.content.decode())
+                self.assertTrue(parser.found)
+                ancestors = [name for _, classes in parser.ancestors for name in classes]
+                self.assertNotIn("listing-card", ancestors)
+
+    def test_moderation_reject_modal_is_not_inside_listing_card(self):
+        resp = self.client.get(reverse("ads:moderation"))
+        parser = ModalAncestorParser(f"rejectModal{self.moderated_ad.pk}")
+        parser.feed(resp.content.decode())
+        self.assertTrue(parser.found)
+        ancestors = [name for _, classes in parser.ancestors for name in classes]
+        self.assertNotIn("listing-card", ancestors)
 
 
 class FilterCardTests(TestCase):
@@ -2034,6 +2301,13 @@ class FilterCardTests(TestCase):
         self.assertTemplateUsed(resp, "partials/filter_card.html")
         self.assertContains(resp, 'id="id_actor"')
         self.assertContains(resp, 'value="someone"')
+
+    def test_filter_card_header_is_compact(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("accounts:user_list"))
+        self.assertContains(resp, 'class="card-body py-2"')
+        self.assertContains(resp, 'class="d-flex justify-content-between align-items-center"')
+        self.assertContains(resp, "filters-title")
 
 
 class CollapsibleFiltersTests(TestCase):
@@ -2251,7 +2525,7 @@ class CreateButtonsVisibilityTests(TestCase):
 
 
 class FavoritesMenuTerminologyTests(TestCase):
-    """В меню и заголовках избранного используется термин «предложения»."""
+    """В меню один пункт «Избранное», ведущий на единый раздел."""
 
     @classmethod
     def setUpTestData(cls):
@@ -2265,15 +2539,19 @@ class FavoritesMenuTerminologyTests(TestCase):
     def setUp(self):
         self.client.force_login(self.trader)
 
-    def test_menu_item_is_renamed(self):
+    def test_menu_has_one_favorites_item(self):
         resp = self.client.get(reverse("core:home"))
-        self.assertContains(resp, "Избранное (предложения)")
-        self.assertNotContains(resp, "Избранное (объявления)")
+        self.assertContains(resp, f'href="{reverse("core:favorites")}"', count=1)
+        self.assertContains(resp, "Избранное</a>")
+        self.assertNotContains(resp, "Избранное (предложения)")
+        self.assertNotContains(resp, "Избранное (запросы)")
 
-    def test_favorites_page_title_uses_new_term(self):
-        resp = self.client.get(reverse("ads:favorites"))
-        self.assertContains(resp, "Избранное — предложения")
-        self.assertNotContains(resp, "Избранное — Предложения")
+    def test_unified_page_title_and_tabs(self):
+        resp = self.client.get(reverse("core:favorites"))
+        self.assertContains(resp, "Избранное")
+        for label in ("Все", "Предложения", "Запросы"):
+            self.assertContains(resp, label)
+        self.assertContains(resp, "nav nav-tabs mb-4")
 
 
 class PromptOneInterfaceTests(TestCase):
@@ -2540,3 +2818,16 @@ class StaticAssetTests(SimpleTestCase):
         info_card = render_to_string("partials/info_card.html")
         self.assertNotIn("cdn.jsdelivr.net", info_card)
         self.assertIn("vendor/bootstrap-icons/bootstrap-icons.min.css", info_card)
+
+    def test_new_styles_are_external_and_have_expected_rules(self):
+        css = Path(finders.find("css/site.css")).read_text(encoding="utf-8")
+        self.assertIn(".toast-container", css)
+        self.assertIn(".favorite-toast", css)
+        self.assertIn(".filters-title", css)
+        self.assertNotIn("transform: translateY(-2px)", css)
+
+    def test_pagination_script_restores_server_value_on_pageshow(self):
+        js = Path(finders.find("js/pagination.js")).read_text(encoding="utf-8")
+        self.assertIn("pageshow", js)
+        self.assertIn("option[selected]", js)
+        self.assertIn("addEventListener('change'", js)

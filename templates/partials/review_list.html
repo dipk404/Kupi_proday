@@ -18,3 +18,7 @@
 {% empty %}
   <p class="text-muted small">Отзывов пока нет.</p>
 {% endfor %}
+
+{% for review in reviews %}
+  {% include "partials/review_modals.html" with review=review %}
+{% endfor %}

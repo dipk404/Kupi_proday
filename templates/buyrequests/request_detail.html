@@ -20,6 +20,7 @@
 {% url 'buyrequests:complain' req.pk as complain_url %}
 {% include "partials/complain_modal.html" with post_url=complain_url title="Пожаловаться на запрос" owner=req.buyer %}
 
+{% include "partials/admin_delete_button.html" with pk=req.pk %}
 {% url 'buyrequests:admin_delete' req.pk as admin_delete_url %}
 {% include "partials/admin_delete_modal.html" with pk=req.pk delete_url=admin_delete_url title="Удалить запрос?" %}
 {% endblock %}

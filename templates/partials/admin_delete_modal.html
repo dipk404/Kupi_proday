@@ -1,18 +1,10 @@
 {% comment %}
-Кнопка «Удалить» и модалка с причиной — только для администратора.
+Модалка удаления администратором. Выводится на верхнем уровне страницы,
+вне карточки и строки таблицы; кнопку-триггер рисует admin_delete_button.html.
 
-Раньше эти 25 строк были скопированы в четырёх шаблонах (списки и карточки
-объявления и запроса), а проверка прав различалась между ними: на карточке
-дополнительно стоял `or request.user.is_superuser`, которого в списках не было.
-Теперь разметка и проверка описаны здесь.
-
-pk — идентификатор объекта (идентификатор модалки: adminDeleteModal{{ pk }});
+pk — идентификатор объекта (id модалки: adminDeleteModal{{ pk }});
 delete_url — куда POST; title — заголовок модалки.
 {% endcomment %}
 {% if user.is_authenticated and user.is_admin_role %}
-<button type="button" class="btn btn-sm btn-outline-danger"
-        data-bs-toggle="modal" data-bs-target="#adminDeleteModal{{ pk }}">
-  Удалить
-</button>
-{% include "partials/modal.html" with modal_id_prefix="adminDeleteModal" modal_id_key=pk action=delete_url body_template="partials/modal_reason.html" label="Причина удаления" submit_label="Удалить" %}
+{% include "partials/modal.html" with modal_id_prefix="adminDeleteModal" modal_id_key=pk action=delete_url title=title body_template="partials/modal_reason.html" label="Причина удаления" submit_label="Удалить" %}
 {% endif %}

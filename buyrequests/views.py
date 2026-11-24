@@ -6,8 +6,8 @@ buyrequests/views.py — по аналогии с ads/views.py, но для за
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
-from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse_lazy
+from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse, reverse_lazy
 from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, DetailView, UpdateView
 from django_ratelimit.decorators import ratelimit
@@ -31,7 +31,6 @@ from core.views import (
     VisibleDetailViewMixin,
     admin_delete_view,
     detail_specs,
-    favorites_cards,
     toggle_favorite,
 )
 from deals.models import Review
@@ -345,17 +344,5 @@ def request_toggle_favorite_view(request, pk):
 
 @login_required
 def favorites_view(request):
-    favorites = FavoriteRequest.objects.filter(user=request.user).select_related("request")
-    return render(
-        request,
-        "buyrequests/favorites.html",
-        favorites_cards(
-            title="Избранное — запросы",
-            entries=[(favorite.request, favorite.created_at) for favorite in favorites],
-            kind="request",
-            detail_url_name="buyrequests:detail",
-            toggle_url_name="buyrequests:toggle_favorite",
-            empty="Нет избранных запросов.",
-            catalog_url_name="buyrequests:list",
-        ),
-    )
+    """Старый адрес живёт как редирект на единый раздел избранного."""
+    return redirect(f"{reverse('core:favorites')}?tab=requests")

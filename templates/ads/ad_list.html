@@ -20,3 +20,12 @@
   {% include "partials/empty_state.html" %}
 {% endif %}
 {% endblock %}
+
+{% block modals %}
+{% if user.is_authenticated and user.is_admin_role and not mine %}
+  {% for ad in ads %}
+    {% url 'ads:admin_delete' ad.pk as delete_url %}
+    {% include "partials/admin_delete_modal.html" with pk=ad.pk delete_url=delete_url title="Удалить объявление?" %}
+  {% endfor %}
+{% endif %}
+{% endblock %}

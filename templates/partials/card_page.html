@@ -5,8 +5,11 @@
 сетка карточек и пагинация. Табличный каркас (partials/table_page.html)
 остаётся для административных и служебных списков.
 
-Блоки: heading (или heading_text), before_table, cards, after_table.
-Пагинация подключается всегда и рисуется только при постраничном выводе.
+Блоки: heading (или heading_text), before_table, cards, after_table, modals.
+Панель пагинации подключается всегда: выбор размера появляется, когда записей
+больше 10, номера страниц — только если страниц несколько.
+Блок modals выводится после сетки: модалки не должны быть потомками карточки
+с transform/overflow, иначе подложка Bootstrap перекрывает окно.
 {% endcomment %}
 
 {% block content %}
@@ -15,4 +18,5 @@
 {% block cards %}{% endblock %}
 {% include "partials/pagination.html" %}
 {% block after_table %}{% endblock %}
+{% block modals %}{% endblock %}
 {% endblock %}

@@ -55,8 +55,7 @@
               {% if user.can_create_listings %}<li><a class="dropdown-item" href="{{ my_ads_url }}">Мои предложения</a></li>{% endif %}
               {% if user.can_create_listings %}<li><a class="dropdown-item" href="{{ my_requests_url }}">Мои запросы</a></li>{% endif %}
               <li><a class="dropdown-item" href="{% url 'matching:list' %}">Совпадения</a></li>
-              <li><a class="dropdown-item" href="{% url 'ads:favorites' %}">Избранное (предложения)</a></li>
-              <li><a class="dropdown-item" href="{% url 'buyrequests:favorites' %}">Избранное (запросы)</a></li>
+              <li><a class="dropdown-item" href="{% url 'core:favorites' %}">Избранное</a></li>
               <li><a class="dropdown-item" href="{% url 'core:archive' %}">Архив</a></li>
               {% if user.is_admin_role or user.is_superuser %}
                 <li><hr class="dropdown-divider"></li>
@@ -81,13 +80,28 @@
 
 <div class="container">
   {% for message in messages %}
-    <div class="alert alert-{{ message.tags|bootstrap_alert }} alert-dismissible fade show" role="alert">
-      {{ message }}
-      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Закрыть"></button>
-    </div>
+    {% if "toast" not in message.tags %}
+      <div class="alert alert-{{ message.tags|bootstrap_alert }} alert-dismissible fade show" role="alert">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Закрыть"></button>
+      </div>
+    {% endif %}
   {% endfor %}
 
   {% block content %}{% endblock %}
+</div>
+
+<div class="toast-container" aria-live="polite">
+  {% for message in messages %}
+    {% if "toast" in message.tags %}
+      <div class="toast favorite-toast fade" role="status" aria-live="polite" aria-atomic="true">
+        <div class="toast-body d-flex align-items-center gap-2">
+          <span>{{ message }}</span>
+          <button type="button" class="btn-close btn-close-white ms-auto" data-bs-dismiss="toast" aria-label="Закрыть"></button>
+        </div>
+      </div>
+    {% endif %}
+  {% endfor %}
 </div>
 
 <footer class="text-center text-muted py-5 mt-5 small">
@@ -96,6 +110,8 @@
 
 {% if not user.is_authenticated %}{% include "accounts/auth_modal.html" %}{% endif %}
 <script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script>
+<script src="{% static 'js/toasts.js' %}"></script>
+<script src="{% static 'js/modal-body-mount.js' %}"></script>
 <script src="{% static 'js/modal-drag-resize.js' %}"></script>
 <script src="{% static 'js/textarea-resize.js' %}"></script>
 {% block extra_scripts %}{% endblock %}

@@ -2,6 +2,8 @@
 Подпись секции: мелкий текст капсом. Раньше класс со стилем и отступом
 собирался вручную в каждом месте, и отступ (mb-2 / mb-3) различался.
 
-Контекст: text; mb — класс отступа (по умолчанию mb-2).
+Контекст: text; mb — класс отступа (по умолчанию mb-2); css_class — класс
+стиля (по умолчанию text-muted small). Так блок фильтров может использовать
+свой .filters-title, не меняя подписи остальных страниц.
 {% endcomment %}
-<p class="text-uppercase text-muted small {{ mb|default:'mb-2' }}">{{ text }}</p>
+<p class="text-uppercase {{ css_class|default:'text-muted small' }} {{ mb|default:'mb-2' }}">{{ text }}</p>

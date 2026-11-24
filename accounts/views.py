@@ -518,10 +518,13 @@ def user_ban_delete_view(request, pk):
     return render(request, "accounts/user_ban_delete_confirm.html", {"target": target})
 
 
-@admin_required
-def banned_contacts_list_view(request):
-    contacts = BannedContact.objects.all().order_by("-created_at")
-    return render(request, "accounts/banned_contacts_list.html", {"contacts": contacts})
+class BannedContactListView(AdminRequiredMixin, PageSizeMixin, ListView):
+    """Чёрный список контактов: постранично, как и остальные админские списки."""
+
+    model = BannedContact
+    template_name = "accounts/banned_contacts_list.html"
+    context_object_name = "contacts"
+    queryset = BannedContact.objects.select_related("banned_by").order_by("-created_at", "-pk")
 
 
 @admin_required

@@ -20,10 +20,10 @@ buyrequests/request_list.html, а ошибки формы молча прогл�
 {% endcomment %}
 {% load static %}
 <div class="card shadow-sm mb-4" data-filters-block{% if filters_active or filter_form.errors %} data-filters-lock-expanded="1"{% endif %}>
-  <div class="card-body">
-    <div class="d-flex justify-content-between align-items-start">
-      {% include "partials/section_label.html" with text="Фильтры" mb="mb-3" %}
-      <button type="button" class="btn btn-sm btn-outline-secondary mb-3"
+  <div class="card-body py-2">
+    <div class="d-flex justify-content-between align-items-center">
+      {% include "partials/section_label.html" with text="Фильтры" css_class="filters-title" mb="mb-0" %}
+      <button type="button" class="btn btn-sm btn-outline-secondary"
               data-bs-toggle="collapse" data-bs-target="#filterBarBody"
               aria-expanded="{% if filters_active or filter_form.errors %}true{% else %}false{% endif %}" aria-controls="filterBarBody" data-filters-toggle>{% if filters_active or filter_form.errors %}Свернуть{% else %}Развернуть{% endif %}</button>
     </div>

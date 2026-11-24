@@ -1,12 +1,9 @@
 {% comment %}
-Меню действий «⋮» для одного отзыва и связанные с ним модалки.
+Меню действий «⋮» для одного отзыва. Только кнопки-триггеры: связанные
+модалки выносятся в конец списка partials/review_modals.html, чтобы окно
+Bootstrap не оказывалось внутри карточки.
 
-Раньше в partials/review_list.html лежали три почти одинаковых блока
-«⋮» (автор, администратор, получатель), различавшиеся двумя пунктами
-меню. Теперь разметка одна, а набор пунктов задаётся флагами.
-
-Контекст: review; show_edit, show_delete_own, show_admin_delete,
-show_report.
+Контекст: review; show_edit, show_delete_own, show_admin_delete, show_report.
 {% endcomment %}
 {% if show_edit or show_delete_own or show_admin_delete or show_report %}
 <div class="dropdown">
@@ -44,14 +41,4 @@ show_report.
     {% endif %}
   </ul>
 </div>
-
-{% if show_report %}
-  {% url 'deals:review_report' review.pk as report_url %}
-  {% include "partials/modal.html" with modal_id_prefix="reportReviewModal" modal_id_key=review.pk action=report_url title="Пожаловаться на отзыв" body_template="partials/modal_reason.html" placeholder="Опишите проблему" submit_label="Отправить" submit_class="btn-dark" cancel_label="Отменить" %}
-{% endif %}
-
-{% if show_edit %}
-  {% url 'deals:review_update' review.pk as edit_url %}
-  {% include "partials/modal.html" with modal_id_prefix="editReviewModal" modal_id_key=review.pk action=edit_url title="Изменить отзыв" body_template="partials/modal_review_edit.html" submit_label="Сохранить" submit_class="btn-dark" %}
-{% endif %}
 {% endif %}

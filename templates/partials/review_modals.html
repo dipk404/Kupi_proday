@@ -1,0 +1,11 @@
+{% comment %}
+Модалки действий с отзывом. Выводятся после всех карточек списка, а не внутри
+карточки: вложенное окно с position: fixed перекрывается подложкой Bootstrap.
+{% endcomment %}
+{% if request.user.is_authenticated and request.user == review.author %}
+  {% url 'deals:review_update' review.pk as edit_url %}
+  {% include "partials/modal.html" with modal_id_prefix="editReviewModal" modal_id_key=review.pk action=edit_url title="Изменить отзыв" body_template="partials/modal_review_edit.html" submit_label="Сохранить" submit_class="btn-dark" %}
+{% elif request.user.is_authenticated and request.user == review.target %}
+  {% url 'deals:review_report' review.pk as report_url %}
+  {% include "partials/modal.html" with modal_id_prefix="reportReviewModal" modal_id_key=review.pk action=report_url title="Пожаловаться на отзыв" body_template="partials/modal_reason.html" placeholder="Опишите проблему" submit_label="Отправить" submit_class="btn-dark" cancel_label="Отменить" %}
+{% endif %}

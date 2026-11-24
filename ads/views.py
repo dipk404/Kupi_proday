@@ -15,8 +15,8 @@ AdDeleteView  — полное удаление (только автор). Ар�
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
-from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse_lazy
+from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse, reverse_lazy
 from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, DetailView, UpdateView
 from django_ratelimit.decorators import ratelimit
@@ -40,7 +40,6 @@ from core.views import (
     VisibleDetailViewMixin,
     admin_delete_view,
     detail_specs,
-    favorites_cards,
     toggle_favorite,
 )
 from deals.models import Review
@@ -356,17 +355,5 @@ def ad_toggle_favorite_view(request, pk):
 
 @login_required
 def favorites_view(request):
-    favorites = FavoriteAd.objects.filter(user=request.user).select_related("ad")
-    return render(
-        request,
-        "ads/favorites.html",
-        favorites_cards(
-            title="Избранное — предложения",
-            entries=[(favorite.ad, favorite.created_at) for favorite in favorites],
-            kind="ad",
-            detail_url_name="ads:detail",
-            toggle_url_name="ads:toggle_favorite",
-            empty="Нет избранных объявлений.",
-            catalog_url_name="ads:list",
-        ),
-    )
+    """Старый адрес живёт как редирект на единый раздел избранного."""
+    return redirect(f"{reverse('core:favorites')}?tab=ads")

@@ -135,7 +135,7 @@ class RequestFavoritesTableTests(TestCase):
 
     def test_card_links_to_object_and_shows_price_range(self):
         self.client.force_login(self.other)
-        resp = self.client.get(reverse("buyrequests:favorites"))
+        resp = self.client.get(f"{reverse('core:favorites')}?tab=requests")
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, f'href="{reverse("buyrequests:detail", args=[self.req.pk])}"')
         self.assertContains(resp, 'aria-label="Убрать из избранного"')
@@ -145,9 +145,14 @@ class RequestFavoritesTableTests(TestCase):
 
     def test_empty_state_offers_catalog_link(self):
         self.client.force_login(self.buyer)
-        resp = self.client.get(reverse("buyrequests:favorites"))
-        self.assertContains(resp, "Нет избранных запросов.")
+        resp = self.client.get(f"{reverse('core:favorites')}?tab=requests")
+        self.assertContains(resp, "Здесь пока ничего нет")
         self.assertContains(resp, f'href="{reverse("buyrequests:list")}"')
+
+    def test_old_url_redirects_to_unified_page(self):
+        self.client.force_login(self.other)
+        resp = self.client.get(reverse("buyrequests:favorites"))
+        self.assertRedirects(resp, f"{reverse('core:favorites')}?tab=requests")
 
 
 class RequestComplaintTests(TestCase):
