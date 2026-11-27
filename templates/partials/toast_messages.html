@@ -1,0 +1,21 @@
+{% load form_tags %}
+{% comment %}
+Все flash-сообщения Django выводятся в правом нижнем углу одним и тем же
+полупрозрачным тостом. Уровень определяет только цвет левой полоски,
+длительность показа и атрибуты доступности; тег «toast» из старых вызовов
+messages.add_message() игнорируется.
+{% endcomment %}
+{% for message in messages %}
+  {% with level=message.tags|message_level %}
+    <div class="toast favorite-toast fade toast-level-{{ level }}"
+         data-bs-delay="{{ message.tags|toast_delay }}"
+         role="{{ message.tags|toast_role }}"
+         aria-live="{{ message.tags|toast_live }}"
+         aria-atomic="true">
+      <div class="toast-body d-flex align-items-center gap-2">
+        <span>{{ message }}</span>
+        <button type="button" class="btn-close btn-close-white ms-auto" data-bs-dismiss="toast" aria-label="Закрыть"></button>
+      </div>
+    </div>
+  {% endwith %}
+{% endfor %}

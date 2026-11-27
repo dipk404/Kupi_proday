@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+{% load static %}
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ошибка сервера — Купи-Продай</title>
+  <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/site.css' %}">
+</head>
+<body class="bg-light">
+  <div class="container py-5">
+    <div class="row justify-content-center">
+      <div class="col-md-8">
+        <div class="card shadow-sm">
+          <div class="card-body p-4 text-center">
+            <h1 class="h4 mb-3">Ошибка сервера</h1>
+            <p class="text-muted">
+              Что-то пошло не так. Попробуйте обновить страницу позже или вернитесь на главную.
+            </p>
+            <a href="/" class="btn btn-primary mt-3">На главную</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

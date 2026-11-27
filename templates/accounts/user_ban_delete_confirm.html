@@ -8,7 +8,7 @@
   регистрация с ними станет невозможна. Действие необратимо.
 {% endblock %}
 {% block fields %}
-  {% include "partials/manual_field.html" with name="reason" label="Причина (необязательно)" textarea="1" rows="2" %}
+  {% include "partials/manual_field.html" with name="reason" label="Причина (необязательно)" textarea="1" rows="2" maxlength=255 %}
 {% endblock %}
 {% block submit_label %}Забанить и удалить навсегда{% endblock %}
 {% block cancel_link %}{% url 'accounts:user_list' %}{% endblock %}

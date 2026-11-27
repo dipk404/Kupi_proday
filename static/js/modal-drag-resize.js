@@ -161,6 +161,9 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function enhance(modal) {
+    if (modal.hasAttribute('data-modal-static')) {
+      return;
+    }
     var dialog = modal.querySelector('.modal-dialog');
     var content = modal.querySelector('.modal-content');
     var header = modal.querySelector('.modal-header');

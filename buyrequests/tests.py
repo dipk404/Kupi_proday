@@ -1,15 +1,13 @@
-import io
-import re
 import shutil
 import tempfile
+from datetime import timedelta
 from unittest import mock
 
 from django.core.cache import cache
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
-from PIL import Image
+from django.utils import timezone
 
 from accounts.models import User
 from core.models import AuditLog, Complaint
@@ -140,7 +138,7 @@ class RequestFavoritesTableTests(TestCase):
         self.assertContains(resp, f'href="{reverse("buyrequests:detail", args=[self.req.pk])}"')
         self.assertContains(resp, 'aria-label="Убрать из избранного"')
         self.assertContains(resp, "fav-icon-on")
-        self.assertContains(resp, "70,00–90,00 руб.")
+        self.assertContains(resp, "70–90 руб.")
         self.assertContains(resp, self.req.contact)
 
     def test_empty_state_offers_catalog_link(self):
@@ -156,9 +154,11 @@ class RequestFavoritesTableTests(TestCase):
 
 
 class RequestComplaintTests(TestCase):
-    """Жалобы: только POST, по одной на пользователя, только по активному объекту."""
+    """Жалобы: только POST, повторные разрешены, только по активному объекту."""
 
     def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
         self.buyer = User.objects.create_user(
             username="buyer", email="buyer@test.local", password="BuyerPass123!"
         )
@@ -168,26 +168,68 @@ class RequestComplaintTests(TestCase):
             password="ComplaintPass123!",
         )
         self.req = make_active_request(self.buyer)
+        self.admin = User.objects.create_user(
+            username="request_complaint_admin",
+            email="request_complaint_admin@test.local",
+            password="AdminPass123!",
+            role=User.Role.ADMIN,
+        )
 
-    def test_repeat_complaint_blocked(self):
+    def test_repeat_complaint_creates_two_entries_and_two_notifications(self):
         self.client.force_login(self.complainant)
-        resp = self.client.post(
-            reverse("buyrequests:complain", args=[self.req.pk]), {"reason": "Спам"}
-        )
-        self.assertEqual(resp.status_code, 302)
-        self.assertTrue(
-            Complaint.objects.filter(user=self.complainant, object_id=self.req.pk).exists()
-        )
+        url = reverse("buyrequests:complain", args=[self.req.pk])
+        detail_url = reverse("buyrequests:detail", args=[self.req.pk])
+        self.assertRedirects(self.client.post(url, {"reason": "Спам"}), detail_url)
         self.req.refresh_from_db()
         self.assertTrue(self.req.has_pending_complaint)
 
-        resp = self.client.post(
-            reverse("buyrequests:complain", args=[self.req.pk]), {"reason": "Спам вновь"}
-        )
-        self.assertEqual(resp.status_code, 302)
+        moment = timezone.now() + timedelta(seconds=181)
+        with mock.patch("django.utils.timezone.now", return_value=moment):
+            self.assertRedirects(self.client.post(url, {"reason": "Спам вновь"}), detail_url)
         self.assertEqual(
             Complaint.objects.filter(user=self.complainant, object_id=self.req.pk).count(),
-            1,
+            2,
+        )
+        self.assertEqual(
+            Notification.objects.filter(
+                user=self.admin,
+                notif_type=NotificationType.COMPLAINT_RECEIVED,
+                buy_request=self.req,
+            ).count(),
+            2,
+        )
+
+    def test_three_complaints_are_accepted_and_fourth_is_rejected(self):
+        self.client.force_login(self.complainant)
+        url = reverse("buyrequests:complain", args=[self.req.pk])
+        base = timezone.now() - timedelta(seconds=900)
+        for index in range(3):
+            moment = base + timedelta(seconds=index * 181)
+            with mock.patch("django.utils.timezone.now", return_value=moment):
+                resp = self.client.post(url, {"reason": f"Жалоба {index}"})
+            self.assertEqual(resp.status_code, 302)
+        self.assertEqual(
+            Complaint.objects.filter(user=self.complainant, object_id=self.req.pk).count(), 3
+        )
+
+        resp = self.client.post(url, {"reason": "Ещё одна"}, follow=True)
+        self.assertContains(
+            resp, "Вы уже отправили 3 жалобы на эту запись: больше отправлять нельзя"
+        )
+        self.assertEqual(
+            Complaint.objects.filter(user=self.complainant, object_id=self.req.pk).count(), 3
+        )
+
+    def test_complaint_before_cooldown_is_rejected_with_wait_time(self):
+        self.client.force_login(self.complainant)
+        url = reverse("buyrequests:complain", args=[self.req.pk])
+        moment = timezone.now() - timedelta(seconds=60)
+        with mock.patch("django.utils.timezone.now", return_value=moment):
+            self.client.post(url, {"reason": "Спам"})
+        resp = self.client.post(url, {"reason": "Опять"}, follow=True)
+        self.assertContains(resp, "Следующую жалобу на эту запись можно отправить через 2 мин")
+        self.assertEqual(
+            Complaint.objects.filter(user=self.complainant, object_id=self.req.pk).count(), 1
         )
 
     def test_complain_on_non_active_request_forbidden(self):
@@ -218,28 +260,69 @@ def _valid_request_form_data(**overrides):
     return data
 
 
+class BuyRequestCreateRateLimitTests(TestCase):
+    """Создание запроса ограничено десятью POST в час для обычного пользователя."""
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.buyer = User.objects.create_user(
+            username="rate_buyer",
+            email="rate_buyer@test.local",
+            password="BuyerPass123!",
+            first_name="Иван",
+        )
+        self.client.force_login(self.buyer)
+
+    def test_eleventh_create_post_is_blocked(self):
+        url = reverse("buyrequests:add")
+        for index in range(10):
+            resp = self.client.post(
+                url, _valid_request_form_data(product_name=f"Яблоки-{chr(0x410 + index)}")
+            )
+            self.assertEqual(resp.status_code, 302)
+        resp = self.client.post(url, _valid_request_form_data(product_name="Арбуз"))
+        self.assertEqual(resp.status_code, 403)
+        self.assertContains(resp, "Слишком много запросов. Попробуйте позже.", status_code=403)
+        self.assertEqual(BuyRequest.objects.filter(buyer=self.buyer).count(), 10)
+
+    def test_twenty_first_update_post_is_blocked(self):
+        request_obj = BuyRequest.objects.create(
+            buyer=self.buyer,
+            product_name="Яблоки",
+            volume=300,
+            unit="kg",
+            price_min=70,
+            price_max=90,
+            payment_method="card",
+            contact="+375000000001",
+        )
+        url = reverse("buyrequests:edit", args=[request_obj.pk])
+        for index in range(20):
+            resp = self.client.post(
+                url, _valid_request_form_data(product_name=f"Груши-{chr(0x410 + index)}")
+            )
+            self.assertEqual(resp.status_code, 302)
+        resp = self.client.post(url, _valid_request_form_data(product_name="Арбуз"))
+        self.assertEqual(resp.status_code, 403)
+        self.assertContains(resp, "Слишком много запросов. Попробуйте позже.", status_code=403)
+
+
 class BuyRequestFieldValidatorTests(TestCase):
     """Валидация названия, объёма и цены в форме запроса."""
 
     def test_short_product_name_rejected(self):
-        form = BuyRequestForm(
-            data=_valid_request_form_data(product_name="АБ"), files={"image": make_test_image()}
-        )
+        form = BuyRequestForm(data=_valid_request_form_data(product_name="АБ"))
         self.assertFalse(form.is_valid())
         self.assertIn("product_name", form.errors)
 
     def test_oversized_volume_rejected(self):
-        form = BuyRequestForm(
-            data=_valid_request_form_data(volume="100001"), files={"image": make_test_image()}
-        )
+        form = BuyRequestForm(data=_valid_request_form_data(volume="100001"))
         self.assertFalse(form.is_valid())
         self.assertIn("volume", form.errors)
 
     def test_oversized_price_rejected(self):
-        form = BuyRequestForm(
-            data=_valid_request_form_data(price_max="10000001"),
-            files={"image": make_test_image()},
-        )
+        form = BuyRequestForm(data=_valid_request_form_data(price_max="10000001"))
         self.assertFalse(form.is_valid())
         self.assertIn("price_max", form.errors)
 
@@ -259,71 +342,54 @@ class BuyRequestFieldValidatorTests(TestCase):
                 contact="+375000000001",
             )
 
+    def test_inverted_range_error_is_attached_to_price_max_field(self):
+        form = BuyRequestForm(data=_valid_request_form_data(price_min="1000", price_max="10"))
+        self.assertFalse(form.is_valid())
+        self.assertIn("price_max", form.errors)
+        self.assertIn("Значение «до» не может быть меньше «от»", form.errors["price_max"][0])
 
-class BuyRequestImageValidationTests(TestCase):
-    """Фото запроса: обязательность, UUID-имя и пересохранение без EXIF."""
+    def test_inverted_range_post_shows_field_error(self):
+        buyer = User.objects.create_user(
+            username="range_buyer", email="range_buyer@test.local", password="BuyerPass123!"
+        )
+        self.client.force_login(buyer)
+        resp = self.client.post(
+            reverse("buyrequests:add"),
+            _valid_request_form_data(price_min="1000", price_max="10"),
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Значение «до» не может быть меньше «от»")
+        self.assertFalse(BuyRequest.objects.filter(buyer=buyer).exists())
+
+
+class BuyRequestNoImageTests(TestCase):
+    """Запрос создаётся без фотографии: ни формы, ни поля ввода файла."""
 
     def setUp(self):
         self.buyer = User.objects.create_user(
-            username="image_buyer", email="image_buyer@test.local", password="BuyerPass123!"
+            username="no_image_buyer",
+            email="no_image_buyer@test.local",
+            password="BuyerPass123!",
+            first_name="Покупатель",
         )
-        self.tmpdir = tempfile.mkdtemp()
+        self.client.force_login(self.buyer)
 
-    def tearDown(self):
-        shutil.rmtree(self.tmpdir, ignore_errors=True)
-
-    def test_image_is_required_on_create(self):
+    def test_form_is_valid_without_file(self):
         form = BuyRequestForm(data=_valid_request_form_data())
-        self.assertFalse(form.is_valid())
-        self.assertIn("image", form.errors)
+        self.assertNotIn("image", form.fields)
+        self.assertTrue(form.is_valid(), form.errors)
 
-    def test_valid_image_stored_with_uuid_name(self):
-        with self.settings(MEDIA_ROOT=self.tmpdir):
-            form = BuyRequestForm(
-                data=_valid_request_form_data(),
-                files={"image": make_test_image()},
-            )
-            self.assertTrue(form.is_valid(), form.errors)
-            req = form.save(commit=False)
-            req.buyer = self.buyer
-            req.save()
-        self.assertRegex(req.image.name, re.compile(r"requests/\d{4}/\d{2}/[0-9a-f]{32}\.png"))
+    def test_create_page_has_no_file_input_or_multipart(self):
+        resp = self.client.get(reverse("buyrequests:add"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Добавить запрос")
+        self.assertNotContains(resp, 'type="file"')
+        self.assertNotContains(resp, "multipart/form-data")
 
-    def test_exif_is_stripped_when_saved(self):
-        buf = io.BytesIO()
-        img = Image.new("RGB", (10, 10), (255, 0, 0))
-        exif = Image.Exif()
-        exif[0x010F] = "TestCamera"
-        img.save(buf, format="JPEG", exif=exif)
-        file = SimpleUploadedFile("camera.jpg", buf.getvalue(), content_type="image/jpeg")
-        with self.settings(MEDIA_ROOT=self.tmpdir):
-            form = BuyRequestForm(data=_valid_request_form_data(), files={"image": file})
-            self.assertTrue(form.is_valid(), form.errors)
-            req = form.save(commit=False)
-            req.buyer = self.buyer
-            req.save()
-            saved_path = req.image.path
-        with Image.open(saved_path) as reopened:
-            self.assertNotIn(0x010F, reopened.getexif())
-
-    def test_existing_image_is_kept_when_editing_without_upload(self):
-        with self.settings(MEDIA_ROOT=self.tmpdir):
-            form = BuyRequestForm(
-                data=_valid_request_form_data(),
-                files={"image": make_test_image()},
-            )
-            self.assertTrue(form.is_valid(), form.errors)
-            req = form.save(commit=False)
-            req.buyer = self.buyer
-            req.save()
-            original_name = req.image.name
-            edit_form = BuyRequestForm(
-                instance=req, data=_valid_request_form_data(product_name="Яблоки новые")
-            )
-            self.assertTrue(edit_form.is_valid(), edit_form.errors)
-            edit_form.save()
-        req.refresh_from_db()
-        self.assertEqual(req.image.name, original_name)
+    def test_create_request_without_file(self):
+        resp = self.client.post(reverse("buyrequests:add"), _valid_request_form_data())
+        self.assertRedirects(resp, reverse("buyrequests:my_requests"))
+        self.assertTrue(BuyRequest.objects.filter(product_name="Яблоки").exists())
 
 
 class BuyRequestImageMigrationTests(SimpleTestCase):
@@ -707,6 +773,7 @@ class RequestProductSearchTests(TestCase):
         self.assertEqual(self._names("арбуз сочные"), {"Арбузы Сочные"})
 
     def test_yo_and_e_are_equivalent(self):
-        for query in ("ёж", "ЕЖ", "еж", "ё", "е"):
+        expected = {"Ёж лесной", "Арбузы Нежные"}
+        for query in ("ёж", "ЕЖ", "еж", "Еж"):
             with self.subTest(query=query):
-                self.assertEqual(self._names(query), {"Ёж лесной"})
+                self.assertEqual(self._names(query), expected)

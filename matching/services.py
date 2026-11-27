@@ -279,36 +279,3 @@ def find_matches_for_request(buy_request: BuyRequest):
         if match:
             results.append(match)
     return results
-
-
-def close_open_matches(*, ad=None, request=None):
-    """
-    Закрывает открытые пары (FOUND/NOTIFIED) по объявлению или запросу.
-
-    Используется после частичной сделки: закрываются пары, у которых объём
-    стал нулевым, а также пары, у которых объявление или запрос больше не
-    активны (исчерпаны и перенесены в архив). Подтверждённые (CONFIRMED)
-    и отклонённые пары не трогаются.
-    """
-    qs = Match.objects.filter(status__in=[MatchStatus.FOUND, MatchStatus.NOTIFIED])
-    scope = Q()
-    if ad is not None:
-        scope |= Q(ad=ad)
-    if request is not None:
-        scope |= Q(request=request)
-    if not scope:
-        return 0
-    closed = 0
-    for match in qs.filter(scope).select_related("ad", "request"):
-        exhausted = (
-            match.ad.volume <= 0
-            or match.request.volume <= 0
-            or match.ad.status != AdStatus.PUBLISHED
-            or match.request.status != RequestStatus.ACTIVE
-        )
-        if exhausted:
-            match.decline()
-            closed += 1
-    if closed:
-        logger.info("Закрыто неактуальных пар после сделки: %s", closed)
-    return closed

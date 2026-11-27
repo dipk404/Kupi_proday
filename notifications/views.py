@@ -77,7 +77,10 @@ def notification_read_all_view(request):
 @login_required
 def notification_bulk_delete_view(request):
     if request.method == "POST":
-        ids = request.POST.getlist("notif_ids")
+        ids = [value for value in request.POST.getlist("notif_ids") if str(value).isdigit()]
+        if not ids:
+            messages.error(request, "Не выбрано ни одного уведомления")
+            return redirect("notifications:list")
         deleted_count = request.user.notifications.filter(pk__in=ids).delete()[0]
         if deleted_count:
             messages.success(request, f"Удалено уведомлений: {deleted_count}.")

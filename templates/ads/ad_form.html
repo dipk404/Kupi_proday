@@ -3,5 +3,5 @@
 
 {% block content %}
 {% url 'ads:my_ads' as cancel_url %}
-{% include "partials/entity_form.html" with form=form object=object heading_add="Добавить предложение продавца" heading_edit="Редактировать предложение" cancel_url=cancel_url enctype="multipart/form-data" %}
+{% include "partials/entity_form.html" with form=form object=object heading_add="Добавить предложение" heading_edit="Редактировать предложение" cancel_url=cancel_url enctype="multipart/form-data" %}
 {% endblock %}

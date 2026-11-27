@@ -8,6 +8,7 @@ Notification. Так письма о совпадениях и решениях 
 """
 
 import logging
+import time
 
 from django.db import transaction
 from django.db.models.signals import post_save
@@ -16,6 +17,21 @@ from django.dispatch import receiver
 from .models import Notification, NotificationType
 
 logger = logging.getLogger("notifications")
+
+# «Предохранитель» для недоступного брокера: после первой неудачи не
+# обращаемся к очереди 60 секунд. Состояние модульное — pause обязателен,
+# чтобы временный сбой Redis не замедлял каждую бизнес-операцию.
+EMAIL_QUEUE_COOLDOWN_SECONDS = 60
+_email_queue_last_failure = None
+_email_queue_pause_announced = False
+
+
+def reset_email_queue_breaker():
+    """Сбросить состояние предохранителя (тесты и ручное восстановление)."""
+    global _email_queue_last_failure, _email_queue_pause_announced
+    _email_queue_last_failure = None
+    _email_queue_pause_announced = False
+
 
 # Типы уведомлений, о которых стоит писать на email: совпадения, решения
 # модерации и блокировки. Жалобы и служебные сообщения остаются внутри сайта.
@@ -36,11 +52,28 @@ def _enqueue_notification_email(notification_id):
     """Поставить письмо в очередь, не ломая бизнес-операцию при сбое брокера."""
     from accounts.tasks import send_notification_email
 
+    global _email_queue_last_failure, _email_queue_pause_announced
+    now = time.monotonic()
+    if (
+        _email_queue_last_failure is not None
+        and now - _email_queue_last_failure < EMAIL_QUEUE_COOLDOWN_SECONDS
+    ):
+        if not _email_queue_pause_announced:
+            logger.warning(
+                "Очередь уведомлений недоступна: письма не ставятся в очередь "
+                "в течение %s с после последней ошибки",
+                EMAIL_QUEUE_COOLDOWN_SECONDS,
+            )
+            _email_queue_pause_announced = True
+        return
+
     try:
         send_notification_email.delay(notification_id=notification_id)
     except Exception:
         # Уведомление уже создано, письмо не критично: падение очереди не
         # должно ломать бизнес-операцию, но должно быть заметно в логах.
+        _email_queue_last_failure = time.monotonic()
+        _email_queue_pause_announced = False
         logger.exception("Не удалось поставить письмо-уведомление в очередь")
 
 

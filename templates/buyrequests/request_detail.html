@@ -3,11 +3,7 @@
 
 {% block heading %}{{ req.product_name }}{% endblock %}
 
-{% block media %}
-{% if req.image %}
-  <img src="{{ req.image.url }}" alt="{{ req.product_name }}" class="img-fluid rounded mb-3 ad-detail-image">
-{% endif %}
-{% endblock %}
+{# Запрос публикуется без фотографии; старые изображения не показываем. #}
 
 {% block owner_card %}
 {% url 'buyrequests:toggle_favorite' req.pk as toggle_url %}

@@ -13,6 +13,7 @@ ads/models.py
 
 import io
 import uuid
+import warnings
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -28,12 +29,16 @@ from django.utils import timezone
 from PIL import Image
 
 from core.choices import PaymentMethod, Unit
+from core.formatting import money
 from core.models import StatusTransitionMixin
 
 MAX_IMAGE_SIDE = 4000
 MAX_PRODUCT_NAME_LENGTH = 255
 MAX_VOLUME = 100000
 MAX_PRICE = 10000000
+
+IMAGE_TOO_LARGE_MESSAGE = "Размер изображения не больше 4000×4000 пикселей"
+INVALID_IMAGE_MESSAGE = "Файл не является корректным изображением."
 
 
 class AdStatus(models.TextChoices):
@@ -59,19 +64,32 @@ def process_image(uploaded):
     """
     Проверка формата и размеров через Pillow, пересохранение без
     метаданных (в т.ч. EXIF). Возвращает новый файл на загрузку.
+
+    Размер проверяется до image.load(): иначе «бомба» сжатия сначала
+    разворачивается в память и только потом отклоняется.
     """
+    previous_limit = Image.MAX_IMAGE_PIXELS
+    Image.MAX_IMAGE_PIXELS = MAX_IMAGE_SIDE * MAX_IMAGE_SIDE
     try:
-        image = Image.open(uploaded)
-        image.load()
-    except Exception as exc:
-        raise ValidationError("Файл не является корректным изображением.") from exc
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            try:
+                image = Image.open(uploaded)
+                if image.width > MAX_IMAGE_SIDE or image.height > MAX_IMAGE_SIDE:
+                    raise ValidationError(IMAGE_TOO_LARGE_MESSAGE)
+                image.load()
+            except (Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
+                raise ValidationError(IMAGE_TOO_LARGE_MESSAGE) from exc
+            except ValidationError:
+                raise
+            except Exception as exc:
+                raise ValidationError(INVALID_IMAGE_MESSAGE) from exc
+    finally:
+        Image.MAX_IMAGE_PIXELS = previous_limit
+
     img_format = (image.format or "").upper()
     if img_format not in ("JPEG", "PNG", "WEBP"):
         raise ValidationError("Поддерживаются только форматы JPEG, PNG и WEBP.")
-    if image.width > MAX_IMAGE_SIDE or image.height > MAX_IMAGE_SIDE:
-        raise ValidationError(
-            f"Изображение не должно превышать {MAX_IMAGE_SIDE}×{MAX_IMAGE_SIDE} пикселей."
-        )
     buffer = io.BytesIO()
     image.save(buffer, format=img_format)
     buffer.seek(0)
@@ -82,6 +100,15 @@ class Ad(StatusTransitionMixin, models.Model):
     """Предложение продавца («Объявление» в ЛР16)."""
 
     Status = AdStatus
+
+    restore_status = AdStatus.PUBLISHED
+    restore_method_name = "publish"
+    approved_notification_type = "ad_approved"
+    pending_notification_type = "new_ad_pending"
+    audit_approve_action = "ad.publish"
+    audit_target_type = "ads.ad"
+    match_target_field = "ad"
+    notification_target_field = "ad"
 
     seller = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -160,7 +187,7 @@ class Ad(StatusTransitionMixin, models.Model):
 
     def __str__(self):
         unit = self.get_unit_display()
-        return f"{self.product_name} — {self.price} руб./{unit}"
+        return f"{self.product_name} — {money(self.price)}/{unit}"
 
     # --- Переходы состояний (диаграмма состояний ЛР15) --------------------------
     def publish(self):

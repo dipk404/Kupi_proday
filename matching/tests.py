@@ -1,13 +1,11 @@
 from decimal import Decimal
 
 from django.test import TestCase
-from django.urls import reverse
+from django.urls import NoReverseMatch, reverse
 
-from accounts.models import BuyerProfile, SellerProfile, User
+from accounts.models import User
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
-from deals.models import Deal
-from notifications.models import Notification
 
 from .models import Match, MatchStatus
 from .services import (
@@ -77,145 +75,6 @@ class SelfMatchPreventionTests(TestCase):
     def test_own_pair_is_not_created(self):
         find_matches_for_ad(self.ad)
         self.assertFalse(Match.objects.filter(ad=self.ad, request=self.req).exists())
-
-
-class MatchConfirmTwoSideTests(TestCase):
-    """Сделка создаётся только при согласии обеих сторон; отказ сбрасывает согласия."""
-
-    @classmethod
-    def setUpTestData(cls):
-        cls.seller = User.objects.create_user(
-            username="seller", email="seller@test.local", password="SellerPass123!"
-        )
-        cls.buyer = User.objects.create_user(
-            username="buyer", email="buyer@test.local", password="BuyerPass123!"
-        )
-        cls.outsider = User.objects.create_user(
-            username="outsider", email="outsider@test.local", password="OutsiderPass123!"
-        )
-        cls.ad = Ad.objects.create(
-            seller=cls.seller,
-            product_name="Яблоки сорт Фуджи",
-            volume=100,
-            unit="kg",
-            price=50,
-            payment_method="cash",
-            contact="+375000000000",
-            status=AdStatus.PUBLISHED,
-        )
-        cls.req = BuyRequest.objects.create(
-            buyer=cls.buyer,
-            product_name="Яблоки",
-            volume=60,
-            unit="kg",
-            price_min=40,
-            price_max=60,
-            payment_method="cash",
-            contact="+375000000001",
-            status=RequestStatus.ACTIVE,
-        )
-        cls.match = Match.objects.create(ad=cls.ad, request=cls.req, status=MatchStatus.FOUND)
-        cls.confirm_url = reverse("matching:confirm", args=[cls.match.pk])
-        cls.decline_url = reverse("matching:decline", args=[cls.match.pk])
-
-    def tearDown(self):
-        from django.core.cache import cache
-
-        cache.clear()
-
-    def test_confirm_requires_post(self):
-        self.client.force_login(self.seller)
-        resp = self.client.get(self.confirm_url)
-        self.assertEqual(resp.status_code, 405)
-        self.match.refresh_from_db()
-        self.assertEqual(self.match.status, MatchStatus.FOUND)
-
-    def test_single_confirm_does_not_create_deal(self):
-        self.client.force_login(self.seller)
-        resp = self.client.post(self.confirm_url)
-        self.assertRedirects(resp, reverse("matching:detail", args=[self.match.pk]))
-        self.match.refresh_from_db()
-        self.assertTrue(self.match.seller_confirmed)
-        self.assertFalse(self.match.buyer_confirmed)
-        self.assertEqual(self.match.status, MatchStatus.FOUND)
-        self.assertFalse(Deal.objects.filter(match=self.match).exists())
-        self.assertEqual(Notification.objects.filter(user=self.buyer).count(), 1)
-
-    def test_first_confirm_notifies_other_side_with_correct_text(self):
-        self.client.force_login(self.seller)
-        self.client.post(self.confirm_url)
-        text = Notification.objects.filter(user=self.buyer).latest("created_at").text
-        self.assertIn("Вторая сторона подтвердила сделку", text)
-        self.assertNotIn("Рада", text)
-
-    def test_second_confirm_creates_partial_deal(self):
-        self.client.force_login(self.seller)
-        self.client.post(self.confirm_url)
-        self.client.force_login(self.buyer)
-        resp = self.client.post(self.confirm_url)
-        self.assertRedirects(resp, reverse("matching:detail", args=[self.match.pk]))
-
-        self.match.refresh_from_db()
-        self.assertEqual(self.match.status, MatchStatus.CONFIRMED)
-        deal = Deal.objects.get(match=self.match)
-        # Частичная сделка: 50 руб/кг × min(100, 60) = 3000
-        self.assertEqual(deal.amount, 3000)
-        self.assertEqual(deal.volume, 60)
-        self.assertEqual(deal.unit, "kg")
-        # Запрос закрыт полностью, объявление уменьшено и осталось опубликованным.
-        self.ad.refresh_from_db()
-        self.req.refresh_from_db()
-        self.assertEqual(self.req.status, RequestStatus.ARCHIVED)
-        self.assertEqual(self.ad.status, AdStatus.PUBLISHED)
-        self.assertEqual(self.ad.volume, 40)
-        SellerProfile.objects.get(user=self.seller)
-        self.assertEqual(SellerProfile.objects.get(user=self.seller).deals_count, 1)
-        self.assertEqual(BuyerProfile.objects.get(user=self.buyer).requests_count, 1)
-
-    def test_double_confirm_by_same_side_is_ignored(self):
-        self.client.force_login(self.seller)
-        self.client.post(self.confirm_url)
-        before = Notification.objects.filter(user=self.buyer).count()
-        self.client.post(self.confirm_url)
-        self.assertEqual(Notification.objects.filter(user=self.buyer).count(), before)
-
-    def test_decline_resets_both_confirmations(self):
-        self.client.force_login(self.seller)
-        self.client.post(self.confirm_url)
-        self.client.force_login(self.buyer)
-        self.client.post(self.decline_url)
-        self.match.refresh_from_db()
-        self.assertEqual(self.match.status, MatchStatus.DECLINED)
-        self.assertFalse(self.match.seller_confirmed)
-        self.assertFalse(self.match.buyer_confirmed)
-        self.assertFalse(Deal.objects.filter(match=self.match).exists())
-
-    def test_decline_after_confirmed_is_blocked(self):
-        self.client.force_login(self.seller)
-        self.client.post(self.confirm_url)
-        self.client.force_login(self.buyer)
-        self.client.post(self.confirm_url)
-        self.client.force_login(self.seller)
-        self.client.post(self.decline_url)
-        self.match.refresh_from_db()
-        self.assertEqual(self.match.status, MatchStatus.CONFIRMED)
-        self.assertTrue(Deal.objects.filter(match=self.match).exists())
-
-    def test_non_participant_cannot_confirm(self):
-        self.client.force_login(self.outsider)
-        resp = self.client.post(self.confirm_url)
-        self.assertRedirects(resp, reverse("matching:list"))
-        self.match.refresh_from_db()
-        self.assertFalse(self.match.seller_confirmed)
-        self.assertFalse(self.match.buyer_confirmed)
-        self.assertEqual(self.match.status, MatchStatus.FOUND)
-
-    def test_confirm_archived_ad_is_blocked(self):
-        self.ad.archive()
-        self.client.force_login(self.seller)
-        self.client.post(self.confirm_url)
-        self.match.refresh_from_db()
-        self.assertFalse(self.match.seller_confirmed)
 
 
 def make_pair(
@@ -370,8 +229,8 @@ class UnitAwareMatchingTests(TestCase):
         percentage, mismatches = compare(ad, req)
         self.assertIn("price", mismatches)
         # 50000 руб/т показано и в своих единицах, и переведёнными в руб/кг
-        self.assertEqual(mismatches["price"]["seller"], "50000,00 руб.")
-        self.assertEqual(mismatches["price"]["converted_seller"], "50,00 руб.")
+        self.assertEqual(mismatches["price"]["seller"], "50000 руб.")
+        self.assertEqual(mismatches["price"]["converted_seller"], "50 руб.")
         self.assertEqual(percentage, 75)
 
     def test_incompatible_units_mark_volume_and_price(self):
@@ -412,219 +271,6 @@ class UnitAwareMatchingTests(TestCase):
         self.assertEqual(mismatches, {})
 
 
-class PartialDealTests(TestCase):
-    """Сделка может быть частичной: объём и остатки пересчитываются."""
-
-    def setUp(self):
-        self.ad, self.req = make_pair(seller="part", buyer="part")
-        self.match = Match.objects.create(
-            ad=self.ad,
-            request=self.req,
-            status=MatchStatus.FOUND,
-        )
-        self.url = reverse("matching:confirm", args=[self.match.pk])
-
-    def _confirm_both(self):
-        self.client.force_login(self.ad.seller)
-        self.client.post(self.url)
-        self.client.force_login(self.req.buyer)
-        return self.client.post(self.url)
-
-    def test_deal_message_uses_project_number_format(self):
-        self.client.force_login(self.ad.seller)
-        self.client.post(self.url)
-        self.client.force_login(self.req.buyer)
-        resp = self.client.post(self.url, follow=True)
-        text = " ".join(str(m) for m in resp.context["messages"])
-        self.assertIn("Сделка подтверждена", text)
-        self.assertIn("60,000 кг", text)
-        self.assertIn("3000,00 руб.", text)
-        self.assertNotIn("00000", text)
-
-    def test_ad_exhausted_is_archived_and_request_is_reduced(self):
-        self.ad.volume = Decimal("60")
-        self.ad.save(update_fields=["volume"])
-        self.req.volume = Decimal("100")
-        self.req.save(update_fields=["volume"])
-
-        self._confirm_both()
-
-        deal = Deal.objects.get(match=self.match)
-        self.assertEqual(deal.volume, Decimal("60"))
-        self.assertEqual(deal.amount, Decimal("3000"))
-        self.ad.refresh_from_db()
-        self.req.refresh_from_db()
-        self.assertEqual(self.ad.status, AdStatus.ARCHIVED)
-        self.assertEqual(self.req.status, RequestStatus.ACTIVE)
-        self.assertEqual(self.req.volume, Decimal("40"))
-
-    def test_exact_volume_archives_both_sides(self):
-        self.ad.volume = Decimal("60")
-        self.ad.save(update_fields=["volume"])
-
-        self._confirm_both()
-
-        self.ad.refresh_from_db()
-        self.req.refresh_from_db()
-        self.assertEqual(self.ad.status, AdStatus.ARCHIVED)
-        self.assertEqual(self.req.status, RequestStatus.ARCHIVED)
-        self.assertEqual(Deal.objects.get(match=self.match).volume, Decimal("60"))
-
-    def test_deal_volume_is_stored_in_ad_unit(self):
-        self.ad.volume = Decimal("0.5")
-        self.ad.unit = "t"
-        self.ad.price = Decimal("80000")
-        self.ad.save(update_fields=["volume", "unit", "price"])
-        self.req.volume = Decimal("300")
-        self.req.unit = "kg"
-        self.req.price_min, self.req.price_max = Decimal("70000"), Decimal("90000")
-        self.req.save(update_fields=["volume", "unit", "price_min", "price_max"])
-
-        self._confirm_both()
-
-        deal = Deal.objects.get(match=self.match)
-        self.assertEqual(deal.volume, Decimal("0.3"))
-        self.assertEqual(deal.unit, "t")
-        self.assertEqual(deal.amount, Decimal("24000.00"))
-        self.ad.refresh_from_db()
-        self.req.refresh_from_db()
-        self.assertEqual(self.ad.volume, Decimal("0.2"))
-        self.assertEqual(self.ad.status, AdStatus.PUBLISHED)
-        self.assertEqual(self.req.status, RequestStatus.ARCHIVED)
-
-    def test_request_left_is_stored_in_request_unit(self):
-        self.ad.volume = Decimal("0.4")
-        self.ad.unit = "t"
-        self.ad.save(update_fields=["volume", "unit"])
-        self.req.volume = Decimal("500")
-        self.req.unit = "kg"
-        self.req.save(update_fields=["volume", "unit"])
-
-        self._confirm_both()
-
-        self.ad.refresh_from_db()
-        self.req.refresh_from_db()
-        self.assertEqual(Deal.objects.get(match=self.match).volume, Decimal("0.4"))
-        self.assertEqual(self.ad.status, AdStatus.ARCHIVED)
-        self.assertEqual(self.req.status, RequestStatus.ACTIVE)
-        self.assertEqual(self.req.volume, Decimal("100"))
-
-    def test_repeated_confirm_does_not_duplicate_deal(self):
-        self._confirm_both()
-        self.ad.refresh_from_db()
-        self.req.refresh_from_db()
-        ad_before = self.ad.volume
-
-        self.client.post(self.url)
-        self.client.post(self.url)
-
-        self.assertEqual(Deal.objects.filter(match=self.match).count(), 1)
-        self.ad.refresh_from_db()
-        self.assertEqual(self.ad.volume, ad_before)
-        self.assertEqual(self.req.status, RequestStatus.ARCHIVED)
-        self.assertEqual(self.match.__class__.objects.count(), 1)
-
-    def test_other_open_pairs_are_closed_when_ad_is_exhausted(self):
-        other = BuyRequest.objects.create(
-            buyer=User.objects.create_user(
-                username="part_other",
-                email="part_other@test.local",
-                password="BuyerPass123!",
-            ),
-            product_name="Яблоки Фудзи",
-            volume=Decimal("60"),
-            unit="kg",
-            price_min=Decimal("40"),
-            price_max=Decimal("60"),
-            payment_method="cash",
-            contact="+375000000020",
-            status=RequestStatus.ACTIVE,
-        )
-        self.ad.volume = Decimal("60")
-        self.ad.save(update_fields=["volume"])
-        find_matches_for_ad(self.ad)
-        other_match = Match.objects.get(ad=self.ad, request=other)
-        self.assertEqual(other_match.status, MatchStatus.NOTIFIED)
-
-        self._confirm_both()
-
-        other_match.refresh_from_db()
-        self.assertEqual(other_match.status, MatchStatus.DECLINED)
-
-    def test_open_pair_is_recalculated_after_partial_deal(self):
-        self.ad.volume = Decimal("100")
-        self.ad.save(update_fields=["volume"])
-        other = BuyRequest.objects.create(
-            buyer=User.objects.create_user(
-                username="part_recalc",
-                email="part_recalc@test.local",
-                password="BuyerPass123!",
-            ),
-            product_name="Яблоки Фудзи",
-            volume=Decimal("90"),
-            unit="kg",
-            price_min=Decimal("40"),
-            price_max=Decimal("60"),
-            payment_method="cash",
-            contact="+375000000021",
-            status=RequestStatus.ACTIVE,
-        )
-        find_matches_for_ad(self.ad)
-        other_match = Match.objects.get(ad=self.ad, request=other)
-        self.assertEqual(other_match.status, MatchStatus.NOTIFIED)
-
-        self._confirm_both()
-
-        # 100 − 60 = 40 кг в объявлении: пара остаётся актуальной, но процент
-        # и расхождения пересчитаны под новый остаток.
-        self.ad.refresh_from_db()
-        other_match.refresh_from_db()
-        self.assertEqual(self.ad.volume, Decimal("40"))
-        self.assertEqual(other_match.status, MatchStatus.NOTIFIED)
-        self.assertEqual(other_match.match_percentage, 75)
-        self.assertIn("volume", other_match.mismatches)
-
-    def test_pair_with_archived_request_is_closed(self):
-        self.ad.volume = Decimal("100")
-        self.ad.save(update_fields=["volume"])
-        other_ad = Ad.objects.create(
-            seller=User.objects.create_user(
-                username="part_other_seller",
-                email="part_other_seller@test.local",
-                password="SellerPass123!",
-            ),
-            product_name="Яблоки Фудзи",
-            volume=Decimal("200"),
-            unit="kg",
-            price=Decimal("50"),
-            payment_method="cash",
-            contact="+375000000023",
-            status=AdStatus.PUBLISHED,
-        )
-        find_matches_for_ad(self.ad)
-        find_matches_for_ad(other_ad)
-        other_pair = Match.objects.get(ad=other_ad, request=self.req)
-        self.assertEqual(other_pair.status, MatchStatus.NOTIFIED)
-
-        self._confirm_both()
-
-        # Запрос закрыт полностью — его пара с другим объявлением неактуальна.
-        self.req.refresh_from_db()
-        other_pair.refresh_from_db()
-        self.assertEqual(self.req.status, RequestStatus.ARCHIVED)
-        self.assertEqual(other_pair.status, MatchStatus.DECLINED)
-
-    def test_zero_volume_deal_is_blocked(self):
-        self.ad.volume = Decimal("0")
-        self.ad.save(update_fields=["volume"])
-
-        self._confirm_both()
-
-        self.assertFalse(Deal.objects.exists())
-        self.match.refresh_from_db()
-        self.assertNotEqual(self.match.status, MatchStatus.CONFIRMED)
-
-
 class MatchDetailContextTests(TestCase):
     """Экран 4 показывает исходные и приведённые значения."""
 
@@ -654,7 +300,7 @@ class MatchDetailContextTests(TestCase):
         converted = resp.context["converted"]
         self.assertEqual(converted["ad_volume_base"], "500")
         self.assertEqual(converted["base_unit"], "кг")
-        self.assertEqual(converted["ad_price_in_request_unit"], "80,00 руб.")
+        self.assertEqual(converted["ad_price_in_request_unit"], "80 руб.")
 
     def test_no_conversion_block_for_equal_units(self):
         self.ad.unit, self.req.unit = "kg", "kg"
@@ -677,8 +323,7 @@ class MatchDetailContextTests(TestCase):
 class MatchIdorTests(TestCase):
     """
     Сопоставление видно только его участникам (продавцу объявления или
-    покупателю запроса); посторонний получает редирект, аноним — 403 от
-    require_POST-обёрток или редирект на логин.
+    покупателю запроса); посторонний получает редирект, аноним — на логин.
     """
 
     def setUp(self):
@@ -734,28 +379,6 @@ class MatchIdorTests(TestCase):
         resp = self.client.get(reverse("matching:detail", args=[self.match.pk]))
         self.assertRedirects(resp, reverse("matching:list"))
 
-    def test_stranger_cannot_confirm_match(self):
-        self.client.force_login(self.stranger)
-        resp = self.client.post(reverse("matching:confirm", args=[self.match.pk]))
-        self.assertRedirects(resp, reverse("matching:list"))
-        self.match.refresh_from_db()
-        self.assertEqual(self.match.status, MatchStatus.NOTIFIED)
-        self.assertFalse(self.match.seller_confirmed)
-
-    def test_stranger_cannot_decline_match(self):
-        self.client.force_login(self.stranger)
-        resp = self.client.post(reverse("matching:decline", args=[self.match.pk]))
-        self.assertRedirects(resp, reverse("matching:list"))
-        self.match.refresh_from_db()
-        self.assertEqual(self.match.status, MatchStatus.NOTIFIED)
-
-    def test_anonymous_cannot_confirm_match(self):
-        resp = self.client.post(reverse("matching:confirm", args=[self.match.pk]))
-        self.assertEqual(resp.status_code, 302)
-        self.assertIn(reverse("accounts:login"), resp["Location"])
-        self.match.refresh_from_db()
-        self.assertEqual(self.match.status, MatchStatus.NOTIFIED)
-
     def test_list_shows_only_own_matches(self):
         other_ad = Ad.objects.create(
             seller=self.stranger,
@@ -787,12 +410,53 @@ class MatchIdorTests(TestCase):
         self.assertEqual(resp.status_code, 302)
         self.assertIn(reverse("accounts:login"), resp["Location"])
 
-    def test_confirm_requires_post(self):
+    def test_deal_routes_are_gone(self):
+        for name in ("confirm", "decline"):
+            with self.subTest(name=name), self.assertRaises(NoReverseMatch):
+                reverse(f"matching:{name}", args=[self.match.pk])
+
+    def test_deal_urls_return_404(self):
         self.client.force_login(self.seller)
-        get_resp = self.client.get(reverse("matching:confirm", args=[self.match.pk]))
-        self.assertEqual(get_resp.status_code, 405)
-        self.match.refresh_from_db()
-        self.assertFalse(self.match.seller_confirmed)
+        for suffix in ("confirm", "decline"):
+            with self.subTest(suffix=suffix):
+                url = f"/matches/{self.match.pk}/{suffix}/"
+                self.assertEqual(self.client.get(url).status_code, 404)
+                self.assertEqual(self.client.post(url).status_code, 404)
+
+    def test_detail_has_no_deal_buttons(self):
+        self.client.force_login(self.seller)
+        resp = self.client.get(reverse("matching:detail", args=[self.match.pk]))
+        self.assertEqual(resp.status_code, 200)
+        for text in ("Подтвердить сделку", "Отклонить", "Подтверждение сделки", "Ваше согласие"):
+            self.assertNotContains(resp, text)
+        self.assertContains(resp, "Показать контакт")
+        self.assertContains(resp, "Параметр")
+        self.assertContains(resp, "Покупатель")
+        self.assertContains(resp, "Продавец")
+
+    def test_legacy_pair_status_is_neutral(self):
+        self.match.status = MatchStatus.CONFIRMED
+        self.match.save(update_fields=["status"])
+        self.client.force_login(self.seller)
+        resp = self.client.get(reverse("matching:detail", args=[self.match.pk]))
+        self.assertContains(resp, "Архивная пара")
+        self.assertNotContains(resp, "Сделка подтверждена")
+
+    def test_filter_by_own_ad_and_request(self):
+        url = reverse("matching:list")
+        self.client.force_login(self.seller)
+        resp = self.client.get(url, {"ad": self.ad.pk})
+        self.assertEqual(list(resp.context["matches"]), [self.match])
+        self.assertContains(resp, f"Совпадения: {self.ad.product_name}")
+        self.client.force_login(self.buyer)
+        resp = self.client.get(url, {"request": self.req.pk})
+        self.assertEqual(list(resp.context["matches"]), [self.match])
+
+    def test_foreign_id_is_ignored(self):
+        self.client.force_login(self.seller)
+        resp = self.client.get(reverse("matching:list"), {"ad": 999999})
+        self.assertEqual(list(resp.context["matches"]), [self.match])
+        self.assertContains(resp, "Мои совпадения")
 
 
 class MatchDetailRowsTests(TestCase):
@@ -836,8 +500,8 @@ class MatchDetailRowsTests(TestCase):
 
     def test_row_shows_both_sides(self):
         volume_row = next(row for row in self._rows() if row["name"] == "volume")
-        self.assertEqual(volume_row["buyer"], "60,000 кг")
-        self.assertEqual(volume_row["seller"], "100,000 кг")
+        self.assertEqual(volume_row["buyer"], "60 кг")
+        self.assertEqual(volume_row["seller"], "100 кг")
         self.assertTrue(volume_row["matched"])
 
     def test_mismatch_is_flagged_with_a_note(self):
@@ -859,7 +523,7 @@ class MatchDetailRowsTests(TestCase):
         self.ad.save(update_fields=["volume", "unit"])
         self.req.save(update_fields=["volume", "unit"])
         volume_row = next(row for row in self._rows() if row["name"] == "volume")
-        self.assertEqual(volume_row["note"], "пересчитано: 0,500 т = 500 кг")
+        self.assertEqual(volume_row["note"], "пересчитано: 0,5 т = 500 кг")
 
     def test_matched_count_is_passed_to_template(self):
         self.client.force_login(self.ad.seller)

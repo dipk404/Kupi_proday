@@ -1,10 +1,17 @@
-from django import forms
+"""
+deals/views.py — отзывы пользователей и жалобы на отзывы.
+
+Сделки больше не создаются и не подтверждаются: модель/таблица Deal и
+старые отзывы с deal не удаляются. Отзыв на профиль может оставить любой
+вошедший пользователь другому пользователю — один раз на пару автор/получатель,
+с задержкой 3 минуты после создания или удаления.
+"""
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
-from django.db.models import Q
-from django.shortcuts import get_object_or_404, redirect, render
+from django.db import transaction
+from django.shortcuts import get_object_or_404, redirect
 from django.views.decorators.http import require_POST
 from django.views.generic import ListView
 from django_ratelimit.decorators import ratelimit
@@ -12,76 +19,16 @@ from django_ratelimit.decorators import ratelimit
 from accounts.models import User
 from accounts.permissions import AdminRequiredMixin, admin_required
 from core.audit import log_action
+from core.complaints import complaint_limit_error
+from core.limits import TEXT_MAX, check_text
 from core.models import Complaint
 from core.views import PageSizeMixin
-from matching.models import MatchStatus
 from notifications.models import NotificationType
 from notifications.services import notify_admins
 
-from .models import Deal, Review
+from .models import Review
+from .review_limits import cooldown_error, remember_review
 from .services import update_profile_rating, update_profile_rating_by_pk
-
-
-class ReviewForm(forms.ModelForm):
-    class Meta:
-        model = Review
-        fields = ["rating", "comment"]
-        widgets = {
-            "rating": forms.Select(attrs={"class": "form-select"}),
-            "comment": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
-        }
-
-
-@login_required
-def deal_reviews_view(request, deal_pk):
-    deal = get_object_or_404(
-        Deal.objects.select_related("match__ad__seller", "match__request__buyer"),
-        pk=deal_pk,
-    )
-    user = request.user
-    is_participant = user.pk in (deal.match.ad.seller_id, deal.match.request.buyer_id)
-    if not (user.is_superuser or user.is_admin_role) and not is_participant:
-        raise PermissionDenied
-    reviews = deal.reviews.select_related("author", "target")
-    existing_author_ids = reviews.values_list("author_id", flat=True)
-
-    if request.method == "POST" and request.user.pk not in existing_author_ids:
-        form = ReviewForm(request.POST)
-        if form.is_valid():
-            other_user = _get_other_participant(deal, request.user)
-            if other_user is None:
-                messages.error(request, "Невозможно определить второго участника сделки.")
-                return redirect("core:archive")
-            review = form.save(commit=False)
-            review.deal = deal
-            review.author = request.user
-            review.target = other_user
-            review.save()
-            messages.success(request, "Отзыв оставлен.")
-            return redirect("deals:deal_reviews", deal_pk=deal.pk)
-    else:
-        form = ReviewForm()
-
-    return render(
-        request,
-        "deals/deal_reviews.html",
-        {
-            "deal": deal,
-            "reviews": reviews,
-            "form": form,
-            "author_ids": list(existing_author_ids),
-        },
-    )
-
-
-def _get_other_participant(deal, user):
-    ad_seller = deal.match.ad.seller
-    req_buyer = deal.match.request.buyer
-    if user == ad_seller:
-        return req_buyer
-    if user == req_buyer:
-        return ad_seller
-    return None
 
 
 def _parse_rating(value):
@@ -93,6 +40,13 @@ def _parse_rating(value):
     return rating if 1 <= rating <= 5 else None
 
 
+def _unavailable_target_message(target):
+    """Отказ для заблокированного, временно забаненного или неактивного профиля."""
+    if not target.is_active or target.is_blocked or target.is_currently_banned:
+        return "Нельзя оставить отзыв заблокированному или неактивному пользователю."
+    return ""
+
+
 @ratelimit(key="user", rate="20/h", method="POST", block=True)
 @require_POST
 @login_required
@@ -102,26 +56,43 @@ def profile_review_create_view(request, target_pk):
         messages.error(request, "Нельзя оставить отзыв самому себе.")
         return redirect("accounts:public_profile", pk=target_pk)
 
-    # Отзыв на профиль можно оставить только участнику подтверждённой сделки.
-    had_deal = (
-        Deal.objects.filter(match__status=MatchStatus.CONFIRMED)
-        .filter(
-            Q(match__ad__seller=request.user, match__request__buyer=target)
-            | Q(match__ad__seller=target, match__request__buyer=request.user)
-        )
-        .exists()
-    )
-    if not had_deal:
-        messages.error(request, "Оставить отзыв можно только участнику завершённой сделки.")
-        return redirect("accounts:public_profile", pk=target_pk)
-
     rating = _parse_rating(request.POST.get("rating"))
     if rating is None:
-        messages.error(request, "Выберите оценку от 1 до 5 звёзд.")
+        messages.error(request, "В поле «Оценка» выберите оценку от 1 до 5 звёзд.")
         return redirect("accounts:public_profile", pk=target_pk)
     comment = request.POST.get("comment", "").strip()
+    error = check_text(comment, "Комментарий", TEXT_MAX, required_message="")
+    if error:
+        messages.error(request, error)
+        return redirect("accounts:public_profile", pk=target_pk)
 
-    Review.objects.create(author=request.user, target=target, rating=rating, comment=comment)
+    with transaction.atomic():
+        # Блокируем получателя и существующий отзыв: два последовательных
+        # POST не должны создать вторую запись для одной пары.
+        locked_target = User.objects.select_for_update().get(pk=target_pk)
+        error = _unavailable_target_message(locked_target)
+        if not error:
+            existing = (
+                Review.objects.select_for_update()
+                .filter(author=request.user, target=locked_target)
+                .first()
+            )
+            if existing is not None:
+                error = "Вы уже оставили отзыв этому пользователю. Измените или удалите его"
+            else:
+                error = cooldown_error(request.user.pk, locked_target.pk)
+        if error:
+            messages.error(request, error)
+            return redirect("accounts:public_profile", pk=target_pk)
+
+        Review.objects.create(
+            author=request.user,
+            target=locked_target,
+            rating=rating,
+            comment=comment,
+        )
+        remember_review(request.user.pk, locked_target.pk)
+
     messages.success(request, "Отзыв опубликован.")
     return redirect("accounts:public_profile", pk=target_pk)
 
@@ -134,10 +105,15 @@ def review_update_view(request, pk):
     if request.method == "POST":
         rating = _parse_rating(request.POST.get("rating"))
         if rating is None:
-            messages.error(request, "Выберите оценку от 1 до 5 звёзд.")
+            messages.error(request, "В поле «Оценка» выберите оценку от 1 до 5 звёзд.")
+            return redirect("accounts:public_profile", pk=review.target_id)
+        comment = request.POST.get("comment", "").strip()
+        error = check_text(comment, "Комментарий", TEXT_MAX, required_message="")
+        if error:
+            messages.error(request, error)
             return redirect("accounts:public_profile", pk=review.target_id)
         review.rating = rating
-        review.comment = request.POST.get("comment", "").strip()
+        review.comment = comment
         review.save(update_fields=["rating", "comment"])
         update_profile_rating(review.target)
         messages.success(request, "Отзыв обновлён.")
@@ -151,7 +127,9 @@ def review_delete_own_view(request, pk):
     if request.user != review.author:
         raise PermissionDenied
     target = review.target
-    review.delete()
+    with transaction.atomic():
+        Review.objects.select_for_update().filter(pk=review.pk).delete()
+        remember_review(request.user.pk, target.pk)
     update_profile_rating(target)
     messages.success(request, "Ваш отзыв удалён.")
     return redirect("accounts:public_profile", pk=target.pk)
@@ -184,21 +162,21 @@ def review_report_view(request, pk):
     review = get_object_or_404(Review, pk=pk)
     if request.user != review.target:
         raise PermissionDenied
-    if review.reported:
-        messages.error(request, "Жалоба на этот отзыв уже рассматривается.")
-        return redirect("accounts:public_profile", pk=review.target_id)
-    content_type = ContentType.objects.get_for_model(Review)
-    if Complaint.objects.filter(
-        user=request.user, content_type=content_type, object_id=review.pk
-    ).exists():
-        messages.error(request, "Вы уже отправили жалобу на этот отзыв.")
+    error = complaint_limit_error(request.user, review)
+    if error:
+        messages.error(request, error)
         return redirect("accounts:public_profile", pk=review.target_id)
     reason = request.POST.get("reason", "").strip()
-    if not reason:
-        messages.error(request, "Опишите суть жалобы.")
+    error = check_text(reason, "Причина", TEXT_MAX)
+    if error:
+        messages.error(request, error if reason else "Опишите суть жалобы.")
         return redirect("accounts:public_profile", pk=review.target_id)
+    if review.reported:
+        # Повторная жалоба не затирает первую: причина дописывается.
+        review.report_reason = f"{review.report_reason}\n— повторная жалоба: {reason}"
+    else:
+        review.report_reason = reason
     review.reported = True
-    review.report_reason = reason
     review.save(update_fields=["reported", "report_reason"])
     Complaint.objects.create(user=request.user, content_object=review, reason=reason)
     notify_admins(

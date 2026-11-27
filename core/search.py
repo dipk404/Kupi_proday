@@ -1,15 +1,12 @@
 """
-core/search.py — поиск по названию товара без зависимости от collation MySQL.
+core/search.py — поиск по названию товара как по подстроке.
 
-Раньше веб-списки и API использовали product_name__icontains: подстрока не
-находила «Арбуз Гладкий» по запросу «арбузы», а регистрация зависела от
-collation колонки. Здесь запрос нормализуется, разбивается на токены и для
-каждого токена берётся грубая основа слова. Поле базы тоже приводится к
-нижнему регистру и к «е» вместо «ё» через выражение SQL, поэтому результат
-одинаков и для *_bin collation.
-
-Это эвристика, а не полноценная морфология: похожие корни могут давать
-лишние совпадения (например, «арбу» найдёт и другие слова с таким же началом).
+Раньше запрос разбивался на слова, для каждого слова бралась основа, и
+основа должна была стоять в начале слова. Теперь полное слово или его основа
+ищутся как подстрока (например, «арб» находит «Арбуз Гладкий»), а слова
+по-прежнему объединяются по AND. Сравнение строится через Lower()/Replace(),
+поэтому результат не зависит от collation MySQL. __contains экранирует
+символы LIKE («%», «_»), они ищутся как обычные символы.
 """
 
 import re
@@ -17,47 +14,43 @@ import re
 from django.db.models import Q, Value
 from django.db.models.functions import Lower, Replace
 
-_PUNCTUATION = re.compile(r"[^\w]+", re.UNICODE)
+# «%» и «_» должны дойти до __contains как обычные символы, а не стать
+# пробелами или маской SQL.
+_PUNCTUATION = re.compile(r"[^\w%]+", re.UNICODE)
 
 
 def normalize(text):
     """Нижний регистр, ё → е, знаки препинания в пробелы, схлопнутые пробелы."""
-    value = str(text or "").lower().casefold().replace("ё", "е")
+    value = str(text or "").casefold().replace("ё", "е")
     return " ".join(_PUNCTUATION.sub(" ", value).split())
 
 
 def search_tokens(text):
-    """Нормализованные токены длиной не меньше двух символов."""
-    return [token for token in normalize(text).split() if len(token) >= 2]
+    """Все нормализованные слова запроса (главное — не терять «%» и «_»)."""
+    return normalize(text).split()
 
 
 def stem(token):
-    """Грубая основа русского слова: -2 буквы для длинных, -1 для 4–5 букв."""
+    """Грубая основа слова: -2 буквы для длинных, -1 для слов от 5 букв."""
     token = normalize(token)
     if len(token) >= 6:
         return token[:-2]
-    if len(token) >= 4:
+    if len(token) >= 5:
         return token[:-1]
     return token
 
 
 def product_search(queryset, text, field="product_name"):
-    """Найти объекты, чьё поле содержит основы всех токенов запроса (AND)."""
+    """Найти объекты, поле которых содержит все слова или их основы."""
     tokens = search_tokens(text)
-    if not tokens:
-        # Одиночная буква («ё»/«е») не проходит фильтр search_tokens, но должна
-        # находиться как начало слова; пустой запрос по-прежнему ничего не меняет.
-        tokens = [token for token in normalize(text).split() if token]
     if not tokens:
         return queryset
     annotation = f"_search_{field}"
     normalized = Replace(Lower(field), Value("ё"), Value("е"))
     queryset = queryset.annotate(**{annotation: normalized})
     for token in tokens:
-        base = stem(token)
-        # Ищем основу только в начале слова: двухбуквенная основа «еж» иначе
-        # находилась бы внутри «нежные», а «арбу» — в середине других слов.
-        queryset = queryset.filter(
-            Q(**{f"{annotation}__startswith": base}) | Q(**{f"{annotation}__contains": f" {base}"})
-        )
+        condition = Q(**{f"{annotation}__contains": token})
+        if len(token) >= 5:
+            condition |= Q(**{f"{annotation}__contains": stem(token)})
+        queryset = queryset.filter(condition)
     return queryset

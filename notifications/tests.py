@@ -148,6 +148,27 @@ class NotificationIdorTests(TestCase):
         self.assertFalse(Notification.objects.filter(pk=mine.pk).exists())
         self.assertTrue(Notification.objects.filter(pk=self.foreign.pk).exists())
 
+    def test_non_numeric_ids_are_ignored(self):
+        mine = Notification.objects.create(
+            user=self.user,
+            text="Моё уведомление",
+            notif_type=NotificationType.SYSTEM,
+        )
+        resp = self.client.post(
+            reverse("notifications:bulk_delete"),
+            {"notif_ids": [str(mine.pk), "abc", str(self.foreign.pk)]},
+            follow=True,
+        )
+        self.assertContains(resp, "Удалено уведомлений: 1.")
+        self.assertFalse(Notification.objects.filter(pk=mine.pk).exists())
+        self.assertTrue(Notification.objects.filter(pk=self.foreign.pk).exists())
+
+    def test_only_non_numeric_id_reports_empty_selection(self):
+        resp = self.client.post(
+            reverse("notifications:bulk_delete"), {"notif_ids": "abc"}, follow=True
+        )
+        self.assertContains(resp, "Не выбрано ни одного уведомления")
+
     def test_bulk_delete_without_post_does_nothing(self):
         mine = Notification.objects.create(
             user=self.user,
@@ -422,6 +443,8 @@ class NotificationEmailCommitTests(TestCase):
             enqueue.assert_not_called()
 
     def test_broken_broker_is_logged_but_does_not_raise(self):
+        signals.reset_email_queue_breaker()
+        self.addCleanup(signals.reset_email_queue_breaker)
         with (
             mock.patch(
                 "accounts.tasks.send_notification_email.delay",

@@ -57,6 +57,7 @@ SECURE_HSTS_SECONDS = 31536000 if not DEBUG else 0
 SECURE_HSTS_INCLUDE_SUBDOMAINS = not DEBUG
 SECURE_HSTS_PRELOAD = not DEBUG
 SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "no-referrer"
 
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 3  # 3 дня вместо 2 недель по умолчанию
 SESSION_SAVE_EVERY_REQUEST = True  # сессия продлевается при активности
@@ -77,7 +78,7 @@ INSTALLED_APPS = [
     "buyrequests",  # Запрос (запросы покупателей)
     "matching",  # СистемаСопоставления, Пара
     "notifications",  # Уведомление
-    "deals",  # Сделка
+    "deals",  # Отзывы; модель/таблица Deal — для старых данных
     "axes",  # Защита от brute-force
     "csp",  # Content Security Policy
     "django_cleanup.apps.CleanupConfig",  # Автоочистка файлов при удалении объектов

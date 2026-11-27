@@ -2,16 +2,16 @@
 matching/views.py
 
 MatchListView    — «Мои совпадения»: список пар, где текущий пользователь
-                    является продавцом объявления или покупателем запроса.
+                     является продавцом объявления или покупателем запроса.
+                     Кнопка «Совпадений: N» добавляет ?ad=<id> или
+                     ?request=<id> и сужает список до одной записи.
 MatchDetailView   — Экран 4 (LABA_21.html): «Результаты сопоставления»
-                    с таблицей параметров и явными [✓]/[!] по каждому.
-confirm_match_view / decline_match_view
-                  — кнопка «Подтвердить сделку» / отказ от сделки
-                    (диаграмма состояний ЛР15: Пара -> Сделка -> В архиве).
-                    Сделка может быть частичной: объём рассчитывается как
-                    минимум из остатков, остатки объявления и запроса
-                    уменьшаются, объявление/запрос архивируются только когда
-                    они исчерпаны (см. _settle_volumes).
+                     с таблицей параметров и явными [✓]/[!] по каждому
+                     и кнопкой «Показать контакт».
+
+Сервис только находит совпадения и показывает контакты. Подтверждение
+сделок, изменение остатков и архивация после сделки убраны; старые строки
+Deal и статусы confirmed/declined остаются в базе для совместимости.
 """
 
 from functools import wraps
@@ -19,35 +19,21 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_POST
 from django.views.generic import ListView
 
-from accounts.models import BuyerProfile, SellerProfile
-from ads.models import Ad, AdStatus
-from buyrequests.models import BuyRequest, RequestStatus
 from core.choices import Unit
 from core.formatting import money, price_range, volume
 from core.units import (
     BASE_UNIT,
     are_compatible,
     convert_price,
-    convert_volume,
-    format_volume,
     to_base,
 )
 from core.views import PageSizeMixin
-from deals.models import Deal
-from notifications.models import Notification, NotificationType
 
-from .models import Match, MatchStatus
-from .services import (
-    close_open_matches,
-    find_matches_for_ad,
-    find_matches_for_request,
-)
+from .models import Match
 
 
 class MatchListView(LoginRequiredMixin, PageSizeMixin, ListView):
@@ -55,11 +41,43 @@ class MatchListView(LoginRequiredMixin, PageSizeMixin, ListView):
     template_name = "matching/match_list.html"
     context_object_name = "matches"
 
+    @staticmethod
+    def _positive_id(value):
+        """Целый положительный id из GET или None для мусора/отсутствия."""
+        try:
+            value = int(value)
+        except (TypeError, ValueError):
+            return None
+        return value if value > 0 else None
+
     def get_queryset(self):
         user = self.request.user
-        return Match.objects.filter(Q(ad__seller=user) | Q(request__buyer=user)).select_related(
+        qs = Match.objects.filter(Q(ad__seller=user) | Q(request__buyer=user)).select_related(
             "ad__seller", "request__buyer"
         )
+        self.filter_object = None
+        ad_id = self._positive_id(self.request.GET.get("ad"))
+        if ad_id is not None:
+            # Чужой id не даёт даже пустого списка: фильтр просто игнорируется,
+            # поэтому старые ссылки остаются безопасными.
+            ad = user.ads.filter(pk=ad_id).first()
+            if ad is not None:
+                self.filter_object = ad
+                return qs.filter(ad=ad)
+        request_id = self._positive_id(self.request.GET.get("request"))
+        if request_id is not None:
+            buy_request = user.buy_requests.filter(pk=request_id).first()
+            if buy_request is not None:
+                self.filter_object = buy_request
+                return qs.filter(request=buy_request)
+        return qs
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        filter_object = getattr(self, "filter_object", None)
+        if filter_object is not None:
+            ctx["heading_text"] = f"Совпадения: {filter_object.product_name}"
+        return ctx
 
 
 def _user_has_match_access(user, match):
@@ -75,7 +93,7 @@ def _conversion_context(ad, buy_request):
     if ad.unit == buy_request.unit or not are_compatible(ad.unit, buy_request.unit):
         return {}
     return {
-        "ad_volume_base": format_volume(to_base(ad.volume, ad.unit)),
+        "ad_volume_base": volume(to_base(ad.volume, ad.unit), ""),
         "base_unit": Unit(BASE_UNIT).label,
         "ad_price_in_request_unit": money(convert_price(ad.price, ad.unit, buy_request.unit)),
     }
@@ -178,8 +196,6 @@ def _comparison_rows(match, converted):
 @match_owner_required
 def match_detail_view(request, pk, match):
     show_contact = request.GET.get("show_contact") == "1"
-    actor_side = "seller" if request.user.id == match.ad.seller_id else "buyer"
-    other_side = "buyer" if actor_side == "seller" else "seller"
     converted = _conversion_context(match.ad, match.request)
     rows = _comparison_rows(match, converted)
     return render(
@@ -188,142 +204,8 @@ def match_detail_view(request, pk, match):
         {
             "match": match,
             "show_contact": show_contact,
-            "actor_side_confirmed": getattr(match, f"{actor_side}_confirmed"),
-            "other_side_confirmed": getattr(match, f"{other_side}_confirmed"),
             "converted": converted,
             "rows": rows,
             "matched_count": sum(1 for row in rows if row["matched"]),
         },
     )
-
-
-def _settle_volumes(ad, buy_request):
-    """
-    Частичная сделка: объём сделки считается в единицах объявления, остатки
-    уменьшаются по правилам ТЗ.
-
-    Возвращает (объём сделки, остаток объявления, остаток запроса) — все
-    в единицах объявления. Остаток запроса дополнительно переводится обратно
-    в его собственные единицы.
-    """
-    request_volume_in_ad_units = convert_volume(buy_request.volume, buy_request.unit, ad.unit)
-    deal_volume = min(ad.volume, request_volume_in_ad_units)
-    return deal_volume, ad.volume - deal_volume, request_volume_in_ad_units - deal_volume
-
-
-@match_owner_required
-@require_POST
-def confirm_match_view(request, pk, match):
-    if match.status not in (MatchStatus.FOUND, MatchStatus.NOTIFIED):
-        messages.info(request, "Сделка уже обработана.")
-        return redirect("matching:detail", pk=match.pk)
-    if match.ad.status != AdStatus.PUBLISHED or match.request.status != RequestStatus.ACTIVE:
-        messages.warning(request, "Объявление или запрос уже не в активном статусе.")
-        return redirect("matching:detail", pk=match.pk)
-
-    acting_user = request.user
-    other_user = match.request.buyer if acting_user.id == match.ad.seller_id else match.ad.seller
-
-    with transaction.atomic():
-        # Блокируем пару, объявление и запрос, чтобы две стороны не подтвердили
-        # «параллельно» и чтобы остатки volumes считались по актуальным данным.
-        locked = Match.objects.select_for_update().get(pk=match.pk)
-        if locked.status not in (MatchStatus.FOUND, MatchStatus.NOTIFIED):
-            messages.info(request, "Сделка уже обработана.")
-            return redirect("matching:detail", pk=match.pk)
-        ad = Ad.objects.select_for_update().get(pk=locked.ad_id)
-        buy_request = BuyRequest.objects.select_for_update().get(pk=locked.request_id)
-        locked.ad, locked.request = ad, buy_request
-
-        if (acting_user.id == ad.seller_id and locked.seller_confirmed) or (
-            acting_user.id == buy_request.buyer_id and locked.buyer_confirmed
-        ):
-            messages.info(request, "Ваше согласие уже зафиксировано.")
-            return redirect("matching:detail", pk=match.pk)
-        if ad.volume <= 0 or buy_request.volume <= 0:
-            messages.warning(request, "Объём объявления или запроса исчерпан.")
-            return redirect("matching:detail", pk=match.pk)
-        locked.confirm(actor_id=acting_user.id)
-
-        if locked.status == MatchStatus.CONFIRMED:
-            deal_volume, ad_left, request_left = _settle_volumes(ad, buy_request)
-            deal, _created = Deal.objects.get_or_create(
-                match=locked,
-                defaults={
-                    "amount": ad.price * deal_volume,
-                    "volume": deal_volume,
-                    "unit": ad.unit,
-                },
-            )
-
-            if ad_left > 0:
-                ad.volume = ad_left
-                ad.save(update_fields=["volume", "updated_at"])
-                ad_left_text = f"в объявлении осталось {volume(ad_left, ad.get_unit_display())}"
-            else:
-                ad.archive()
-                ad_left_text = "объявление исчерпано и перенесено в архив"
-
-            if request_left > 0:
-                # Запрос не покрыт целиком: уменьшаем требуемый объём в его
-                # собственных единицах и оставляем активным.
-                buy_request.volume = convert_volume(request_left, ad.unit, buy_request.unit)
-                buy_request.save(update_fields=["volume", "updated_at"])
-                request_left_text = (
-                    f"по запросу осталось требовать "
-                    f"{volume(buy_request.volume, buy_request.get_unit_display())}"
-                )
-            else:
-                buy_request.archive()
-                request_left_text = "запрос закрыт полностью"
-
-            SellerProfile.objects.filter(user=ad.seller).update(deals_count=F("deals_count") + 1)
-            BuyerProfile.objects.filter(user=buy_request.buyer).update(
-                requests_count=F("requests_count") + 1
-            )
-
-            summary = (
-                f"Сделка подтверждена: {volume(deal.volume, deal.get_unit_display())} "
-                f"на {money(deal.amount)} {ad_left_text}, {request_left_text}."
-            )
-            Notification.objects.create(
-                user=other_user,
-                match=locked,
-                notif_type=NotificationType.DEAL_CONFIRMED,
-                text=summary,
-            )
-            messages.success(request, summary)
-
-            # Остатки изменились — пересчитываем проценты в остальных открытых
-            # парах этих объектов и закрываем пары с нулевым объёмом.
-            if ad.status == AdStatus.PUBLISHED:
-                find_matches_for_ad(ad)
-            if buy_request.status == RequestStatus.ACTIVE:
-                find_matches_for_request(buy_request)
-            close_open_matches(ad=ad, request=buy_request)
-        else:
-            Notification.objects.create(
-                user=other_user,
-                match=locked,
-                notif_type=NotificationType.DEAL_CONFIRMED,
-                text=(
-                    "Вторая сторона подтвердила сделку. Подтвердите её, чтобы зафиксировать объём."
-                ),
-            )
-            messages.info(
-                request,
-                "Ваше согласие зафиксировано. "
-                "Сделка завершится после подтверждения второй стороны.",
-            )
-    return redirect("matching:detail", pk=match.pk)
-
-
-@match_owner_required
-@require_POST
-def decline_match_view(request, pk, match):
-    if match.status == MatchStatus.CONFIRMED:
-        messages.warning(request, "Отменить уже подтверждённую сделку нельзя.")
-    else:
-        match.decline()
-        messages.info(request, "Сделка отклонена.")
-    return redirect("matching:list")

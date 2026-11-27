@@ -2,17 +2,17 @@
 Ручное поле формы (не связанное с Django-формой): подпись + input/textarea.
 Раньше такие поля верстались по месту и расходились по разметке и доступности.
 Контекст: name, label; type (по умолчанию text); id; value; placeholder;
-autocomplete; min; required — флаг обязательности; help — подсказка;
+autocomplete; min; max; required — флаг обязательности; help — подсказка;
 error — текст ошибки; textarea — если задан, рендерится многострочное поле;
 rows — число строк textarea.
 {% endcomment %}
 <div class="mb-3">
   <label class="form-label"{% if id %} for="{{ id }}"{% endif %}>{{ label }}</label>
   {% if textarea %}
-    <textarea name="{{ name }}" class="form-control" rows="{{ rows|default:2 }}">{{ value }}</textarea>
+    <textarea name="{{ name }}" class="form-control" rows="{{ rows|default:2 }}"{% if maxlength %} maxlength="{{ maxlength }}"{% endif %}>{{ value }}</textarea>
   {% else %}
     <input type="{{ type|default:'text' }}" name="{{ name }}"{% if id %} id="{{ id }}"{% endif %}
-           class="form-control"{% if value %} value="{{ value }}"{% endif %}{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{% if autocomplete %} autocomplete="{{ autocomplete }}"{% endif %}{% if min %} min="{{ min }}"{% endif %}{% if required %} required{% endif %}>
+           class="form-control"{% if value %} value="{{ value }}"{% endif %}{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{% if autocomplete %} autocomplete="{{ autocomplete }}"{% endif %}{% if min %} min="{{ min }}"{% endif %}{% if max %} max="{{ max }}"{% endif %}{% if maxlength %} maxlength="{{ maxlength }}"{% endif %}{% if required %} required{% endif %}>
   {% endif %}
   {% if error %}<div class="text-danger small">{{ error }}</div>{% endif %}
   {% if help %}<div class="form-text">{{ help }}</div>{% endif %}

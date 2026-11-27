@@ -15,7 +15,7 @@
 <div class="modal fade" id="{{ modal_id_prefix }}{{ modal_id_key }}" tabindex="-1">
   <div class="modal-dialog">
     <div class="modal-content">
-      <form method="post" action="{{ action }}">
+      <form method="post" action="{{ action }}" data-single-submit>
         {% csrf_token %}
         {% include "partials/modal_header.html" %}
         <div class="modal-body">

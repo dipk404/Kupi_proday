@@ -18,6 +18,7 @@ enctype (необязательный).
 
         <form method="post"{% if enctype %} enctype="{{ enctype }}"{% endif %} novalidate>
           {% csrf_token %}
+          {{ form.image_token }}
 
           {% include "partials/non_field_errors.html" %}
 

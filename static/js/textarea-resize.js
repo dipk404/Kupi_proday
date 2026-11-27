@@ -121,6 +121,9 @@ document.addEventListener('DOMContentLoaded', function () {
   function enhanceAll(root) {
     var textareas = root.querySelectorAll('.modal textarea');
     for (var index = 0; index < textareas.length; index += 1) {
+      if (textareas[index].closest('[data-modal-static]')) {
+        continue;
+      }
       enhance(textareas[index]);
     }
   }

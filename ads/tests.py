@@ -1,14 +1,20 @@
 import io
+import os
 import re
 import shutil
 import tempfile
 import time
+from datetime import timedelta
 from unittest import mock
 
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from PIL import Image
 
 from accounts.models import User
@@ -16,10 +22,11 @@ from buyrequests.models import BuyRequest, RequestStatus
 from core.models import AuditLog, Complaint
 from core.templatetags.ui_tags import status_class
 from core.test_utils import make_test_image
+from notifications import signals
 from notifications.models import Notification, NotificationType
 
 from .forms import AdForm
-from .models import Ad, AdStatus, FavoriteAd
+from .models import Ad, AdStatus, FavoriteAd, process_image
 
 
 def make_published_ad(seller, **kwargs):
@@ -95,7 +102,7 @@ class AdFavoritesTableTests(TestCase):
         self.assertContains(resp, 'aria-label="Убрать из избранного"')
         self.assertContains(resp, "fav-icon-on")
         self.assertContains(resp, "Добавлено:")
-        self.assertContains(resp, "80,00 руб.")
+        self.assertContains(resp, "80 руб.")
         self.assertContains(resp, self.ad.contact)
 
     def test_archived_favorite_is_marked(self):
@@ -185,6 +192,9 @@ class AdminDeleteWithUnavailableBrokerTests(TestCase):
             password="BrokerPass123!",
         )
         self.client.force_login(self.admin)
+        # Предохранитель живёт между тестами: каждый тест начинает с одной
+        # попытки .delay(), чтобы проверка «быстро при сбое» осталась честной.
+        signals.reset_email_queue_breaker()
 
     def _delete_ad_with_broken_broker(self):
         ad = make_published_ad(self.seller)
@@ -251,10 +261,101 @@ class AdminDeleteWithUnavailableBrokerTests(TestCase):
         )
 
 
-class AdComplaintTests(TestCase):
-    """Жалобы: только POST, по одной на пользователя, только по активному объекту."""
+class RepeatedDeleteTests(TestCase):
+    """Повторный POST после успешного удаления не должен давать 404."""
 
     def setUp(self):
+        self.owner = User.objects.create_user(
+            username="delete_owner",
+            email="delete_owner@test.local",
+            password="DeleteOwner123!",
+        )
+        self.admin = User.objects.create_superuser(
+            username="delete_root",
+            email="delete_root@test.local",
+            password="DeleteRoot123!",
+        )
+        cache.clear()
+
+    def test_second_admin_delete_post_redirects_with_message(self):
+        ad = make_published_ad(self.owner)
+        url = reverse("ads:admin_delete", args=[ad.pk])
+        self.client.force_login(self.admin)
+        first = self.client.post(url, {"reason": "спам"})
+        self.assertRedirects(first, reverse("ads:list"))
+        second = self.client.post(url, {"reason": "спам"})
+        self.assertEqual(second.status_code, 302)
+        self.assertRedirects(second, reverse("ads:list"))
+        messages = list(second.wsgi_request._messages)
+        self.assertIn("уже удалена", str(messages[-1]))
+        self.assertEqual(AuditLog.objects.filter(action="ad.delete_by_admin").count(), 1)
+
+    def test_get_of_deleted_ad_still_returns_404(self):
+        ad = make_published_ad(self.owner)
+        pk = ad.pk
+        ad.delete()
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("ads:admin_delete", args=[pk]))
+        self.assertEqual(resp.status_code, 404)
+
+    def test_second_owner_delete_post_redirects_with_message(self):
+        ad = make_published_ad(self.owner)
+        url = reverse("ads:delete", args=[ad.pk])
+        self.client.force_login(self.owner)
+        self.assertRedirects(self.client.post(url), reverse("ads:my_ads"))
+        second = self.client.post(url)
+        self.assertEqual(second.status_code, 302)
+        messages = list(second.wsgi_request._messages)
+        self.assertIn("уже удалена", str(messages[-1]))
+
+
+class EmailQueueBreakerTests(TestCase):
+    """После сбоя брокера 60 секунд не обращаемся к .delay()."""
+
+    def setUp(self):
+        signals.reset_email_queue_breaker()
+
+    def tearDown(self):
+        signals.reset_email_queue_breaker()
+
+    def test_delay_is_not_called_during_cooldown(self):
+        with (
+            mock.patch(
+                "accounts.tasks.send_notification_email.delay",
+                side_effect=OSError("брокер недоступен"),
+            ) as delay,
+            self.assertLogs("notifications", level="ERROR"),
+        ):
+            signals._enqueue_notification_email(1)
+            self.assertEqual(delay.call_count, 1)
+            signals._enqueue_notification_email(2)
+            signals._enqueue_notification_email(3)
+            self.assertEqual(delay.call_count, 1)
+
+    def test_delay_is_called_again_after_cooldown(self):
+        clock = {"now": 0.0}
+        with (
+            mock.patch(
+                "accounts.tasks.send_notification_email.delay",
+                side_effect=OSError("брокер недоступен"),
+            ) as delay,
+            self.assertLogs("notifications", level="ERROR"),
+            mock.patch.object(signals.time, "monotonic", side_effect=lambda: clock["now"]),
+        ):
+            signals._enqueue_notification_email(1)
+            signals._enqueue_notification_email(2)
+            self.assertEqual(delay.call_count, 1)
+            clock["now"] = 61.0
+            signals._enqueue_notification_email(3)
+            self.assertEqual(delay.call_count, 2)
+
+
+class AdComplaintTests(TestCase):
+    """Жалобы: только POST, повторные разрешены, только по активному объекту."""
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
         self.seller = User.objects.create_user(
             username="seller", email="seller@test.local", password="SellerPass123!"
         )
@@ -266,6 +367,12 @@ class AdComplaintTests(TestCase):
         self.ad = make_published_ad(self.seller)
         self.superuser = User.objects.create_superuser(
             username="root", email="root@test.local", password="RootPass123!"
+        )
+        self.admin = User.objects.create_user(
+            username="complaint_admin",
+            email="complaint_admin@test.local",
+            password="AdminPass123!",
+            role=User.Role.ADMIN,
         )
 
     def test_get_returns_405(self):
@@ -289,23 +396,59 @@ class AdComplaintTests(TestCase):
             Complaint.objects.filter(user=self.complainant, object_id=self.ad.pk).exists()
         )
 
-    def test_repeat_complaint_blocked(self):
+    def test_repeat_complaint_creates_two_entries_and_two_notifications(self):
         self.client.force_login(self.complainant)
-        resp = self.client.post(reverse("ads:complain", args=[self.ad.pk]), {"reason": "Спам"})
-        self.assertEqual(resp.status_code, 302)
-        self.assertTrue(
-            Complaint.objects.filter(user=self.complainant, object_id=self.ad.pk).exists()
-        )
+        url = reverse("ads:complain", args=[self.ad.pk])
+        detail_url = reverse("ads:detail", args=[self.ad.pk])
+        self.assertRedirects(self.client.post(url, {"reason": "Спам"}), detail_url)
         self.ad.refresh_from_db()
         self.assertTrue(self.ad.has_pending_complaint)
 
-        resp = self.client.post(
-            reverse("ads:complain", args=[self.ad.pk]), {"reason": "Мошенничество"}
-        )
-        self.assertEqual(resp.status_code, 302)
+        moment = timezone.now() + timedelta(seconds=181)
+        with mock.patch("django.utils.timezone.now", return_value=moment):
+            self.assertRedirects(self.client.post(url, {"reason": "Мошенничество"}), detail_url)
         self.assertEqual(
             Complaint.objects.filter(user=self.complainant, object_id=self.ad.pk).count(),
-            1,
+            2,
+        )
+        self.assertEqual(
+            Notification.objects.filter(
+                user=self.admin, notif_type=NotificationType.COMPLAINT_RECEIVED, ad=self.ad
+            ).count(),
+            2,
+        )
+
+    def test_three_complaints_are_accepted_and_fourth_is_rejected(self):
+        self.client.force_login(self.complainant)
+        url = reverse("ads:complain", args=[self.ad.pk])
+        base = timezone.now() - timedelta(seconds=900)
+        for index in range(3):
+            moment = base + timedelta(seconds=index * 181)
+            with mock.patch("django.utils.timezone.now", return_value=moment):
+                resp = self.client.post(url, {"reason": f"Жалоба {index}"})
+            self.assertEqual(resp.status_code, 302)
+        self.assertEqual(
+            Complaint.objects.filter(user=self.complainant, object_id=self.ad.pk).count(), 3
+        )
+
+        resp = self.client.post(url, {"reason": "Ещё одна"}, follow=True)
+        self.assertContains(
+            resp, "Вы уже отправили 3 жалобы на эту запись: больше отправлять нельзя"
+        )
+        self.assertEqual(
+            Complaint.objects.filter(user=self.complainant, object_id=self.ad.pk).count(), 3
+        )
+
+    def test_complaint_before_cooldown_is_rejected_with_wait_time(self):
+        self.client.force_login(self.complainant)
+        url = reverse("ads:complain", args=[self.ad.pk])
+        moment = timezone.now() - timedelta(seconds=60)
+        with mock.patch("django.utils.timezone.now", return_value=moment):
+            self.client.post(url, {"reason": "Спам"})
+        resp = self.client.post(url, {"reason": "Опять"}, follow=True)
+        self.assertContains(resp, "Следующую жалобу на эту запись можно отправить через 2 мин")
+        self.assertEqual(
+            Complaint.objects.filter(user=self.complainant, object_id=self.ad.pk).count(), 1
         )
 
 
@@ -385,6 +528,73 @@ def _valid_ad_form_data(**overrides):
     return data
 
 
+class AdCreateRateLimitTests(TestCase):
+    """Создание и правка объявлений: 10/h и 20/h, суперпользователь без лимита."""
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.seller = User.objects.create_user(
+            username="rate_seller",
+            email="rate_seller@test.local",
+            password="SellerPass123!",
+            first_name="Иван",
+        )
+        self.client.force_login(self.seller)
+
+    def _post(self, name, **extra):
+        data = _valid_ad_form_data(product_name=name)
+        data.update(extra)
+        data["image"] = make_test_image()
+        return self.client.post(reverse("ads:add"), data)
+
+    def test_eleventh_create_post_is_blocked(self):
+        for index in range(10):
+            self.assertEqual(self._post(f"Яблоки-{chr(0x410 + index)}").status_code, 302)
+        resp = self._post("Арбуз")
+        self.assertEqual(resp.status_code, 403)
+        self.assertContains(resp, "Слишком много запросов. Попробуйте позже.", status_code=403)
+        self.assertEqual(Ad.objects.filter(seller=self.seller).count(), 10)
+
+    def test_twenty_first_update_post_is_blocked(self):
+        ad = Ad.objects.create(
+            seller=self.seller,
+            product_name="Яблоки",
+            volume=100,
+            unit="kg",
+            price=100,
+            shipping_conditions="Самовывоз",
+            payment_method="cash",
+            status=AdStatus.PUBLISHED,
+        )
+        url = reverse("ads:edit", args=[ad.pk])
+        for index in range(20):
+            data = _valid_ad_form_data(product_name=f"Груши-{chr(0x410 + index)}")
+            data["image"] = make_test_image()
+            resp = self.client.post(url, data)
+            self.assertEqual(resp.status_code, 302)
+        data = _valid_ad_form_data(product_name="Арбуз")
+        data["image"] = make_test_image()
+        resp = self.client.post(url, data)
+        self.assertEqual(resp.status_code, 403)
+        self.assertContains(resp, "Слишком много запросов. Попробуйте позже.", status_code=403)
+
+    def test_superuser_is_not_rate_limited(self):
+        admin = User.objects.create_superuser(
+            username="rate_admin",
+            email="rate_admin@test.local",
+            password="AdminPass123!",
+            first_name="Админ",
+        )
+        self.client.force_login(admin)
+        for index in range(11):
+            data = _valid_ad_form_data(product_name=f"Груши-{chr(0x410 + index)}")
+            data["image"] = make_test_image()
+            resp = self.client.post(reverse("ads:add"), data)
+            self.assertEqual(resp.status_code, 302)
+        self.assertEqual(Ad.objects.filter(seller=admin).count(), 11)
+
+
 class AdImageValidationTests(TestCase):
     """Загрузка изображения: формат, размеры и пересохранение без EXIF."""
 
@@ -421,6 +631,14 @@ class AdImageValidationTests(TestCase):
             form = AdForm(data=_valid_ad_form_data(), files={"image": file})
         self.assertFalse(form.is_valid())
         self.assertIn("4000", form.errors.get("image", [""])[0])
+
+    def test_decompression_bomb_is_rejected_before_load(self):
+        upload = self._png((5000, 5000))
+        Image.init()
+        with mock.patch.object(Image.Image, "load", side_effect=AssertionError("load вызван")):
+            with self.assertRaises(ValidationError) as caught:
+                process_image(upload)
+        self.assertIn("4000", str(caught.exception))
 
     def test_valid_image_stored_with_uuid_name(self):
         with self.settings(MEDIA_ROOT=self.tmpdir):
@@ -476,6 +694,99 @@ class AdImageValidationTests(TestCase):
             edit_form.save()
         ad.refresh_from_db()
         self.assertEqual(ad.image.name, original_name)
+
+
+class AdPendingImageTests(TestCase):
+    """При ошибке в другом поле сохраняются текст формы и выбранное фото."""
+
+    def setUp(self):
+        self.seller = User.objects.create_user(
+            username="pending_seller",
+            email="pending_seller@test.local",
+            password="PendingPass123!",
+            first_name="Продавец",
+        )
+        self.tmpdir = tempfile.mkdtemp()
+        self.media_override = override_settings(MEDIA_ROOT=self.tmpdir)
+        self.media_override.enable()
+        self.addCleanup(shutil.rmtree, self.tmpdir, ignore_errors=True)
+        self.addCleanup(self.media_override.disable)
+        self.client.force_login(self.seller)
+        self.url = reverse("ads:add")
+
+    def _bad_payload(self):
+        return _valid_ad_form_data(
+            volume="12.5",
+            unit="t",
+            payment_method="card",
+            price="-1",
+            note="Примечание сохранилось",
+        )
+
+    def _token_from(self, html):
+        match = re.search(r'name="image_token" value="([0-9a-f]{32})"', html)
+        self.assertIsNotNone(match)
+        return match.group(1)
+
+    def test_invalid_form_keeps_values_and_reuses_saved_photo(self):
+        payload = self._bad_payload()
+        payload["image"] = make_test_image("photo.png")
+        resp = self.client.post(self.url, payload)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Яблоки свежие")
+        self.assertContains(resp, 'name="volume" value="12.5"')
+        self.assertContains(resp, '<option value="t" selected>')
+        self.assertContains(resp, '<option value="card" selected>')
+        self.assertContains(resp, "Примечание сохранилось")
+        self.assertContains(resp, "Выбранное фото сохранено: photo.png")
+
+        token = self._token_from(resp.content.decode())
+        path = self.client.session["pending_uploads"][token]
+        self.assertTrue(default_storage.exists(path))
+
+        data = _valid_ad_form_data(
+            volume="12.5",
+            unit="t",
+            payment_method="card",
+            price="80",
+            note="Примечание сохранилось",
+        )
+        data["image_token"] = token
+        resp = self.client.post(self.url, data)
+        self.assertRedirects(resp, reverse("ads:my_ads"))
+
+        ad = Ad.objects.get(product_name="Яблоки свежие")
+        self.assertRegex(ad.image.name, r"^ads/\d{4}/\d{2}/[0-9a-f]{32}\.png$")
+        self.assertFalse(default_storage.exists(path))
+        self.assertNotIn("pending_uploads", self.client.session)
+
+    def test_forged_token_does_not_restore_photo(self):
+        data = _valid_ad_form_data()
+        data["image_token"] = "f" * 32
+        resp = self.client.post(self.url, data)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Фото обязательно")
+        self.assertFalse(Ad.objects.exists())
+
+    def test_new_upload_removes_stale_temporary_file(self):
+        old_token = "a" * 32
+        old_path = f"tmp_uploads/{old_token}.png"
+        default_storage.save(old_path, ContentFile(make_test_image().read()))
+        old_time = time.time() - 25 * 60 * 60
+        os.utime(default_storage.path(old_path), (old_time, old_time))
+
+        session = self.client.session
+        session["pending_uploads"] = {old_token: old_path}
+        session.save()
+
+        payload = self._bad_payload()
+        payload["image"] = make_test_image("fresh.png")
+        resp = self.client.post(self.url, payload)
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(default_storage.exists(old_path))
+        pending = self.client.session["pending_uploads"]
+        self.assertEqual(len(pending), 1)
+        self.assertNotIn(old_token, pending)
 
 
 class AdFieldValidatorTests(TestCase):
@@ -894,6 +1205,8 @@ class AdProductSearchTests(TestCase):
         self.assertEqual(self._names("арбуз сочные"), {"Арбузы Сочные"})
 
     def test_yo_and_e_are_equivalent(self):
-        for query in ("ёж", "ЕЖ", "еж", "ё", "е"):
+        # Подстрока «еж» есть и в «Нежные», и в «Ёж лесной».
+        expected = {"Ёж лесной", "Арбузы Нежные"}
+        for query in ("ёж", "ЕЖ", "еж", "Еж"):
             with self.subTest(query=query):
-                self.assertEqual(self._names(query), {"Ёж лесной"})
+                self.assertEqual(self._names(query), expected)

@@ -18,6 +18,7 @@ from django import forms
 from django.contrib.auth import authenticate
 from django.contrib.auth.forms import (
     AuthenticationForm,
+    PasswordChangeForm,
     PasswordResetForm,
     SetPasswordForm,
     UserCreationForm,
@@ -27,13 +28,30 @@ from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
+from core.forms import RussianErrorMessagesMixin
+from core.limits import (
+    COMPANY_MAX,
+    EMAIL_MAX,
+    FIRST_NAME_MAX,
+    FIRST_NAME_MIN,
+    PASSWORD_MAX,
+    USERNAME_MAX,
+    USERNAME_MIN,
+)
+from core.normalize import normalize_email
+
 from .captcha import TurnstileField, captcha_enabled, verify_turnstile
 from .models import BannedContact, SellerProfile, User
 
 PHONE_TAKEN_MSG = "Пользователь с таким номером телефона уже зарегистрирован."
 
 
-class LoginForm(AuthenticationForm):
+class LoginForm(RussianErrorMessagesMixin, AuthenticationForm):
+    field_limits = {
+        "username": {"label": "Email", "email": True, "max_length": EMAIL_MAX},
+        "password": {"label": "Пароль", "max_length": PASSWORD_MAX},
+    }
+
     error_messages = {
         "invalid_login": "Введите корректный email и пароль. Оба поля чувствительны к регистру.",
         "inactive": "Этот аккаунт неактивен.",
@@ -88,7 +106,24 @@ class LoginForm(AuthenticationForm):
         return self.cleaned_data
 
 
-class RegistrationForm(UserCreationForm):
+class RegistrationForm(RussianErrorMessagesMixin, UserCreationForm):
+    field_limits = {
+        "username": {
+            "label": "Логин",
+            "min_length": USERNAME_MIN,
+            "max_length": USERNAME_MAX,
+            "regex": r"[A-Za-z0-9.@+\-_]+",
+            "pattern": r"[A-Za-z0-9.@+\-_]+",
+            "pattern_message": (
+                "В поле «Логин» допустимы только латинские буквы, цифры и @ . + - _"
+            ),
+        },
+        "email": {"label": "Email", "email": True, "max_length": EMAIL_MAX},
+        "phone": {"label": "Контактный телефон", "phone": True},
+        "password1": {"label": "Пароль", "max_length": PASSWORD_MAX},
+        "password2": {"label": "Подтверждение пароля", "max_length": PASSWORD_MAX},
+    }
+
     email = forms.EmailField(required=True, label="Email")
     phone = forms.CharField(
         required=True,
@@ -112,6 +147,7 @@ class RegistrationForm(UserCreationForm):
         for field in self.fields.values():
             field.widget.attrs["class"] = "form-control"
         self.fields["email"].widget.attrs["placeholder"] = "you@example.com"
+        self.fields["phone"].widget.attrs["placeholder"] = "+375291234567"
         # Капча Turnstile: поле нужно только при фактическом ответе сервера,
         # в DEBUG и тестах форма работает как раньше.
         if captcha_enabled():
@@ -132,15 +168,15 @@ class RegistrationForm(UserCreationForm):
             self._update_errors(e)
 
     def clean_email(self):
-        email = self.cleaned_data["email"]
-        if BannedContact.objects.filter(email__iexact=email).exists():
+        email = normalize_email(self.cleaned_data["email"])
+        if BannedContact.objects.filter(email_normalized=email).exists():
             raise forms.ValidationError("Регистрация с этим email заблокирована администрацией.")
         return email
 
     def clean_phone(self):
-        phone = self.cleaned_data.get("phone")
+        phone = super().clean_phone()
         if phone:
-            if BannedContact.objects.filter(phone=phone).exists():
+            if BannedContact.objects.filter(phone_normalized=phone).exists():
                 raise forms.ValidationError(
                     "Регистрация с этим номером телефона заблокирована администрацией."
                 )
@@ -158,14 +194,27 @@ class RegistrationForm(UserCreationForm):
         return user
 
 
-class UserProfileForm(forms.ModelForm):
+class UserProfileForm(RussianErrorMessagesMixin, forms.ModelForm):
+    field_limits = {
+        "first_name": {
+            "label": "Имя",
+            "min_length": FIRST_NAME_MIN,
+            "max_length": FIRST_NAME_MAX,
+            "no_digits": True,
+        },
+        "email": {"label": "Email", "email": True, "max_length": EMAIL_MAX},
+        "phone": {"label": "Контактный телефон", "phone": True},
+    }
+
     class Meta:
         model = User
         fields = ("first_name", "email", "phone")
         labels = {"first_name": "Имя", "email": "Email", "phone": "Контактный телефон"}
         help_texts = {"first_name": "Обязательно для размещения объявлений и запросов."}
         widgets = {
-            "first_name": forms.TextInput(attrs={"class": "form-control"}),
+            "first_name": forms.TextInput(
+                attrs={"class": "form-control", "data-no-digits": "true"}
+            ),
             "email": forms.EmailInput(attrs={"class": "form-control"}),
             "phone": forms.TextInput(
                 attrs={
@@ -176,9 +225,9 @@ class UserProfileForm(forms.ModelForm):
         }
 
     def clean_email(self):
-        email = self.cleaned_data.get("email")
+        email = normalize_email(self.cleaned_data.get("email"))
         if email:
-            if BannedContact.objects.filter(email__iexact=email).exists():
+            if BannedContact.objects.filter(email_normalized=email).exists():
                 raise forms.ValidationError(
                     "Регистрация с этим email заблокирована администрацией."
                 )
@@ -188,9 +237,9 @@ class UserProfileForm(forms.ModelForm):
         return email
 
     def clean_phone(self):
-        phone = self.cleaned_data.get("phone")
+        phone = super().clean_phone()
         if phone:
-            if BannedContact.objects.filter(phone=phone).exists():
+            if BannedContact.objects.filter(phone_normalized=phone).exists():
                 raise forms.ValidationError(
                     "Регистрация с этим номером телефона заблокирована администрацией."
                 )
@@ -200,7 +249,9 @@ class UserProfileForm(forms.ModelForm):
         return phone
 
 
-class SellerProfileForm(forms.ModelForm):
+class SellerProfileForm(RussianErrorMessagesMixin, forms.ModelForm):
+    field_limits = {"company": {"label": "Компания", "max_length": COMPANY_MAX}}
+
     class Meta:
         model = SellerProfile
         fields = ("company",)
@@ -208,7 +259,9 @@ class SellerProfileForm(forms.ModelForm):
         widgets = {"company": forms.TextInput(attrs={"class": "form-control"})}
 
 
-class StyledPasswordResetForm(PasswordResetForm):
+class StyledPasswordResetForm(RussianErrorMessagesMixin, PasswordResetForm):
+    field_limits = {"email": {"label": "Email", "email": True, "max_length": EMAIL_MAX}}
+
     email = forms.EmailField(
         label="Email",
         widget=forms.EmailInput(
@@ -263,8 +316,21 @@ class StyledPasswordResetForm(PasswordResetForm):
         return reset_url
 
 
-class StyledSetPasswordForm(SetPasswordForm):
+class StyledSetPasswordForm(RussianErrorMessagesMixin, SetPasswordForm):
+    field_limits = {
+        "new_password1": {"label": "Новый пароль", "max_length": PASSWORD_MAX},
+        "new_password2": {"label": "Подтверждение пароля", "max_length": PASSWORD_MAX},
+    }
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
             field.widget.attrs["class"] = "form-control"
+
+
+class StyledPasswordChangeForm(RussianErrorMessagesMixin, PasswordChangeForm):
+    field_limits = {
+        "old_password": {"label": "Текущий пароль", "max_length": PASSWORD_MAX},
+        "new_password1": {"label": "Новый пароль", "max_length": PASSWORD_MAX},
+        "new_password2": {"label": "Подтверждение пароля", "max_length": PASSWORD_MAX},
+    }

@@ -14,7 +14,7 @@
 {% endif %}
 <form method="post" class="mb-2">
   {% csrf_token %}
-  {% include "partials/manual_field.html" with name="days" label="Срок блокировки (дней)" type="number" min="1" required="1" %}
+  {% include "partials/manual_field.html" with name="days" label="Срок блокировки (дней)" type="number" min="1" max="36500" required="1" %}
   <button type="submit" class="btn btn-warning">Заблокировать</button>
   <a href="{% url 'accounts:user_list' %}" class="btn btn-outline-secondary">Отмена</a>
 </form>

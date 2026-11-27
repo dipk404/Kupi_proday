@@ -5,4 +5,4 @@
 Контекст: label — подпись (необязательно); placeholder — подсказка.
 {% endcomment %}
 {% if label %}<label class="form-label">{{ label }}</label>{% endif %}
-<textarea name="reason" class="form-control" rows="3"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %} required></textarea>
+<textarea name="reason" class="form-control" rows="3" maxlength="1500"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %} required></textarea>

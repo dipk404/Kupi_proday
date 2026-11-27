@@ -54,7 +54,6 @@
               <li><a class="dropdown-item" href="{% url 'accounts:settings' %}">Профиль</a></li>
               {% if user.can_create_listings %}<li><a class="dropdown-item" href="{{ my_ads_url }}">Мои предложения</a></li>{% endif %}
               {% if user.can_create_listings %}<li><a class="dropdown-item" href="{{ my_requests_url }}">Мои запросы</a></li>{% endif %}
-              <li><a class="dropdown-item" href="{% url 'matching:list' %}">Совпадения</a></li>
               <li><a class="dropdown-item" href="{% url 'core:favorites' %}">Избранное</a></li>
               <li><a class="dropdown-item" href="{% url 'core:archive' %}">Архив</a></li>
               {% if user.is_admin_role or user.is_superuser %}
@@ -63,10 +62,7 @@
               {% endif %}
               <li><hr class="dropdown-divider"></li>
               <li>
-                <form method="post" action="{% url 'accounts:logout' %}" class="px-3">
-                  {% csrf_token %}
-                  <button type="submit" class="dropdown-item p-0 border-0 bg-transparent text-danger">Выйти</button>
-                </form>
+                <button type="button" class="dropdown-item text-danger" data-bs-toggle="modal" data-bs-target="#logoutModal">Выйти</button>
               </li>
             </ul>
           </li>
@@ -79,29 +75,11 @@
 </nav>
 
 <div class="container">
-  {% for message in messages %}
-    {% if "toast" not in message.tags %}
-      <div class="alert alert-{{ message.tags|bootstrap_alert }} alert-dismissible fade show" role="alert">
-        {{ message }}
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Закрыть"></button>
-      </div>
-    {% endif %}
-  {% endfor %}
-
   {% block content %}{% endblock %}
 </div>
 
-<div class="toast-container" aria-live="polite">
-  {% for message in messages %}
-    {% if "toast" in message.tags %}
-      <div class="toast favorite-toast fade" role="status" aria-live="polite" aria-atomic="true">
-        <div class="toast-body d-flex align-items-center gap-2">
-          <span>{{ message }}</span>
-          <button type="button" class="btn-close btn-close-white ms-auto" data-bs-dismiss="toast" aria-label="Закрыть"></button>
-        </div>
-      </div>
-    {% endif %}
-  {% endfor %}
+<div class="toast-container toast-container-bottom" aria-live="polite">
+  {% include "partials/toast_messages.html" %}
 </div>
 
 <footer class="text-center text-muted py-5 mt-5 small">
@@ -109,11 +87,33 @@
 </footer>
 
 {% if not user.is_authenticated %}{% include "accounts/auth_modal.html" %}{% endif %}
+{% if user.is_authenticated %}
+<div class="modal fade" id="logoutModal" tabindex="-1" data-modal-static>
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-body text-center">
+        <p class="h6 mb-4">Вы точно хотите выйти из аккаунта?</p>
+        <div class="d-flex justify-content-center gap-2">
+          <form method="post" action="{% url 'accounts:logout' %}" data-single-submit>
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger">Да</button>
+          </form>
+          <button type="button" class="btn btn-dark" data-bs-dismiss="modal">Нет</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
 <script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script>
 <script src="{% static 'js/toasts.js' %}"></script>
+<script src="{% static 'js/form-submit-guard.js' %}"></script>
 <script src="{% static 'js/modal-body-mount.js' %}"></script>
 <script src="{% static 'js/modal-drag-resize.js' %}"></script>
 <script src="{% static 'js/textarea-resize.js' %}"></script>
+<script src="{% static 'js/char-counter.js' %}"></script>
+<script src="{% static 'js/phone-input.js' %}"></script>
+<script src="{% static 'js/no-digits.js' %}"></script>
 {% block extra_scripts %}{% endblock %}
 </body>
 </html>

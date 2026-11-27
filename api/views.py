@@ -16,12 +16,14 @@ api/views.py
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics, status
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.reverse import reverse
 from rest_framework.views import APIView
 
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
+from core.limits import validate_search
 from core.search import product_search
 from notifications.models import NotificationType
 from notifications.services import notify_admins
@@ -45,7 +47,12 @@ WRITE_THROTTLES = [AnonRateThrottle, UserRateThrottle, WriteRateThrottle]
 
 def _filtered(queryset, request):
     """Фильтр ?search=, одинаковый для объявлений и запросов."""
-    return product_search(queryset, request.query_params.get("search"))
+    search = request.query_params.get("search")
+    if search is not None:
+        error = validate_search(search)
+        if error:
+            raise ValidationError({"search": error})
+    return product_search(queryset, search)
 
 
 READ_PARAMS = [

@@ -26,7 +26,7 @@
       <form method="post" action="{% url 'deals:profile_review_create' profile_user.pk %}">
         {% csrf_token %}
 {% include "partials/star_input.html" with prefix="star" %}
-        <textarea name="comment" class="form-control mb-2" rows="2"
+        <textarea name="comment" class="form-control mb-2" rows="2" maxlength="1500"
                   placeholder="Комментарий (необязательно)"></textarea>
         <button type="submit" class="btn btn-dark btn-sm">Отправить</button>
       </form>

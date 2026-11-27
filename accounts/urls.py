@@ -5,6 +5,9 @@ from django.views.decorators.http import require_POST
 from django.views.generic import RedirectView
 from django_ratelimit.decorators import ratelimit
 
+from core.limits import LOGIN_IP_RATE, LOGIN_USERNAME_RATE, TOO_MANY_LOGINS
+from core.ratelimits import method_post_limit
+
 from . import views
 from .forms import LoginForm, StyledPasswordResetForm, StyledSetPasswordForm
 
@@ -16,13 +19,18 @@ class RateLimitedPasswordResetView(auth_views.PasswordResetView):
     pass
 
 
+@method_post_limit("login_ip", LOGIN_IP_RATE, "ip", TOO_MANY_LOGINS)
+@method_post_limit("login_username", LOGIN_USERNAME_RATE, "post:username", TOO_MANY_LOGINS)
+class RateLimitedLoginView(auth_views.LoginView):
+    template_name = "accounts/login.html"
+    authentication_form = LoginForm
+
+
 urlpatterns = [
     path("register/", views.register_view, name="register"),
     path(
         "login/",
-        auth_views.LoginView.as_view(
-            template_name="accounts/login.html", authentication_form=LoginForm
-        ),
+        RateLimitedLoginView.as_view(),
         name="login",
     ),
     path(

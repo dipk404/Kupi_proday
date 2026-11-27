@@ -14,7 +14,6 @@ AdDeleteView  — полное удаление (только автор). Ар�
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.contrib.contenttypes.models import ContentType
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
 from django.views.decorators.http import require_POST
@@ -30,11 +29,22 @@ from accounts.permissions import (
     object_owner_required,
 )
 from core.audit import log_action
+from core.complaints import complaint_limit_error
+from core.limits import (
+    AD_CREATE_RATE,
+    AD_UPDATE_RATE,
+    TEXT_MAX,
+    TOO_MANY_REQUESTS,
+    check_text,
+)
 from core.models import Complaint
+from core.ratelimits import method_post_limit
 from core.search import product_search
 from core.views import (
     FilterListView,
+    IdempotentDeleteMixin,
     ModerationListView,
+    RequestFormKwargsMixin,
     RequireFirstNameMixin,
     SafeNextDeleteViewMixin,
     VisibleDetailViewMixin,
@@ -64,6 +74,9 @@ class AdListView(FilterListView):
 
     def _apply_filters(self, qs):
         self.filter_form = self.filter_form_class(self.request.GET or None)
+        if not self.filter_form.is_valid() and self.request.GET.get("product", "").strip():
+            # Невалидный поиск не должен порождать SELECT по таблице объявлений.
+            return qs.none()
         if self.filter_form.is_valid():
             data = self.filter_form.cleaned_data
             if data.get("product"):
@@ -93,6 +106,7 @@ class AdDetailView(VisibleDetailViewMixin, DetailView):
     context_object_name = "ad"
     public_status = AdStatus.PUBLISHED
     owner_field = "seller"
+    not_found_kind = "объявления"
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -109,7 +123,17 @@ class AdDetailView(VisibleDetailViewMixin, DetailView):
         return ctx
 
 
-class AdCreateView(RequireFirstNameMixin, NotBannedMixin, TraderRequiredMixin, CreateView):
+@method_post_limit(
+    "ad_create",
+    AD_CREATE_RATE,
+    "user",
+    TOO_MANY_REQUESTS,
+    skip_superuser=True,
+    skip_anonymous=True,
+)
+class AdCreateView(
+    RequireFirstNameMixin, NotBannedMixin, TraderRequiredMixin, RequestFormKwargsMixin, CreateView
+):
     model = Ad
     form_class = AdForm
     template_name = "ads/ad_form.html"
@@ -142,7 +166,15 @@ class AdOwnerMixin(ObjectOwnerRequiredMixin):
     owner_field = "seller"
 
 
-class AdUpdateView(AdOwnerMixin, UpdateView):
+@method_post_limit(
+    "ad_update",
+    AD_UPDATE_RATE,
+    "user",
+    TOO_MANY_REQUESTS,
+    skip_superuser=True,
+    skip_anonymous=True,
+)
+class AdUpdateView(AdOwnerMixin, RequestFormKwargsMixin, UpdateView):
     model = Ad
     form_class = AdForm
     template_name = "ads/ad_form.html"
@@ -161,7 +193,9 @@ class AdUpdateView(AdOwnerMixin, UpdateView):
         return response
 
 
-class AdDeleteView(OwnerOrAdminRequiredMixin, SafeNextDeleteViewMixin, DeleteView):
+class AdDeleteView(
+    IdempotentDeleteMixin, OwnerOrAdminRequiredMixin, SafeNextDeleteViewMixin, DeleteView
+):
     """Полное удаление (используется при отказе от услуг, п. ТЗ)."""
 
     owner_field = "seller"
@@ -178,8 +212,15 @@ def ad_archive_toggle_view(request, pk, obj):
     if request.method != "POST":
         return redirect("ads:my_ads")
     if obj.status == AdStatus.ARCHIVED:
-        obj.unarchive()
-        messages.success(request, "Объявление возвращено из архива.")
+        if obj.unarchive():
+            messages.success(request, "Объявление возвращено из архива.")
+        else:
+            messages.info(request, "Предложение отправлено на повторную модерацию.")
+    elif obj.status == AdStatus.MODERATION:
+        messages.error(
+            request,
+            "Архивировать можно только после решения администратора (принять или отклонить).",
+        )
     else:
         obj.archive()
         messages.success(request, "Объявление перенесено в архив.")
@@ -197,16 +238,14 @@ def ad_complain_view(request, pk):
     if ad.status != AdStatus.PUBLISHED:
         messages.error(request, "На это объявление нельзя пожаловаться.")
         return redirect("ads:detail", pk=pk)
-    reason = request.POST.get("reason", "").strip()
-    if not reason:
-        messages.error(request, "Опишите суть жалобы.")
+    error = complaint_limit_error(request.user, ad)
+    if error:
+        messages.error(request, error)
         return redirect("ads:detail", pk=pk)
-
-    content_type = ContentType.objects.get_for_model(Ad)
-    if Complaint.objects.filter(
-        user=request.user, content_type=content_type, object_id=ad.pk
-    ).exists():
-        messages.error(request, "Вы уже отправили жалобу на это объявление.")
+    reason = request.POST.get("reason", "").strip()
+    error = check_text(reason, "Причина", TEXT_MAX)
+    if error:
+        messages.error(request, error if reason else "Опишите суть жалобы.")
         return redirect("ads:detail", pk=pk)
 
     Complaint.objects.create(user=request.user, content_object=ad, reason=reason)
@@ -240,7 +279,7 @@ def ad_admin_delete_view(request, pk):
         target_type="ads.ad",
         notification_type=NotificationType.AD_DELETED_BY_ADMIN,
         notification_text=("Ваше объявление «{name}» удалено администратором. Причина: {reason}"),
-        success_message="Объявление удалено, продавец уведомлён.",
+        success_message="Объявление удалено, пользователь уведомлён.",
     )
 
 
@@ -314,8 +353,9 @@ def ad_moderate_approve_view(request, pk):
 def ad_moderate_reject_view(request, pk):
     ad = get_object_or_404(Ad, pk=pk)
     reason = request.POST.get("reason", "").strip()
-    if not reason:
-        messages.error(request, "Укажите причину отклонения.")
+    error = check_text(reason, "Причина", TEXT_MAX)
+    if error:
+        messages.error(request, error if reason else "Укажите причину отклонения.")
         return redirect("ads:moderation")
     previous_status = ad.status
     was_complaint = ad.has_pending_complaint

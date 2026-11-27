@@ -20,9 +20,8 @@ import logging
 from datetime import timedelta
 
 from django.contrib import messages
-from django.contrib.auth import login, logout, update_session_auth_hash
+from django.contrib.auth import logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.tokens import default_token_generator
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 from django.db import transaction
@@ -40,13 +39,15 @@ from django_ratelimit.decorators import ratelimit
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
 from core.audit import log_action
+from core.limits import BANNED_REASON_MAX, PASSWORD_MAX, check_text, validate_search
+from core.normalize import normalize_email, normalize_phone
 from core.views import PageSizeMixin
 from deals.models import Review
 from notifications.models import Notification, NotificationType
 
 from . import tasks
-from .forms import RegistrationForm, SellerProfileForm, UserProfileForm
-from .models import BannedContact, User, UserSession
+from .forms import RegistrationForm, SellerProfileForm, StyledPasswordChangeForm, UserProfileForm
+from .models import BAN_DAYS_MAX, BAN_DAYS_MIN, BannedContact, User, UserSession
 from .permissions import AdminRequiredMixin, admin_required, can_manage_user
 from .sessions import current_session_key, drop_sessions, prune_dead_sessions
 
@@ -134,9 +135,8 @@ def confirm_email_view(request, uidb64, token):
         user.is_active = True
         user.email_confirmed = True
         user.save(update_fields=["is_active", "email_confirmed"])
-        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-        messages.success(request, "Email успешно подтверждён. Добро пожаловать!")
-        return redirect("core:home")
+        messages.success(request, "E-mail подтверждён. Войдите в систему")
+        return redirect("accounts:login")
 
     return render(request, "accounts/confirm_invalid.html")
 
@@ -224,6 +224,9 @@ class UserListView(AdminRequiredMixin, PageSizeMixin, ListView):
             qs = qs.exclude(is_superuser=True)
 
         self.query = self.request.GET.get("q", "").strip()
+        self.query_error = validate_search(self.query)
+        if self.query_error:
+            self.query = ""
         if self.query:
             qs = qs.filter(
                 Q(email__icontains=self.query)
@@ -248,6 +251,7 @@ class UserListView(AdminRequiredMixin, PageSizeMixin, ListView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx["query"] = getattr(self, "query", "")
+        ctx["query_error"] = getattr(self, "query_error", "")
         ctx["status_filter"] = getattr(self, "status", "")
         ctx["role_filter"] = getattr(self, "role", "")
         ctx["status_choices"] = (
@@ -402,12 +406,21 @@ def user_ban_view(request, pk):
             log_action(request, "user.unban", target, email=target.email)
             messages.success(request, f"Блокировка «{target.username}» снята.")
         else:
-            try:
-                days = int(request.POST.get("days", 0))
-            except (TypeError, ValueError):
-                days = 0
-            if days <= 0:
-                messages.error(request, "Укажите положительное число дней.")
+            raw_days = request.POST.get("days", "")
+            # Слишком длинная строка не должна попадать в int() и вызывать
+            # медленную обработку/OverflowError.
+            if not isinstance(raw_days, str) or len(raw_days) > 12:
+                days = None
+            else:
+                try:
+                    days = int(raw_days)
+                except (TypeError, ValueError, OverflowError):
+                    days = None
+            if days is None or not (BAN_DAYS_MIN <= days <= BAN_DAYS_MAX):
+                messages.error(
+                    request,
+                    f"Срок блокировки: от {BAN_DAYS_MIN} до {BAN_DAYS_MAX} дней.",
+                )
                 return redirect("accounts:user_ban", pk=pk)
             target.banned_until = timezone.now() + timedelta(days=days)
             target.save(update_fields=["banned_until"])
@@ -443,12 +456,17 @@ def user_ban_view(request, pk):
 def profile_delete_view(request):
     if request.method == "POST":
         password = request.POST.get("password", "")
-        if not request.user.check_password(password):
-            return render(
-                request,
-                "accounts/profile_confirm_delete.html",
-                {"error": "Неверный пароль"},
+        if len(password) > PASSWORD_MAX:
+            error = (
+                f"Поле «Пароль» слишком длинное: максимум {PASSWORD_MAX} символов "
+                f"(введено {len(password)})"
             )
+        elif not password or not request.user.check_password(password):
+            error = "В поле «Пароль»: Неверный пароль."
+        else:
+            error = ""
+        if error:
+            return render(request, "accounts/profile_confirm_delete.html", {"error": error})
         user_email = request.user.email
         user_to_delete = request.user
         logout(request)
@@ -484,10 +502,14 @@ def user_ban_delete_view(request, pk):
         return _deny_manage(request, target)
 
     if request.method == "POST":
-        reason = request.POST.get("reason", "")
+        reason = request.POST.get("reason", "").strip()
+        error = check_text(reason, "Причина", BANNED_REASON_MAX, required_message="")
+        if error:
+            messages.error(request, error)
+            return redirect("accounts:user_list")
         BannedContact.objects.create(
-            email=target.email,
-            phone=target.phone or "",
+            email=normalize_email(target.email),
+            phone=normalize_phone(target.phone) if target.phone else "",
             reason=reason,
             banned_by=request.user,
         )
@@ -531,6 +553,14 @@ class BannedContactListView(AdminRequiredMixin, PageSizeMixin, ListView):
 def banned_contact_unban_view(request, pk):
     contact = get_object_or_404(BannedContact, pk=pk)
     if request.method == "POST":
+        banned_by = contact.banned_by
+        if banned_by and (banned_by.is_owner or banned_by.is_superuser):
+            if request.user.pk != banned_by.pk:
+                messages.error(
+                    request,
+                    "Снять блокировку, внесённую владельцем (суперпользователем), может только он",
+                )
+                return redirect("accounts:banned_contacts")
         identifier = contact.email or contact.phone
         log_action(
             request,
@@ -575,13 +605,19 @@ def settings_view(request):
         email_changed = bool(new_email and new_email.lower() != old_email.lower())
         phone_changed = bool(new_phone and new_phone != old_phone)
 
-        if (email_changed or phone_changed) and not user.check_password(
-            request.POST.get("password", "")
+        current_password = request.POST.get("password", "")
+        if (email_changed or phone_changed) and (
+            len(current_password) > PASSWORD_MAX
+            or not current_password
+            or not user.check_password(current_password)
         ):
             # Откатываем мутацию, произведённую формой, и рендерим ошибку.
             user.email = old_email
             user.phone = old_phone
-            messages.error(request, "Для смены email или телефона введите текущий пароль.")
+            messages.error(
+                request,
+                "В поле «Пароль»: Для смены email или телефона введите текущий пароль.",
+            )
         else:
             if email_changed:
                 # Email применяется только после клика по ссылке из письма,
@@ -610,7 +646,8 @@ def settings_view(request):
                 except Exception:
                     logger.exception("Не удалось отправить письмо для подтверждения email")
                     user.pending_email = ""
-                    user.pending_change_requested_at = None
+                    if not user.pending_phone:
+                        user.pending_change_requested_at = None
                     user.save(update_fields=["pending_email", "pending_change_requested_at"])
                     messages.error(
                         request,
@@ -682,12 +719,20 @@ def confirm_contact_change_view(request, payload):
     except (BadSignature, SignatureExpired, ValueError, TypeError, UnicodeDecodeError):
         user = None
 
-    if user is None or not user.pending_email or user.pending_email.lower() != new_email.lower():
+    if (
+        user is None
+        or not request.user.is_authenticated
+        or request.user.pk != user.pk
+        or not user.pending_email
+        or user.pending_email.lower() != new_email.lower()
+    ):
         return render(request, "accounts/confirm_contact_invalid.html")
 
     taken = (
         User.objects.filter(email__iexact=user.pending_email).exclude(pk=user.pk).exists()
-        or BannedContact.objects.filter(email__iexact=user.pending_email).exists()
+        or BannedContact.objects.filter(
+            email_normalized=normalize_email(user.pending_email)
+        ).exists()
     )
     if taken:
         user.pending_email = ""
@@ -703,7 +748,6 @@ def confirm_contact_change_view(request, payload):
         user.pending_change_requested_at = None
     user.save(update_fields=["email", "pending_email", "pending_change_requested_at"])
     _notify_old_email_changed(request, user, old_email)
-    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     messages.success(request, "Новый email подтверждён и применён.")
     return redirect("accounts:settings")
 
@@ -711,14 +755,14 @@ def confirm_contact_change_view(request, payload):
 @login_required
 def settings_password_view(request):
     if request.method == "POST":
-        form = PasswordChangeForm(user=request.user, data=request.POST)
+        form = StyledPasswordChangeForm(user=request.user, data=request.POST)
         if form.is_valid():
             form.save()
             update_session_auth_hash(request, request.user)
             messages.success(request, "Пароль успешно изменён.")
             return redirect("accounts:settings_password")
     else:
-        form = PasswordChangeForm(user=request.user)
+        form = StyledPasswordChangeForm(user=request.user)
 
     return render(
         request,

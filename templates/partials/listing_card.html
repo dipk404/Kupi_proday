@@ -19,48 +19,76 @@ archive (архив) и moderation (очередь администратора)
   matches_count, delete_title — как в partials/object_actions.html.
 
 Звезда доступна всем вошедшим, кроме режимов mine/archive/moderation;
-гостю вместо неё показывается ссылка на вход. Статус-бейдж показывается
-в режиме mine, а в избранном — только если запись уже не опубликована.
+гостю вместо неё показывается ссылка на вход. У предложения плашка
+«Предложение» лежит на фото, у запроса — в верхней строке компактной
+карточки без фотографии. Статус-бейдж показывается в режиме mine, а в
+избранном — только если запись уже не опубликована.
 {% endcomment %}
 <div class="col">
-  <div class="card h-100 listing-card position-relative">
-    <div class="listing-card-media">
-      {% if obj.image %}
-        <img src="{{ obj.image.url }}" class="listing-card-image" alt="{{ obj.product_name }}">
-      {% else %}
-        <div class="listing-card-image listing-card-placeholder">{% if kind == "ad" %}Нет фото{% else %}Запрос{% endif %}</div>
-      {% endif %}
-      {% if kind == "request" %}
-        <span class="badge rounded-pill listing-card-badge">Запрос</span>
-      {% endif %}
-      {% if user.is_authenticated %}
-        {% if mode == "favorite" %}
-          {% url toggle_name obj.pk as toggle_url %}
-          {% include "partials/favorite_button.html" with toggle_url=toggle_url is_favorited=True icon=True %}
-        {% elif mode == "list" or mode == "" %}
-          {% if not mine and not is_mine %}
+  <div class="card h-100 listing-card position-relative{% if kind == "request" %} listing-card-text-only{% endif %}">
+    {% if kind == "request" %}
+      <div class="listing-card-top d-flex align-items-start justify-content-between gap-2 px-3 pt-3">
+        <span class="badge rounded-pill listing-card-badge listing-card-badge-request">Запрос</span>
+        {% if user.is_authenticated %}
+          {% if mode == "favorite" %}
             {% url toggle_name obj.pk as toggle_url %}
-            {% if obj.pk in favorite_ids %}
-              {% include "partials/favorite_button.html" with toggle_url=toggle_url is_favorited=True icon=True %}
-            {% else %}
-              {% include "partials/favorite_button.html" with toggle_url=toggle_url is_favorited=False icon=True %}
+            {% include "partials/favorite_button.html" with toggle_url=toggle_url is_favorited=True icon=True %}
+          {% elif mode == "list" or mode == "" %}
+            {% if not mine and not is_mine %}
+              {% url toggle_name obj.pk as toggle_url %}
+              {% if obj.pk in favorite_ids %}
+                {% include "partials/favorite_button.html" with toggle_url=toggle_url is_favorited=True icon=True %}
+              {% else %}
+                {% include "partials/favorite_button.html" with toggle_url=toggle_url is_favorited=False icon=True %}
+              {% endif %}
             {% endif %}
           {% endif %}
+        {% elif mode == "list" or mode == "" %}
+          <a class="card-favorite card-favorite-inline" href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}"
+             aria-label="Войти, чтобы добавить в избранное" title="Войти, чтобы добавить в избранное">
+            <span class="btn btn-sm btn-light rounded-circle">
+              {% include "partials/favorite_star.html" with on=False %}
+            </span>
+          </a>
         {% endif %}
-      {% elif mode == "list" or mode == "" %}
-        <a class="card-favorite" href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}"
-           aria-label="Войти, чтобы добавить в избранное" title="Войти, чтобы добавить в избранное">
-          <span class="btn btn-sm btn-light rounded-circle">
-            {% include "partials/favorite_star.html" with on=False %}
-          </span>
-        </a>
-      {% endif %}
-    </div>
+      </div>
+    {% else %}
+      <div class="listing-card-media">
+        {% if obj.image %}
+          <img src="{{ obj.image.url }}" class="listing-card-image" alt="{{ obj.product_name }}">
+        {% else %}
+          <div class="listing-card-image listing-card-placeholder">Нет фото</div>
+        {% endif %}
+        <span class="badge rounded-pill listing-card-badge listing-card-badge-ad">Предложение</span>
+        {% if user.is_authenticated %}
+          {% if mode == "favorite" %}
+            {% url toggle_name obj.pk as toggle_url %}
+            {% include "partials/favorite_button.html" with toggle_url=toggle_url is_favorited=True icon=True %}
+          {% elif mode == "list" or mode == "" %}
+            {% if not mine and not is_mine %}
+              {% url toggle_name obj.pk as toggle_url %}
+              {% if obj.pk in favorite_ids %}
+                {% include "partials/favorite_button.html" with toggle_url=toggle_url is_favorited=True icon=True %}
+              {% else %}
+                {% include "partials/favorite_button.html" with toggle_url=toggle_url is_favorited=False icon=True %}
+              {% endif %}
+            {% endif %}
+          {% endif %}
+        {% elif mode == "list" or mode == "" %}
+          <a class="card-favorite" href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}"
+             aria-label="Войти, чтобы добавить в избранное" title="Войти, чтобы добавить в избранное">
+            <span class="btn btn-sm btn-light rounded-circle">
+              {% include "partials/favorite_star.html" with on=False %}
+            </span>
+          </a>
+        {% endif %}
+      </div>
+    {% endif %}
     <div class="card-body d-flex flex-column">
       <p class="listing-card-price mb-2">
         {% if kind == "ad" %}{% money obj.price %}{% else %}{% price_range obj.price_min obj.price_max %}{% endif %}
       </p>
-      <h2 class="h6 mb-2">
+      <h2 class="h6 mb-2 listing-card-title">
         {% if mode == "favorite" or mode == "archive" or mode == "moderation" %}
           <a href="{% url detail_name obj.pk %}">{{ obj.product_name }}</a>
         {% else %}
@@ -116,7 +144,7 @@ archive (архив) и moderation (очередь администратора)
       </div>
     {% elif mine or mode == "mine" or user.is_admin_role %}
       <div class="card-footer bg-transparent border-0 pt-0">
-        {% include "partials/object_actions.html" with pk=obj.pk mine=mine edit_name=edit_name archive_name=archive_name delete_name=delete_name admin_delete_name=admin_delete_name status=obj.status matches_count=matches_count delete_title=delete_title %}
+        {% include "partials/object_actions.html" with pk=obj.pk mine=mine kind=kind edit_name=edit_name archive_name=archive_name delete_name=delete_name admin_delete_name=admin_delete_name status=obj.status matches_count=matches_count delete_title=delete_title %}
       </div>
     {% endif %}
   </div>

@@ -4,6 +4,12 @@
 размера (10) — даже если выбран size=50 и страница одна. Номера страниц
 рисуем только при is_paginated, чтобы на коротком списке не было пустой навигации.
 {% endcomment %}
+{% if page_size_error or page_error %}
+<div class="small text-danger mt-2">
+  {% if page_size_error %}<span>{{ page_size_error }}</span>{% endif %}
+  {% if page_error %}<span>{{ page_error }}</span>{% endif %}
+</div>
+{% endif %}
 {% if page_obj and page_obj.paginator.count > min_page_size %}
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mt-3">
   <div class="small text-muted">

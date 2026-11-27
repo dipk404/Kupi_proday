@@ -1,199 +1,29 @@
+from datetime import timedelta
 from decimal import Decimal
-from importlib import import_module
+from unittest.mock import patch
 
-from django.apps import apps as global_apps
+from django.core.cache import cache
 from django.db import IntegrityError
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import User
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
-from core.formatting import money
 from core.models import AuditLog, Complaint
 from matching.models import Match, MatchStatus
+from notifications.models import Notification, NotificationType
 
 from .models import Deal, Review
 
-backfill_deal_volume = import_module(
-    "deals.migrations.0007_deal_unit_deal_volume"
-).backfill_deal_volume
-
-
-class DealVolumeTests(TestCase):
-    """Сделка хранит объём и единицу; объём/единицы берутся у объявления."""
-
-    @classmethod
-    def setUpTestData(cls):
-        cls.seller = User.objects.create_user(
-            username="vol_seller",
-            email="vol_seller@test.local",
-            password="SellerPass123!",
-        )
-        cls.buyer = User.objects.create_user(
-            username="vol_buyer",
-            email="vol_buyer@test.local",
-            password="BuyerPass123!",
-        )
-
-    def _pair(self, ad_volume=100, ad_unit="kg", req_volume=60, req_unit="kg"):
-        ad = Ad.objects.create(
-            seller=self.seller,
-            product_name="Пшеница",
-            volume=ad_volume,
-            unit=ad_unit,
-            price=50,
-            payment_method="cash",
-            contact="+375000000000",
-            status=AdStatus.PUBLISHED,
-        )
-        req = BuyRequest.objects.create(
-            buyer=self.buyer,
-            product_name="Пшеница",
-            volume=req_volume,
-            unit=req_unit,
-            price_min=40,
-            price_max=60,
-            payment_method="cash",
-            contact="+375000000001",
-            status=RequestStatus.ACTIVE,
-        )
-        match = Match.objects.create(ad=ad, request=req, status=MatchStatus.CONFIRMED)
-        return ad, req, match
-
-    def test_deal_has_no_archive_method(self):
-        # Архивирование теперь выполняется по правилам частичной сделки.
-        self.assertFalse(hasattr(Deal, "archive"))
-
-    def test_deal_str_contains_volume_unit_and_amount(self):
-        ad, req, match = self._pair()
-        deal = Deal.objects.create(match=match, amount=3000, volume=60, unit="kg")
-        self.assertIn("60", str(deal))
-        self.assertIn("кг", str(deal))
-        self.assertIn("3000", str(deal))
-
-    def test_volume_and_unit_are_required(self):
-        ad, req, match = self._pair()
-        deal = Deal(match=match, amount=3000)
-        with self.assertRaises(IntegrityError):
-            deal.save()
-
-    def test_backfill_fills_min_volume_and_ad_unit(self):
-        ad, req, match = self._pair()
-        deal = Deal.objects.create(match=match, amount=3000, volume=0, unit="kg")
-        Deal.objects.filter(pk=deal.pk).update(volume=0, unit="kg")
-
-        backfill_deal_volume(global_apps, None)
-
-        deal.refresh_from_db()
-        self.assertEqual(deal.volume, 60)
-        self.assertEqual(deal.unit, "kg")
-
-    def test_backfill_keeps_amount_unchanged(self):
-        ad, req, match = self._pair()
-        deal = Deal.objects.create(match=match, amount=1234.56, volume=0, unit="kg")
-
-        backfill_deal_volume(global_apps, None)
-
-        deal.refresh_from_db()
-        self.assertEqual(deal.amount, Decimal("1234.56"))
-
-    def test_archive_page_shows_volume_and_unit(self):
-        ad, req, match = self._pair()
-        Deal.objects.create(match=match, amount=3000, volume=60, unit="kg")
-        self.client.force_login(self.seller)
-        resp = self.client.get(reverse("core:archive"))
-        self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "60")
-
-
-class DealReviewsAccessTests(TestCase):
-    """Отзывы сделки видны только участникам и администраторам."""
-
-    @classmethod
-    def setUpTestData(cls):
-        cls.seller = User.objects.create_user(
-            username="seller", email="seller@test.local", password="SellerPass123!"
-        )
-        cls.buyer = User.objects.create_user(
-            username="buyer", email="buyer@test.local", password="BuyerPass123!"
-        )
-        cls.outsider = User.objects.create_user(
-            username="outsider", email="outsider@test.local", password="OutsiderPass123!"
-        )
-        cls.admin = User.objects.create_superuser(
-            username="root", email="root@test.local", password="RootPass123!"
-        )
-        ad = Ad.objects.create(
-            seller=cls.seller,
-            product_name="Яблоки сорт Фуджи",
-            volume=100,
-            unit="kg",
-            price=50,
-            payment_method="cash",
-            contact="+375000000000",
-            status=AdStatus.PUBLISHED,
-        )
-        req = BuyRequest.objects.create(
-            buyer=cls.buyer,
-            product_name="Яблоки",
-            volume=60,
-            unit="kg",
-            price_min=40,
-            price_max=60,
-            payment_method="cash",
-            contact="+375000000001",
-            status=RequestStatus.ACTIVE,
-        )
-        match = Match.objects.create(ad=ad, request=req, status=MatchStatus.CONFIRMED)
-        cls.deal = Deal.objects.create(match=match, amount=3000, volume=60, unit="kg")
-        cls.url = reverse("deals:deal_reviews", args=[cls.deal.pk])
-
-    def test_participant_can_view(self):
-        self.client.force_login(self.seller)
-        resp = self.client.get(self.url)
-        self.assertEqual(resp.status_code, 200)
-
-    def test_other_participant_can_view(self):
-        self.client.force_login(self.buyer)
-        resp = self.client.get(self.url)
-        self.assertEqual(resp.status_code, 200)
-
-    def test_admin_can_view(self):
-        self.client.force_login(self.admin)
-        resp = self.client.get(self.url)
-        self.assertEqual(resp.status_code, 200)
-
-    def test_amount_is_formatted_locally(self):
-        self.client.force_login(self.seller)
-        resp = self.client.get(self.url)
-        self.assertContains(resp, money(self.deal.amount))
-        self.assertNotContains(resp, "3000.00 руб.")
-
-    def test_outsider_gets_403(self):
-        self.client.force_login(self.outsider)
-        resp = self.client.get(self.url)
-        self.assertEqual(resp.status_code, 403)
-
-    def test_outsider_cannot_create_review(self):
-        self.client.force_login(self.outsider)
-        resp = self.client.post(self.url, {"rating": 5, "comment": "ok"})
-        self.assertEqual(resp.status_code, 403)
-        self.assertEqual(Review.objects.count(), 0)
-
-    def test_participant_can_create_review(self):
-        self.client.force_login(self.seller)
-        resp = self.client.post(self.url, {"rating": 5, "comment": "Всё отлично"})
-        self.assertRedirects(resp, self.url)
-        review = Review.objects.get(deal=self.deal)
-        self.assertEqual(review.author, self.seller)
-        self.assertEqual(review.target, self.buyer)
-
 
 class ReviewComplaintTests(TestCase):
-    """Жалоба на отзыв — только POST, одна на пользователя, не повторяется."""
+    """Жалоба на отзыв — только POST, повторные жалобы дописываются."""
 
     def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
         self.author = User.objects.create_user(
             username="author", email="author@test.local", password="AuthorPass123!"
         )
@@ -220,22 +50,65 @@ class ReviewComplaintTests(TestCase):
         resp = self.client.post(self.url, {"reason": "Неправда"})
         self.assertEqual(resp.status_code, 403)
 
-    def test_report_once_then_blocked(self):
+    def test_repeated_report_appends_reason_and_creates_two_notifications(self):
         self.client.force_login(self.target)
         resp = self.client.post(self.url, {"reason": "Спам"})
         self.assertEqual(resp.status_code, 302)
         self.review.refresh_from_db()
         self.assertTrue(self.review.reported)
-        self.assertTrue(
-            Complaint.objects.filter(user=self.target, object_id=self.review.pk).exists()
-        )
+        self.assertEqual(self.review.report_reason, "Спам")
 
-        resp = self.client.post(self.url, {"reason": "Снова спам"})
+        moment = timezone.now() + timedelta(seconds=181)
+        with patch("django.utils.timezone.now", return_value=moment):
+            resp = self.client.post(self.url, {"reason": "Снова спам"})
         self.assertEqual(resp.status_code, 302)
+        self.review.refresh_from_db()
+        self.assertEqual(self.review.report_reason, "Спам\n— повторная жалоба: Снова спам")
         self.assertEqual(
             Complaint.objects.filter(user=self.target, object_id=self.review.pk).count(),
-            1,
+            2,
         )
+        self.assertEqual(
+            Notification.objects.filter(
+                notif_type=NotificationType.REVIEW_COMPLAINT_RECEIVED
+            ).count(),
+            2,
+        )
+
+    def test_three_complaints_are_accepted_and_fourth_is_rejected(self):
+        self.client.force_login(self.target)
+        base = timezone.now() - timedelta(seconds=900)
+        for index in range(3):
+            moment = base + timedelta(seconds=index * 181)
+            with patch("django.utils.timezone.now", return_value=moment):
+                resp = self.client.post(self.url, {"reason": f"Жалоба {index}"})
+            self.assertEqual(resp.status_code, 302)
+        self.assertEqual(Complaint.objects.filter(object_id=self.review.pk).count(), 3)
+
+        resp = self.client.post(self.url, {"reason": "Ещё одна"}, follow=True)
+        self.assertContains(
+            resp, "Вы уже отправили 3 жалобы на эту запись: больше отправлять нельзя"
+        )
+        self.assertEqual(Complaint.objects.filter(object_id=self.review.pk).count(), 3)
+
+    def test_complaint_before_cooldown_is_rejected_with_wait_time(self):
+        self.client.force_login(self.target)
+        self.client.post(self.url, {"reason": "Спам"})
+        with patch(
+            "django.utils.timezone.now", return_value=timezone.now() + timedelta(seconds=60)
+        ):
+            resp = self.client.post(self.url, {"reason": "Опять"}, follow=True)
+        self.assertContains(resp, "Следующую жалобу на эту запись можно отправить через 2 мин")
+        self.assertEqual(Complaint.objects.filter(object_id=self.review.pk).count(), 1)
+
+    def test_complaint_after_cooldown_is_accepted(self):
+        self.client.force_login(self.target)
+        moment = timezone.now() - timedelta(seconds=300)
+        with patch("django.utils.timezone.now", return_value=moment):
+            self.client.post(self.url, {"reason": "Спам"})
+        resp = self.client.post(self.url, {"reason": "Ещё через 5 минут"})
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(Complaint.objects.filter(object_id=self.review.pk).count(), 2)
 
 
 class ReportedReviewsPaginationTests(TestCase):
@@ -419,10 +292,12 @@ def _make_confirmed_deal(seller, buyer):
     return Deal.objects.create(match=match, amount=3000, volume=60, unit="kg")
 
 
-class ProfileReviewParticipantTests(TestCase):
-    """Отзыв на профиль — только участникам подтверждённой сделки, только POST."""
+class ProfileReviewLimitsTests(TestCase):
+    """Отзыв на профиль: любой вошедший, но только один на пару и с задержкой."""
 
     def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
         self.seller = User.objects.create_user(
             username="seller", email="seller@test.local", password="SellerPass123!"
         )
@@ -432,48 +307,111 @@ class ProfileReviewParticipantTests(TestCase):
         self.other = User.objects.create_user(
             username="other", email="other@test.local", password="OtherPass123!"
         )
-        _make_confirmed_deal(self.seller, self.buyer)
         self.url = reverse("deals:profile_review_create", args=[self.buyer.pk])
-
-    def tearDown(self):
-        from django.core.cache import cache
-
-        cache.clear()
 
     def test_get_returns_405(self):
         self.client.force_login(self.seller)
         resp = self.client.get(self.url)
         self.assertEqual(resp.status_code, 405)
 
-    def test_participant_can_leave_profile_review(self):
-        self.client.force_login(self.seller)
+    def test_any_authenticated_user_can_leave_profile_review(self):
+        self.client.force_login(self.other)
         resp = self.client.post(self.url, {"rating": 5, "comment": "Отличный покупатель"})
         self.assertRedirects(resp, reverse("accounts:public_profile", args=[self.buyer.pk]))
-        review = Review.objects.get(author=self.seller, target=self.buyer)
+        review = Review.objects.get(author=self.other, target=self.buyer)
         self.assertIsNone(review.deal)
 
-    def test_non_participant_cannot_leave_profile_review(self):
-        self.client.force_login(self.other)
-        resp = self.client.post(self.url, {"rating": 5, "comment": "Кто это?"})
-        self.assertRedirects(resp, reverse("accounts:public_profile", args=[self.buyer.pk]))
-        self.assertFalse(Review.objects.filter(target=self.buyer).exists())
+    def test_duplicate_review_is_rejected(self):
+        self.client.force_login(self.seller)
+        self.client.post(self.url, {"rating": 5, "comment": "Первый"})
+        resp = self.client.post(self.url, {"rating": 1, "comment": "Второй"}, follow=True)
+        self.assertContains(resp, "Вы уже оставили отзыв этому пользователю")
+        self.assertEqual(Review.objects.filter(author=self.seller, target=self.buyer).count(), 1)
+
+    def test_two_sequential_posts_create_only_one_review(self):
+        self.client.force_login(self.seller)
+        self.client.post(self.url, {"rating": 5, "comment": "Первый"})
+        self.client.post(self.url, {"rating": 4, "comment": "Повтор"})
+        self.assertEqual(Review.objects.filter(author=self.seller, target=self.buyer).count(), 1)
+
+    def test_duplicate_and_cooldown_messages_are_exact(self):
+        """Требование 12: обе защиты работают на одной паре автора/получателя."""
+        self.client.force_login(self.seller)
+        self.client.post(self.url, {"rating": 5, "comment": "Первый"})
+        resp = self.client.post(self.url, {"rating": 4, "comment": "Повтор"}, follow=True)
+        self.assertContains(
+            resp, "Вы уже оставили отзыв этому пользователю. Измените или удалите его"
+        )
+
+        review = Review.objects.get(author=self.seller, target=self.buyer)
+        self.client.post(reverse("deals:review_delete_own", args=[review.pk]))
+        resp = self.client.post(self.url, {"rating": 4, "comment": "Сразу"}, follow=True)
+        self.assertContains(resp, "Новый отзыв этому пользователю можно оставить через")
+        self.assertEqual(Review.objects.filter(author=self.seller, target=self.buyer).count(), 0)
 
     def test_self_review_forbidden(self):
         self.client.force_login(self.seller)
         url = reverse("deals:profile_review_create", args=[self.seller.pk])
-        resp = self.client.post(url, {"rating": 5, "comment": "Себе"})
-        self.assertRedirects(resp, reverse("accounts:public_profile", args=[self.seller.pk]))
+        resp = self.client.post(url, {"rating": 5, "comment": "Себе"}, follow=True)
+        self.assertContains(resp, "Нельзя оставить отзыв самому себе")
         self.assertFalse(Review.objects.filter(author=self.seller, target=self.seller).exists())
 
-    def test_invalid_rating_rejected(self):
+    def test_invalid_rating_and_long_comment_are_rejected(self):
         self.client.force_login(self.seller)
-        resp = self.client.post(self.url, {"rating": 9, "comment": "девять"})
-        self.assertRedirects(resp, reverse("accounts:public_profile", args=[self.buyer.pk]))
+        resp = self.client.post(self.url, {"rating": 9, "comment": "девять"}, follow=True)
+        self.assertContains(resp, "В поле «Оценка»")
+        resp = self.client.post(self.url, {"rating": 5, "comment": "x" * 1501}, follow=True)
+        self.assertContains(resp, "Поле «Комментарий»")
         self.assertFalse(Review.objects.filter(target=self.buyer).exists())
+
+    def test_blocked_and_inactive_targets_are_rejected(self):
+        blocked = User.objects.create_user(
+            username="blocked", email="blocked@test.local", password="BlockedPass123!"
+        )
+        blocked.is_blocked = True
+        blocked.save(update_fields=["is_blocked"])
+        inactive = User.objects.create_user(
+            username="inactive",
+            email="inactive@test.local",
+            password="InactivePass123!",
+            is_active=False,
+        )
+        self.client.force_login(self.seller)
+        url = reverse("deals:profile_review_create", args=[blocked.pk])
+        resp = self.client.post(url, {"rating": 5, "comment": "Отзыв"}, follow=True)
+        self.assertContains(resp, "Нельзя оставить отзыв заблокированному")
+
+        # Неактивный профиль виден только администратору, поэтому проверяем
+        # отказ на этом профиле от лица администратора.
+        admin = User.objects.create_superuser(
+            username="rev_admin", email="rev_admin@test.local", password="AdminPass123!"
+        )
+        self.client.force_login(admin)
+        url = reverse("deals:profile_review_create", args=[inactive.pk])
+        resp = self.client.post(url, {"rating": 5, "comment": "Отзыв"}, follow=True)
+        self.assertContains(resp, "Нельзя оставить отзыв заблокированному")
+        self.assertFalse(Review.objects.filter(author=self.seller).exists())
+        self.assertFalse(Review.objects.filter(author=admin).exists())
+
+    def test_cooldown_after_delete_and_after_three_minutes(self):
+        self.client.force_login(self.seller)
+        self.client.post(self.url, {"rating": 5, "comment": "Первый"})
+        review = Review.objects.get(author=self.seller, target=self.buyer)
+        self.client.post(reverse("deals:review_delete_own", args=[review.pk]))
+
+        resp = self.client.post(self.url, {"rating": 5, "comment": "Сразу"}, follow=True)
+        self.assertContains(resp, "Новый отзыв этому пользователю можно оставить через")
+        self.assertEqual(Review.objects.filter(author=self.seller, target=self.buyer).count(), 0)
+
+        future = timezone.now() + timedelta(seconds=181)
+        with patch("django.utils.timezone.now", return_value=future):
+            resp = self.client.post(self.url, {"rating": 4, "comment": "Через 3 минуты"})
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(Review.objects.filter(author=self.seller, target=self.buyer).count(), 1)
 
 
 class ReviewUniqueIndexTests(TestCase):
-    """Одна сделка — не более одного отзыва от автора; отзывы без сделки — сколько угодно."""
+    """Старые данные не трогаются: БД по-прежнему ограничивает отзывы по сделке."""
 
     def test_duplicate_review_for_same_deal_rejected(self):
         seller = User.objects.create_user(
@@ -489,7 +427,7 @@ class ReviewUniqueIndexTests(TestCase):
                 deal=deal, author=seller, target=buyer, rating=1, comment="Повтор"
             )
 
-    def test_multiple_profile_reviews_without_deal_allowed(self):
+    def test_old_duplicate_profile_reviews_are_kept(self):
         author = User.objects.create_user(
             username="author", email="author@test.local", password="AuthorPass123!"
         )
@@ -504,8 +442,8 @@ class ReviewUniqueIndexTests(TestCase):
 class ReviewOwnershipTests(TestCase):
     """
     Чужой отзыв нельзя править, удалять или жаловаться на него; удаление
-    администратором доступно только по POST; отзыв на профиль доступен
-    только участнику подтверждённой сделки.
+    администратором доступно только по POST; отзыв на профиль может оставить
+    любой вошедший пользователь, кроме владельца профиля.
     """
 
     @classmethod
@@ -670,16 +608,16 @@ class ReviewOwnershipTests(TestCase):
         self.assertEqual(resp.status_code, 302)
         self.assertIn(reverse("accounts:login"), resp["Location"])
 
-    def test_user_without_deal_cannot_leave_review(self):
+    def test_user_without_deal_can_leave_review(self):
         self.client.force_login(self.stranger)
         resp = self.client.post(
             reverse("deals:profile_review_create", args=[self.seller.pk]),
-            {"rating": 1, "comment": "не по сделке"},
+            {"rating": 1, "comment": "без сделки"},
         )
         self.assertEqual(resp.status_code, 302)
-        self.assertFalse(Review.objects.filter(author=self.stranger).exists())
+        self.assertTrue(Review.objects.filter(author=self.stranger, target=self.seller).exists())
 
-    def test_deal_participants_can_leave_review(self):
+    def test_other_user_can_leave_review(self):
         self.client.force_login(self.seller)
         resp = self.client.post(
             reverse("deals:profile_review_create", args=[self.buyer.pk]),

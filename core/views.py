@@ -6,8 +6,8 @@ home_view      — Экран 1 из вайрфреймов (ЛР21 / LABA_21.ht
                  на список предложений или запросов с применёнными
                  GET-параметрами фильтра.
 archive_view   — «Архив» (пункт навигации Экрана 1): архивные объявления,
-                 запросы и сделки текущего пользователя (диаграмма
-                 состояний ЛР15: Опубликовано -> Сделка -> В архиве).
+                 и запросы текущего пользователя. Сделки больше не создаются,
+                  старые строки Deal в интерфейсе не показываются.
 admin_dashboard_view — единая панель администратора: модерация
                   объявлений/запросов и управление учётными записями
                   (ТЗ ЛР2-3, п.1.1.1 «для администратора»).
@@ -23,7 +23,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
 from django.db import DatabaseError, connection
 from django.db.models import Count, Q
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
@@ -41,24 +41,55 @@ from buyrequests.models import BuyRequest, FavoriteRequest, RequestStatus
 from core.audit import log_action
 from core.choices import PaymentMethod
 from core.formatting import day, money, price_range, volume
+from core.limits import MATCHES_STATUS, TEXT_MAX, check_text, validate_search
 from core.models import AuditLog
 from core.safety import is_my_list_path, safe_next, safe_referer
-from deals.models import Deal, Review
+from deals.models import Review
 from notifications.models import Notification
 
 
 class PageSizeMixin:
-    """Миксин: пагинация из GET-параметра page_size."""
+    """Миксин: пагинация из GET-параметра page_size с понятной ошибкой."""
 
     PAGE_SIZES = (10, 20, 50)
     DEFAULT_PAGE_SIZE = 10
+    PAGE_SIZE_ERROR = "Допустимые значения страницы: 10, 20, 50"
 
     def get_page_size(self):
+        self.page_size_error = ""
+        raw = self.request.GET.get("page_size")
+        if raw in (None, ""):
+            return self.DEFAULT_PAGE_SIZE
         try:
-            size = int(self.request.GET.get("page_size", self.DEFAULT_PAGE_SIZE))
+            size = int(raw)
         except (TypeError, ValueError):
-            size = self.DEFAULT_PAGE_SIZE
-        return size if size in self.PAGE_SIZES else self.DEFAULT_PAGE_SIZE
+            self.page_size_error = self.PAGE_SIZE_ERROR
+            return self.DEFAULT_PAGE_SIZE
+        if size not in self.PAGE_SIZES:
+            self.page_size_error = self.PAGE_SIZE_ERROR
+            return self.DEFAULT_PAGE_SIZE
+        return size
+
+    def _sanitize_page(self):
+        self.page_error = ""
+        raw = self.request.GET.get("page")
+        if raw in (None, ""):
+            return
+        try:
+            valid = int(raw) > 0
+        except (TypeError, ValueError):
+            valid = False
+        if valid:
+            return
+        self.page_error = "Некорректный номер страницы. Показана первая страница"
+        params = self.request.GET.copy()
+        params["page"] = "1"
+        self.request.GET = params
+
+    def paginate_queryset(self, queryset, page_size=None):
+        self.get_page_size()
+        self._sanitize_page()
+        return super().paginate_queryset(queryset, page_size)
 
     def get_paginate_by(self, queryset):
         return self.get_page_size()
@@ -68,6 +99,8 @@ class PageSizeMixin:
         ctx.setdefault("page_size", self.get_page_size())
         ctx.setdefault("page_sizes", self.PAGE_SIZES)
         ctx.setdefault("min_page_size", self.PAGE_SIZES[0])
+        ctx.setdefault("page_size_error", getattr(self, "page_size_error", ""))
+        ctx.setdefault("page_error", getattr(self, "page_error", ""))
         page_obj = ctx.get("page_obj")
         if page_obj is not None:
             ctx["page_window"] = page_window(page_obj.number, page_obj.paginator.num_pages)
@@ -142,6 +175,12 @@ class FilterListView(PageSizeMixin, ListView):
         """Применить фильтры из формы к queryset. Переопределяется в подклассе."""
         return qs
 
+    def _status_choices(self):
+        """Допустимые вкладки «Мои»: статусы модели и псевдостатус совпадений."""
+        choices = dict(self.status_choices.choices) if self.status_choices else {}
+        choices[MATCHES_STATUS] = "Совпадения"
+        return choices
+
     def get_queryset(self):
         self.show_mine = self.mine_only or self.request.GET.get("mine") == "1"
         qs = self._get_mine_qs() if self.show_mine else self._get_public_qs()
@@ -159,7 +198,10 @@ class FilterListView(PageSizeMixin, ListView):
                 qs = qs.order_by(*ordering)
         if self.show_mine and self.status_choices:
             status_filter = self.request.GET.get("status", self.default_status)
-            if status_filter in dict(self.status_choices.choices):
+            if status_filter == MATCHES_STATUS:
+                qs = qs.filter(status=self.public_status, matches_count__gt=0)
+                qs = qs.order_by("-matches_count", *(self.model._meta.ordering or []))
+            elif status_filter in self._status_choices():
                 qs = qs.filter(status=status_filter)
             self.status_filter = status_filter
         qs = self._apply_filters(qs)
@@ -169,6 +211,7 @@ class FilterListView(PageSizeMixin, ListView):
         ctx = super().get_context_data(**kwargs)
         ctx["mine"] = getattr(self, "show_mine", False)
         ctx["status_filter"] = getattr(self, "status_filter", self.default_status)
+        ctx["active_status"] = self.default_status
         if self.filter_form_class is not None:
             form = getattr(self, "filter_form", self.filter_form_class())
             ctx["filter_form"] = form
@@ -190,12 +233,13 @@ class FilterListView(PageSizeMixin, ListView):
 class VisibleDetailViewMixin:
     """DetailView, показывающий опубликованный объект всем, а свой — владельцу.
 
-    Наследники задают public_status (статус для публичного показа) и
-    owner_field («seller»/«buyer»).
+    Наследники задают public_status (статус для публичного показа),
+    owner_field («seller»/«buyer») и not_found_kind для страницы 404.
     """
 
     public_status = ""
     owner_field = ""
+    not_found_kind = "объявления"
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -203,6 +247,19 @@ class VisibleDetailViewMixin:
         if user.is_authenticated:
             return qs.filter(Q(status=self.public_status) | Q(**{self.owner_field: user}))
         return qs.filter(status=self.public_status)
+
+    def get(self, request, *args, **kwargs):
+        # Своя страница «не существует» работает и при DEBUG=True: Http404
+        # перехватывается здесь, до технической страницы Django.
+        try:
+            return super().get(request, *args, **kwargs)
+        except Http404:
+            return render(
+                request,
+                "core/object_not_found.html",
+                {"kind": self.not_found_kind},
+                status=404,
+            )
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -277,6 +334,32 @@ class RequireFirstNameMixin:
         return response
 
 
+class RequestFormKwargsMixin:
+    """Передаёт request в форму, чтобы она работала с сессией загрузок."""
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["request"] = self.request
+        return kwargs
+
+
+class IdempotentDeleteMixin:
+    """Повторный POST по уже удалённой записи даёт 302, а не 404.
+
+    Нужен первым в bases представлений удаления: проверка идёт до миксинов
+    прав доступа, которые иначе поднимут Http404 в test_func().
+    """
+
+    already_deleted_message = "Запись уже удалена."
+
+    def dispatch(self, request, *args, **kwargs):
+        if request.method == "POST" and kwargs.get("pk") is not None:
+            if not self.model.objects.filter(pk=kwargs["pk"]).exists():
+                messages.info(request, self.already_deleted_message)
+                return redirect(reverse(self.fallback_url))
+        return super().dispatch(request, *args, **kwargs)
+
+
 class SafeNextDeleteViewMixin:
     """DeleteView с безопасным `next` и сообщением об удалении.
 
@@ -328,10 +411,10 @@ def toggle_favorite(request, pk, *, model, status, favorite_model, field, list_u
     obj = get_object_or_404(model, pk=pk, status=status)
     fav, created = favorite_model.objects.get_or_create(user=request.user, **{field: obj})
     if created:
-        messages.success(request, "Добавлено в избранное.", extra_tags="toast")
+        messages.success(request, "Добавлено в избранное.")
     else:
         fav.delete()
-        messages.info(request, "Убрано из избранного.", extra_tags="toast")
+        messages.info(request, "Убрано из избранного.")
     return redirect(safe_referer(request, list_url_name))
 
 
@@ -353,12 +436,20 @@ def admin_delete_view(
     notification_text — шаблон строки уведомления с полями {name} и {reason}
     (тексты у объявления и запроса отличаются родом существительного).
     """
-    obj = get_object_or_404(model, pk=pk)
     if request.method != "POST":
+        # GET несуществующей записи остаётся привычной 404-страницей.
+        get_object_or_404(model, pk=pk)
+        return redirect(list_url_name)
+    obj = model.objects.filter(pk=pk).first()
+    if obj is None:
+        # Повторная отправка формы после успешного удаления: объект уже
+        # удалён, но пользователю нужен понятный редирект, а не 404.
+        messages.info(request, "Запись уже удалена.")
         return redirect(list_url_name)
     reason = request.POST.get("reason", "").strip()
-    if not reason:
-        messages.error(request, "Укажите причину удаления.")
+    error = check_text(reason, "Причина", TEXT_MAX)
+    if error:
+        messages.error(request, error if reason else "Укажите причину удаления.")
         return redirect(safe_referer(request, list_url_name))
     owner = getattr(obj, owner_field)
     product_name = obj.product_name
@@ -385,21 +476,25 @@ def admin_delete_view(
 
 
 def home_view(request):
+    search_error = ""
     if request.GET.get("q_submit"):
-        search_type = request.GET.get("search_type", "ads")
-        target = "ads:list" if search_type == "ads" else "buyrequests:list"
-        params = {
-            key: request.GET[key]
-            for key in ("product", "price_from", "price_to", "payment_method")
-            if request.GET.get(key)
-        }
-        url = reverse(target)
-        if params:
-            url += "?" + urlencode(params)
-        return redirect(url)
+        search_error = validate_search(request.GET.get("product", ""))
+        if not search_error:
+            search_type = request.GET.get("search_type", "ads")
+            target = "ads:list" if search_type == "ads" else "buyrequests:list"
+            params = {
+                key: request.GET[key]
+                for key in ("product", "price_from", "price_to", "payment_method")
+                if request.GET.get(key)
+            }
+            url = reverse(target)
+            if params:
+                url += "?" + urlencode(params)
+            return redirect(url)
 
     context = {
         "payment_methods": PaymentMethod.choices,
+        "search_error": search_error,
     }
     return render(request, "core/home.html", context)
 
@@ -592,78 +687,47 @@ def _archive_section(title, url_name, url_label, columns, rows, empty, **cards):
 @login_required
 def archive_view(request):
     """
-    «Архив» — архивные объявления, запросы и завершённые сделки.
+    «Архив» — архивные объявления и запросы текущего пользователя.
 
-    Таблицы почти совпадали, различаясь лишь выводом цены, поэтому
-    представление собирает единообразные секции (заголовок + колонки +
-    готовые строки), а шаблон рисует их одним циклом.
+    Сделки убраны из интерфейса: старые строки Deal остаются только в базе.
+    Представление собирает единообразные секции (заголовок + карточки),
+    а шаблон рисует их одним циклом.
     """
     user = request.user
-    sections = []
-    if not user.is_admin_role:
-        archived_ads = list(
-            Ad.objects.filter(seller=user, status=AdStatus.ARCHIVED).select_related("seller")
-        )
-        sections.append(
-            _archive_section(
-                "Мои архивные предложения",
-                "ads:list",
-                "Все объявления",
-                (),
-                (),
-                "Архив объявлений пуст.",
-                objects=archived_ads,
-                card_mode="archive",
-                kind="ad",
-                detail_name="ads:detail",
-                archive_toggle_name="ads:archive",
-            )
-        )
-        archived_requests = list(
-            BuyRequest.objects.filter(buyer=user, status=RequestStatus.ARCHIVED).select_related(
-                "buyer"
-            )
-        )
-        sections.append(
-            _archive_section(
-                "Мои архивные запросы",
-                "buyrequests:list",
-                "Все запросы",
-                (),
-                (),
-                "Архив запросов пуст.",
-                objects=archived_requests,
-                card_mode="archive",
-                kind="request",
-                detail_name="buyrequests:detail",
-                archive_toggle_name="buyrequests:archive",
-            )
-        )
-    deals = (
-        Deal.objects.filter(Q(match__ad__seller=user) | Q(match__request__buyer=user))
-        .distinct()
-        .select_related("match__ad__seller", "match__request__buyer")
+    archived_ads = list(
+        Ad.objects.filter(seller=user, status=AdStatus.ARCHIVED).select_related("seller")
     )
-    sections.append(
+    archived_requests = list(
+        BuyRequest.objects.filter(buyer=user, status=RequestStatus.ARCHIVED).select_related("buyer")
+    )
+    sections = [
         _archive_section(
-            "Завершённые сделки",
-            "matching:list",
-            "Мои совпадения",
-            ("Товар", "Продавец", "Покупатель", "Объём", "Сумма", "Дата"),
-            [
-                (
-                    deal.match.ad.product_name,
-                    deal.match.ad.seller.email,
-                    deal.match.request.buyer.email,
-                    volume(deal.volume, deal.get_unit_display()),
-                    money(deal.amount),
-                    day(deal.created_at),
-                )
-                for deal in deals
-            ],
-            "Сделок пока нет.",
-        )
-    )
+            "Мои архивные предложения",
+            "ads:list",
+            "Все объявления",
+            (),
+            (),
+            "Архив объявлений пуст.",
+            objects=archived_ads,
+            card_mode="archive",
+            kind="ad",
+            detail_name="ads:detail",
+            archive_toggle_name="ads:archive",
+        ),
+        _archive_section(
+            "Мои архивные запросы",
+            "buyrequests:list",
+            "Все запросы",
+            (),
+            (),
+            "Архив запросов пуст.",
+            objects=archived_requests,
+            card_mode="archive",
+            kind="request",
+            detail_name="buyrequests:detail",
+            archive_toggle_name="buyrequests:archive",
+        ),
+    ]
     return render(request, "core/archive.html", {"sections": sections})
 
 
@@ -748,12 +812,14 @@ class AuditLogListView(AdminRequiredMixin, PageSizeMixin, ListView):
         if self.action:
             qs = qs.filter(action=self.action)
         self.actor_q = self.request.GET.get("actor", "").strip()
-        if self.actor_q:
+        self.actor_error = check_text(self.actor_q, "Кто", 100, required_message="")
+        if self.actor_q and not self.actor_error:
             qs = qs.filter(
                 Q(actor__email__icontains=self.actor_q) | Q(actor__username__icontains=self.actor_q)
             )
         self.target_q = self.request.GET.get("target", "").strip()
-        if self.target_q:
+        self.target_error = check_text(self.target_q, "Цель", 64, required_message="")
+        if self.target_q and not self.target_error:
             qs = qs.filter(
                 Q(target_type__icontains=self.target_q)
                 | Q(target_id__in=[value for value in [self.target_q] if value.isdigit()])
@@ -782,6 +848,7 @@ class AuditLogListView(AdminRequiredMixin, PageSizeMixin, ListView):
                 "label": "Кто (email или логин)",
                 "col": "col-md-3",
                 "value": ctx["actor_q"],
+                "error": getattr(self, "actor_error", ""),
                 "maxlength": 100,
             },
             {
@@ -789,6 +856,7 @@ class AuditLogListView(AdminRequiredMixin, PageSizeMixin, ListView):
                 "label": "Объект",
                 "col": "col-md-3",
                 "value": ctx["target_q"],
+                "error": getattr(self, "target_error", ""),
                 "placeholder": "например ads.ad или 12",
                 "maxlength": 64,
             },

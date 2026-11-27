@@ -2,5 +2,5 @@
 Тело модалки правки отзыва: звёздный ввод и комментарий. Контекст: review.
 {% endcomment %}
 {% include "partials/star_input.html" with prefix="editStar" key=review.pk rating=review.rating %}
-<textarea name="comment" class="form-control" rows="3"
+<textarea name="comment" class="form-control" rows="3" maxlength="1500"
           placeholder="Комментарий (необязательно)">{{ review.comment }}</textarea>

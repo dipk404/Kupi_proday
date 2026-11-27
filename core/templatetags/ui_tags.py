@@ -5,8 +5,7 @@ core/templatetags/ui_tags.py
 
 Раньше цвета статусов были размазаны по шаблонам: словарь жил в
 partials/status_badge.html, а ещё в шести местах те же статусы были
-написаны руками. Из-за этого один и тот же статус выглядел по-разному
-(«Сделка подтверждена» была зелёной в списке и серой на странице пары),
+написаны руками. Из-за этого один и тот же статус выглядел по-разному,
 а два статуса вообще не имели цвета и молча уезжали в чёрный.
 
 Теперь цвет — это функция от значения состояния, а не от места в разметке.
@@ -32,13 +31,11 @@ STATUS_BADGE_CLASSES = {
     "active": "text-bg-success",
     "rejected": "text-bg-danger",
     "archived": "text-bg-secondary",
-    # сопоставления
+    # сопоставления; confirmed/declined остаются только в старых данных
     "found": "text-bg-primary",
     "notified": "text-bg-info",
-    "confirmed": "text-bg-success",
+    "confirmed": "text-bg-secondary",
     "declined": "text-bg-secondary",
-    # сделки
-    "registered": "text-bg-primary",
     # аккаунты
     "blocked": "text-bg-danger",
     "banned": "text-bg-warning",
@@ -75,6 +72,18 @@ def status_class(status):
 
 
 @register.filter
+def match_status_display(match):
+    """Старые статусы сделки показываются нейтрально, без действий."""
+    status = getattr(match, "status", match)
+    if status in {"confirmed", "declined"}:
+        return "Архивная пара"
+    display = getattr(match, "get_status_display", None)
+    if display is not None:
+        return display()
+    return str(status or "")
+
+
+@register.filter
 def percentage_tone(value):
     """Цвет Bootstrap (success/warning/danger) для процента совпадения."""
     try:
@@ -95,19 +104,19 @@ def percentage_class(value):
 
 @register.simple_tag
 def money(value):
-    """«80,00 руб.» — та же сумма, что в архиве, избранном и на карточке."""
+    """«80 руб.» — та же сумма, что в архиве, избранном и на карточке."""
     return formatting.money(value)
 
 
 @register.simple_tag
 def price_range(minimum, maximum):
-    """«70,00–90,00 руб.» — диапазон приемлемой цены запроса."""
+    """«70–90 руб.» — диапазон приемлемой цены запроса."""
     return formatting.price_range(minimum, maximum)
 
 
 @register.simple_tag
 def volume(value, unit_label=None):
-    """«500,000 кг» — локализованный объём с единицей измерения."""
+    """«500 кг» — локализованный объём без незначащих нулей."""
     return formatting.volume(value, unit_label)
 
 

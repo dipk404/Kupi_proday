@@ -104,7 +104,7 @@ form {
   font-weight: 700;
 }
 
-/* Плашка «Запрос» в левом верхнем углу фото. */
+/* Плашка «Предложение» на фото и «Запрос» в верхней строке карточки. */
 .listing-card-badge {
   position: absolute;
   top: 0.5rem;
@@ -112,6 +112,31 @@ form {
   z-index: 2;
   background-color: rgba(255, 255, 255, 0.9);
   color: #212529;
+}
+
+.listing-card-badge-ad {
+  background-color: rgba(13, 110, 253, 0.92);
+  color: #fff;
+}
+
+.listing-card-text-only .listing-card-badge {
+  position: static;
+  flex: 0 0 auto;
+}
+
+.listing-card-top {
+  min-height: 3rem;
+}
+
+.listing-card-title {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  padding-right: 2.5rem;
+}
+
+.card-favorite.card-favorite-inline {
+  position: static;
+  margin: 0;
 }
 
 /* Положение звезды «в избранное» поверх фото задаётся одной строкой:
@@ -423,6 +448,67 @@ form {
   font-size: 0.95rem;
 }
 
+/* Уровень сообщения меняет только цвет левой полоски. */
+.toast-level-success {
+  border-left: 0.35rem solid #198754;
+}
+
+.toast-level-info {
+  border-left: 0.35rem solid #0dcaf0;
+}
+
+.toast-level-warning {
+  border-left: 0.35rem solid #ffc107;
+}
+
+.toast-level-error {
+  border-left: 0.35rem solid #dc3545;
+}
+
+/* Уведомления об избранном: правый нижний угол, тосты растут вверх. */
+.toast-container-bottom {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 0.5rem;
+  top: auto;
+  right: 1.5rem;
+  bottom: 1.5rem;
+}
+
+.toast-container-bottom .favorite-toast {
+  min-width: 22rem;
+  transform: translateY(1rem);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.toast-container-bottom .favorite-toast.show {
+  transform: translateY(0);
+}
+
+.toast-container-bottom .favorite-toast .toast-body {
+  padding: 1rem 1.25rem;
+  font-size: 1.1rem;
+}
+
+.toast-container-bottom .favorite-toast .btn-close {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+@media (max-width: 575.98px) {
+  .toast-container-bottom {
+    right: 1rem;
+    bottom: 1rem;
+    left: 1rem;
+  }
+
+  .toast-container-bottom .favorite-toast {
+    width: 100%;
+    min-width: 0;
+    max-width: 90vw;
+  }
+}
+
 /* Компактная шапка блока фильтров. */
 .filters-title {
   margin-bottom: 0;
@@ -434,4 +520,17 @@ form {
 
 [data-filters-body].show {
   margin-top: 1rem;
+}
+
+.char-counter {
+  display: block;
+  margin-top: 0.25rem;
+  color: #6c757d;
+  font-size: 0.8rem;
+  text-align: right;
+}
+
+.char-counter-over {
+  color: #dc3545;
+  font-weight: 600;
 }

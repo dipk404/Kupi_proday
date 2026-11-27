@@ -30,6 +30,7 @@ from accounts.models import BannedContact, User
 from ads.models import Ad, AdStatus, FavoriteAd
 from buyrequests.models import BuyRequest, FavoriteRequest, RequestStatus
 from core.audit import log_action
+from core.formatting import money, price_range, volume
 from core.models import AuditLog
 from core.templatetags.ui_tags import (
     FALLBACK_BADGE_CLASS,
@@ -47,7 +48,7 @@ from core.units import (
     to_base,
 )
 from core.views import detail_specs, page_window
-from deals.models import Deal, DealStatus
+from deals.models import Review
 from matching.models import Match, MatchStatus
 from notifications.models import Notification, NotificationType
 
@@ -155,6 +156,74 @@ class MatchesCountInMineListsTests(TestCase):
         self.assertEqual(next(o for o in objects if o.pk == second_ad.pk).matches_count, 0)
 
 
+class MatchesTabTests(TestCase):
+    """Вкладка «Совпадения»: псевдостатус между «Активные» и «На модерации»."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.seller = User.objects.create_user(
+            username="tab_seller", email="tab_seller@test.local", password="SellerPass123!"
+        )
+        cls.buyer = User.objects.create_user(
+            username="tab_buyer", email="tab_buyer@test.local", password="BuyerPass123!"
+        )
+        cls.matched_ad = make_ad(cls.seller, name="Яблоки")
+        cls.other_ad = make_ad(cls.seller, name="Груши")
+        cls.archived_ad = make_ad(cls.seller, name="Арбуз", status=AdStatus.ARCHIVED)
+        cls.buy_request = make_request(cls.buyer)
+        cls.match = Match.objects.create(
+            ad=cls.matched_ad,
+            request=cls.buy_request,
+            match_percentage=100,
+            status=MatchStatus.FOUND,
+        )
+        Match.objects.create(
+            ad=cls.archived_ad,
+            request=cls.buy_request,
+            match_percentage=100,
+            status=MatchStatus.FOUND,
+        )
+
+    def test_tabs_are_in_required_order(self):
+        self.client.force_login(self.seller)
+        for url in (reverse("ads:my_ads"), reverse("buyrequests:my_requests")):
+            with self.subTest(url=url):
+                resp = self.client.get(url)
+                html = resp.content.decode()
+                labels = ["Активные", "Совпадения", "На модерации", "Отклонённые", "В архиве"]
+                positions = [html.index(label) for label in labels]
+                self.assertEqual(positions, sorted(positions))
+                self.assertContains(resp, 'href="?mine=1&status=matches"')
+
+    def test_matches_tab_shows_only_public_records_with_pairs(self):
+        self.client.force_login(self.seller)
+        resp = self.client.get(reverse("ads:my_ads"), {"mine": "1", "status": "matches"})
+        self.assertEqual([obj.pk for obj in resp.context["ads"]], [self.matched_ad.pk])
+        self.assertContains(resp, f'href="{reverse("matching:list")}?ad={self.matched_ad.pk}"')
+        self.assertContains(resp, "Совпадений: 1")
+
+    def test_matches_tab_for_requests(self):
+        self.client.force_login(self.buyer)
+        resp = self.client.get(
+            reverse("buyrequests:my_requests"), {"mine": "1", "status": "matches"}
+        )
+        self.assertEqual([obj.pk for obj in resp.context["requests"]], [self.buy_request.pk])
+        self.assertContains(
+            resp, f'href="{reverse("matching:list")}?request={self.buy_request.pk}"'
+        )
+
+    def test_matches_tab_is_remembered(self):
+        self.client.force_login(self.seller)
+        self.client.get(reverse("ads:my_ads"), {"mine": "1", "status": "matches"})
+        self.assertIn("status=matches", self.client.session["last_my_list:ads"])
+
+    def test_profile_menu_has_no_matches_item(self):
+        self.client.force_login(self.seller)
+        resp = self.client.get(reverse("core:archive"))
+        self.assertNotContains(resp, f'href="{reverse("matching:list")}"')
+        self.assertEqual(resp.status_code, 200)
+
+
 class ListQueryCountTests(TestCase):
     """Число SELECT-запросов на страницах-списках не растёт вместе с числом строк.
 
@@ -199,8 +268,6 @@ class ListQueryCountTests(TestCase):
                 status=MatchStatus.FOUND,
             )
             first_match = first_match or match
-            if i % 4 == 0:
-                Deal.objects.create(match=match, amount=1000, volume=50, unit="kg")
         for i in range(12):
             Notification.objects.create(
                 user=cls.trader,
@@ -247,7 +314,7 @@ class ListQueryCountTests(TestCase):
         self.assertEqual(self._selects(reverse("ads:moderation"), self.admin), 5)
 
     def test_archive_query_count(self):
-        self.assertEqual(self._selects(reverse("core:archive"), self.trader), 6)
+        self.assertEqual(self._selects(reverse("core:archive"), self.trader), 5)
 
     def test_user_list_query_count(self):
         self.assertEqual(self._selects(reverse("accounts:user_list"), self.admin), 5)
@@ -413,11 +480,14 @@ class AuditLogTests(TestCase):
         self.client.force_login(self.user)
         self.assertEqual(self.client.get(self.url).status_code, 403)
 
-    def test_dashboard_links_to_audit_log(self):
+    def test_dashboard_card_links_to_audit_log_without_button(self):
         self.client.force_login(self.admin)
         resp = self.client.get(reverse("core:admin_dashboard"))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, f'href="{self.url}"')
+        self.assertContains(resp, "действий в журнале за сегодня")
+        self.assertNotContains(resp, "Журнал действий</a>")
+        self.assertNotContains(resp, "кто, что и с каким объектом сделал")
 
     def test_page_paginates(self):
         request = RequestFactory().post("/")
@@ -607,7 +677,6 @@ class UiTagsTests(SimpleTestCase):
             *(choice.value for choice in AdStatus),
             *(choice.value for choice in RequestStatus),
             *(choice.value for choice in MatchStatus),
-            *(choice.value for choice in DealStatus),
         }
         for status in statuses:
             with self.subTest(status=status):
@@ -620,8 +689,9 @@ class UiTagsTests(SimpleTestCase):
         self.assertEqual(status_class("archived"), "text-bg-secondary")
         self.assertEqual(status_class("found"), "text-bg-primary")
         self.assertEqual(status_class("notified"), "text-bg-info")
-        self.assertEqual(status_class("confirmed"), "text-bg-success")
-        self.assertEqual(status_class("registered"), "text-bg-primary")
+        # Старые статусы пар выглядят нейтрально, без «зелёной сделки».
+        self.assertEqual(status_class("confirmed"), "text-bg-secondary")
+        self.assertEqual(status_class("declined"), "text-bg-secondary")
 
     def test_unknown_status_falls_back_to_neutral(self):
         self.assertEqual(status_class("что-то новое"), FALLBACK_BADGE_CLASS)
@@ -950,22 +1020,15 @@ class SectionHeadingPartialTests(TestCase):
 
 
 class ArchiveSectionsTests(TestCase):
-    """Архив собирается из однотипных секций, шаблон рисует их одним циклом."""
+    """Архив собирается из двух однотипных секций, шаблон рисует их одним циклом."""
 
     @classmethod
     def setUpTestData(cls):
         cls.trader = User.objects.create_user(
             username="arch_trader", email="arch_trader@test.local", password="ArchTrader123!"
         )
-        ad = make_ad(cls.trader, name="Яблоки", status=AdStatus.ARCHIVED)
-        buy_request = make_request(cls.trader, name="Груша", status=RequestStatus.ARCHIVED)
-        match = Match.objects.create(
-            ad=ad,
-            request=buy_request,
-            match_percentage=100,
-            status=MatchStatus.CONFIRMED,
-        )
-        Deal.objects.create(match=match, amount=Decimal("99.50"), volume=Decimal("50"), unit="kg")
+        make_ad(cls.trader, name="Яблоки", status=AdStatus.ARCHIVED)
+        make_request(cls.trader, name="Груша", status=RequestStatus.ARCHIVED)
 
     def setUp(self):
         self.client.force_login(self.trader)
@@ -975,19 +1038,15 @@ class ArchiveSectionsTests(TestCase):
         sections = resp.context["sections"]
         self.assertEqual(
             [section["title"] for section in sections],
-            ["Мои архивные предложения", "Мои архивные запросы", "Завершённые сделки"],
+            ["Мои архивные предложения", "Мои архивные запросы"],
         )
-        for section in sections[:2]:
+        for section in sections:
             with self.subTest(title=section["title"]):
                 self.assertEqual(section["card_mode"], "archive")
                 self.assertEqual(section["count"], len(section["objects"]))
                 self.assertTrue(section["detail_name"])
                 self.assertTrue(section["archive_toggle_name"])
                 self.assertTrue(section["url"])
-        deals = sections[2]
-        self.assertNotIn("card_mode", deals)
-        self.assertEqual(deals["count"], len(deals["rows"]))
-        self.assertEqual(len(deals["columns"]), len(deals["rows"][0]))
 
     def test_archived_sections_use_cards_with_return_button(self):
         resp = self.client.get(reverse("core:archive"))
@@ -999,10 +1058,15 @@ class ArchiveSectionsTests(TestCase):
 
     def test_rows_are_preformatted_and_localized(self):
         resp = self.client.get(reverse("core:archive"))
-        self.assertContains(resp, "500,000 кг")
-        self.assertContains(resp, "80,00 руб.")
-        self.assertContains(resp, "70,00–90,00 руб.")
-        self.assertContains(resp, "99,50 руб.")
+        self.assertContains(resp, "500 кг")
+        self.assertContains(resp, "80 руб.")
+        self.assertContains(resp, "70–90 руб.")
+
+    def test_no_deal_section_in_archive(self):
+        resp = self.client.get(reverse("core:archive"))
+        self.assertNotContains(resp, "Завершённые сделки")
+        self.assertNotContains(resp, "Сделок пока нет.")
+        self.assertEqual(len(resp.context["sections"]), 2)
 
     def test_each_section_has_its_own_empty_state(self):
         empty = User.objects.create_user(
@@ -1012,17 +1076,16 @@ class ArchiveSectionsTests(TestCase):
         resp = self.client.get(reverse("core:archive"))
         self.assertContains(resp, "Архив объявлений пуст.")
         self.assertContains(resp, "Архив запросов пуст.")
-        self.assertContains(resp, "Сделок пока нет.")
-        self.assertEqual([section["count"] for section in resp.context["sections"]], [0, 0, 0])
+        self.assertEqual([section["count"] for section in resp.context["sections"]], [0, 0])
 
-    def test_admin_sees_only_deals_section(self):
+    def test_admin_sees_own_archive_without_deals(self):
         admin = User.objects.create_superuser(
             username="arch_admin", email="arch_admin@test.local", password="ArchAdmin123!"
         )
         self.client.force_login(admin)
         resp = self.client.get(reverse("core:archive"))
         titles = [section["title"] for section in resp.context["sections"]]
-        self.assertEqual(titles, ["Завершённые сделки"])
+        self.assertEqual(titles, ["Мои архивные предложения", "Мои архивные запросы"])
 
 
 class AdminDashboardGroupsTests(TestCase):
@@ -1220,8 +1283,8 @@ class ModerationTableTests(TestCase):
         resp = self.client.get(reverse("ads:moderation"))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, f'href="{reverse("ads:detail", args=[self.ad.pk])}"')
-        self.assertContains(resp, "500,000 кг")
-        self.assertContains(resp, "80,00 руб.")
+        self.assertContains(resp, "500 кг")
+        self.assertContains(resp, "80 руб.")
         self.assertContains(resp, "Объявления на модерации")
 
     def test_request_row_links_to_request_and_shows_price_range(self):
@@ -1231,7 +1294,7 @@ class ModerationTableTests(TestCase):
         self.assertContains(
             resp, f'href="{reverse("buyrequests:detail", args=[self.buy_request.pk])}"'
         )
-        self.assertContains(resp, "70,00–90,00 руб.")
+        self.assertContains(resp, "70–90 руб.")
         self.assertContains(resp, "Запросы на модерации")
 
     def test_count_badge_matches_queryset(self):
@@ -1266,13 +1329,13 @@ class DetailSpecsTests(TestCase):
     def test_ad_card_formats_numbers_locally(self):
         self.client.force_login(self.buyer)
         resp = self.client.get(reverse("ads:detail", args=[self.ad.pk]))
-        self.assertContains(resp, "500,000 кг")
-        self.assertContains(resp, "80,00 руб.")
+        self.assertContains(resp, "500 кг")
+        self.assertContains(resp, "80 руб.")
         self.assertNotContains(resp, "500 kg")
 
     def test_request_card_formats_price_range_locally(self):
         resp = self.client.get(reverse("buyrequests:detail", args=[self.buy_request.pk]))
-        self.assertContains(resp, "70,00–90,00 руб.")
+        self.assertContains(resp, "70–90 руб.")
         self.assertNotContains(resp, "70&ndash;90")
 
     def test_ad_rows_cover_full_card(self):
@@ -1397,6 +1460,59 @@ class AdminDeleteModalTests(TestCase):
                 )
 
 
+class VolumeFormattingTests(SimpleTestCase):
+    """Объём печатается без лишних нулей, но сохраняет значащие разряды."""
+
+    def test_typical_values(self):
+        cases = (
+            (68, "68 кг"),
+            ("68.000", "68 кг"),
+            ("0.5", "0,5 кг"),
+            ("12.340", "12,34 кг"),
+            (1000, "1000 кг"),
+            ("0.001", "0,001 кг"),
+            ("2.375", "2,375 кг"),
+        )
+        for value, expected in cases:
+            with self.subTest(value=value):
+                self.assertEqual(volume(value, "кг"), expected)
+
+    def test_invalid_values_return_empty_string(self):
+        for value in (None, "abc"):
+            with self.subTest(value=value):
+                self.assertEqual(volume(value, "кг"), "")
+
+
+class MoneyFormattingTests(SimpleTestCase):
+    """Цена повторяет правило объёма: целое без нулей, дробное — два знака."""
+
+    def test_money_values(self):
+        cases = (
+            (80, "80 руб."),
+            (Decimal("80.00"), "80 руб."),
+            (80.5, "80,50 руб."),
+            (Decimal("80.50"), "80,50 руб."),
+            (0, "0 руб."),
+            (Decimal("0.05"), "0,05 руб."),
+            (1234567.8, "1234567,80 руб."),
+        )
+        for value, expected in cases:
+            with self.subTest(value=value):
+                self.assertEqual(money(value), expected)
+
+    def test_invalid_values_return_empty_string(self):
+        for value in (None, "abc"):
+            with self.subTest(value=value):
+                self.assertEqual(money(value), "")
+                self.assertEqual(price_range(value, 10), "")
+                self.assertEqual(price_range(10, value), "")
+
+    def test_price_range_values(self):
+        self.assertEqual(price_range(70, 90), "70–90 руб.")
+        self.assertEqual(price_range(Decimal("70.00"), Decimal("90.50")), "70–90,50 руб.")
+        self.assertEqual(price_range(0, Decimal("0.05")), "0–0,05 руб.")
+
+
 class LocalizedNumberRenderingTests(TestCase):
     """Списки и Экран 4 показывают числа через core.formatting: запятая и «руб.»."""
 
@@ -1420,30 +1536,30 @@ class LocalizedNumberRenderingTests(TestCase):
     def test_ad_list_formats_volume_and_price(self):
         self.client.force_login(self.seller)
         resp = self.client.get(reverse("ads:list"))
-        self.assertContains(resp, "500,000 кг")
-        self.assertContains(resp, "80,00 руб.")
+        self.assertContains(resp, "500 кг")
+        self.assertContains(resp, "80 руб.")
         self.assertNotContains(resp, "80.00 руб.")
 
     def test_request_list_formats_volume_and_price_range(self):
         self.client.force_login(self.buyer)
         resp = self.client.get(reverse("buyrequests:list"))
-        self.assertContains(resp, "400,000 кг")
-        self.assertContains(resp, "70,00–90,00 руб.")
+        self.assertContains(resp, "400 кг")
+        self.assertContains(resp, "70–90 руб.")
         self.assertNotContains(resp, "70.00–90.00 руб.")
 
     def test_match_list_formats_both_prices(self):
         self.client.force_login(self.seller)
         resp = self.client.get(reverse("matching:list"))
-        self.assertContains(resp, "80,00 руб.")
-        self.assertContains(resp, "70,00–90,00 руб.")
+        self.assertContains(resp, "80 руб.")
+        self.assertContains(resp, "70–90 руб.")
         self.assertNotContains(resp, "80.00 руб.")
 
     def test_match_detail_formats_comparison_cells(self):
         self.client.force_login(self.seller)
         resp = self.client.get(reverse("matching:detail", args=[self.match.pk]))
-        self.assertContains(resp, "400,000 кг")
-        self.assertContains(resp, "500,000 кг")
-        self.assertContains(resp, "80,00 руб.")
+        self.assertContains(resp, "400 кг")
+        self.assertContains(resp, "500 кг")
+        self.assertContains(resp, "80 руб.")
         self.assertNotContains(resp, "500.000 кг")
 
 
@@ -1481,30 +1597,26 @@ class InlineFormPartialTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        cls.seller = User.objects.create_user(
-            username="ifp_seller", email="ifp_seller@test.local", password="IfpPass123!"
+        cls.admin = User.objects.create_superuser(
+            username="ifp_admin", email="ifp_admin@test.local", password="IfpPass123!"
         )
-        cls.buyer = User.objects.create_user(
-            username="ifp_buyer", email="ifp_buyer@test.local", password="IfpPass123!"
+        cls.author = User.objects.create_user(
+            username="ifp_author", email="ifp_author@test.local", password="IfpPass123!"
         )
-        cls.ad = make_ad(cls.seller)
-        cls.buy_request = make_request(cls.buyer)
-        cls.match = Match.objects.create(
-            ad=cls.ad,
-            request=cls.buy_request,
-            match_percentage=100,
-            status=MatchStatus.FOUND,
+        cls.target = User.objects.create_user(
+            username="ifp_target", email="ifp_target@test.local", password="IfpPass123!"
+        )
+        cls.review = Review.objects.create(
+            author=cls.author, target=cls.target, rating=1, comment="Спам", reported=True
         )
 
-    def test_match_detail_actions_use_shared_partial(self):
-        self.client.force_login(self.seller)
-        resp = self.client.get(reverse("matching:detail", args=[self.match.pk]))
+    def test_reported_review_actions_use_shared_partial(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("deals:reported_reviews"))
         self.assertTemplateUsed(resp, "partials/inline_form.html")
         self.assertContains(resp, "csrfmiddlewaretoken")
-        self.assertContains(resp, 'class="btn btn-dark"')
-        self.assertContains(resp, "Подтвердить сделку")
-        self.assertContains(resp, 'class="btn btn-outline-danger"')
-        self.assertContains(resp, "Отклонить")
+        self.assertContains(resp, "Удалить отзыв")
+        self.assertContains(resp, "Отклонить жалобу")
 
 
 class ComplainModalTests(TestCase):
@@ -1727,8 +1839,8 @@ class FavoriteButtonPartialTests(TestCase):
         self.assertNotContains(resp, "fav-icon")
 
 
-class FavoriteToastTests(TestCase):
-    """Сообщение избранного выводится тостом и не сдвигает поток страницы."""
+class FlashMessageToastTests(TestCase):
+    """Все flash-сообщения выводятся тёмным тостом в правом нижнем углу."""
 
     @classmethod
     def setUpTestData(cls):
@@ -1740,17 +1852,69 @@ class FavoriteToastTests(TestCase):
     def test_toggle_favorite_shows_toast_instead_of_alert(self):
         self.client.force_login(self.user)
         resp = self.client.post(reverse("ads:toggle_favorite", args=[self.ad.pk]), follow=True)
-        self.assertContains(resp, 'class="toast favorite-toast fade"')
+        self.assertContains(resp, "toast favorite-toast fade toast-level-success")
         self.assertContains(resp, "Добавлено в избранное.")
+        self.assertContains(resp, 'data-bs-delay="3000"')
         self.assertNotContains(resp, "alert-success")
         self.assertContains(resp, "js/toasts.js")
         self.assertIsNotNone(finders.find("js/toasts.js"))
 
-    def test_regular_messages_remain_alerts(self):
+    def test_regular_success_message_is_also_a_toast(self):
         self.client.force_login(self.user)
         resp = self.client.post(reverse("ads:archive", args=[self.ad.pk]), follow=True)
         self.assertContains(resp, "Объявление перенесено в архив.")
-        self.assertContains(resp, 'class="alert alert-success')
+        self.assertContains(resp, "toast-level-success")
+        self.assertNotContains(resp, "alert-success")
+
+    def test_all_levels_have_own_duration_and_accessibility(self):
+        class FakeMessage:
+            def __init__(self, text, tags):
+                self.message = text
+                self.tags = tags
+
+            def __str__(self):
+                return self.message
+
+        messages = [
+            FakeMessage("Успех", "success"),
+            FakeMessage("Информация", "info"),
+            FakeMessage("Предупреждение", "warning"),
+            FakeMessage("Ошибка", "error"),
+            FakeMessage("Старый тег игнорируется", "success toast"),
+        ]
+        rendered = render_to_string("partials/toast_messages.html", {"messages": messages})
+        for level, delay, role, live in (
+            ("success", 3000, "status", "polite"),
+            ("info", 3000, "status", "polite"),
+            ("warning", 5000, "status", "polite"),
+            ("error", 7000, "alert", "assertive"),
+        ):
+            with self.subTest(level=level):
+                self.assertIn(f"toast-level-{level}", rendered)
+                self.assertIn(f'data-bs-delay="{delay}"', rendered)
+                self.assertIn(f'role="{role}"', rendered)
+                self.assertIn(f'aria-live="{live}"', rendered)
+        self.assertEqual(rendered.count("toast-level-success"), 2)
+        self.assertNotIn("alert alert-", rendered)
+
+    def test_container_is_bottom_right_and_toast_is_larger(self):
+        self.client.force_login(self.user)
+        resp = self.client.post(reverse("ads:toggle_favorite", args=[self.ad.pk]), follow=True)
+        self.assertContains(resp, 'class="toast-container toast-container-bottom"')
+
+        css = Path(finders.find("css/site.css")).read_text(encoding="utf-8")
+        self.assertIn(".toast-container-bottom {", css)
+        self.assertIn("bottom: 1.5rem;", css)
+        self.assertIn("min-width: 22rem;", css)
+        self.assertIn("padding: 1rem 1.25rem;", css)
+        self.assertIn("font-size: 1.1rem;", css)
+        for level in ("success", "info", "warning", "error"):
+            self.assertIn(f".toast-level-{level} {{", css)
+
+    def test_toast_script_reads_delay_from_element(self):
+        js = Path(finders.find("js/toasts.js")).read_text(encoding="utf-8")
+        self.assertIn("dataset.bsDelay", js)
+        self.assertIn("getOrCreateInstance", js)
 
 
 class EntityFormTests(TestCase):
@@ -1785,8 +1949,8 @@ class EntityFormTests(TestCase):
         resp = self.client.get(reverse("buyrequests:add"))
         self.assertEqual(resp.status_code, 200)
         self.assertNotContains(resp, "Данные о товаре")
-        self.assertContains(resp, 'enctype="multipart/form-data"')
-        self.assertContains(resp, "Фотография запроса (обязательно)")
+        self.assertNotContains(resp, 'enctype="multipart/form-data"')
+        self.assertNotContains(resp, 'type="file"')
         self.assertContains(resp, f'href="{reverse("buyrequests:my_requests")}"')
 
 
@@ -1832,7 +1996,6 @@ class TableEmptyRowTests(TestCase):
         self.client.force_login(user)
         cases = [
             (reverse("matching:list"), "Совпадений пока нет."),
-            (reverse("core:archive"), "Архив объявлений пуст."),
         ]
         for url, text in cases:
             with self.subTest(url=url):
@@ -2003,11 +2166,11 @@ class DetailPageLayoutTests(TestCase):
         self.assertTemplateUsed(resp, "partials/detail_page.html")
         self.assertContains(resp, "Вишня Шпанка")
 
-    def test_request_detail_shows_photo(self):
+    def test_request_detail_never_shows_photo(self):
         self.request.image = "requests/cherry.jpg"
         self.request.save(update_fields=["image"])
         resp = self.client.get(reverse("buyrequests:detail", args=[self.request.pk]))
-        self.assertContains(resp, self.request.image.url)
+        self.assertNotContains(resp, self.request.image.url)
 
     def test_detail_pages_use_shared_back_link(self):
         for url in (
@@ -2091,27 +2254,40 @@ class EntityListLayoutTests(TestCase):
         self.assertContains(resp, self.ad.image.url)
         self.assertContains(resp, "stretched-link")
 
-    def test_request_card_uses_placeholder(self):
+    def test_ad_card_has_badge(self):
         self.client.force_login(self.user)
-        resp = self.client.get(reverse("buyrequests:list"))
-        self.assertTemplateUsed(resp, "partials/listing_card.html")
-        self.assertContains(resp, 'listing-card-placeholder">Запрос')
+        resp = self.client.get(reverse("ads:list"))
+        self.assertContains(resp, "listing-card-badge-ad")
+        self.assertContains(resp, "Предложение")
 
-    def test_request_card_shows_photo_and_badge(self):
+    def test_request_card_has_no_photo_block(self):
         self.buy_request.image = "requests/pears.jpg"
         self.buy_request.save(update_fields=["image"])
         self.client.force_login(self.user)
         resp = self.client.get(reverse("buyrequests:list"))
-        self.assertContains(resp, self.buy_request.image.url)
-        self.assertContains(resp, "listing-card-badge")
+        self.assertTemplateUsed(resp, "partials/listing_card.html")
+        self.assertNotContains(resp, self.buy_request.image.url)
+        self.assertNotContains(resp, "listing-card-media")
+        self.assertContains(resp, "listing-card-badge-request")
         self.assertContains(resp, "Запрос")
+
+    def test_long_request_name_is_wrapped(self):
+        name = "А" * 200
+        make_request(self.user, name=name)
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("buyrequests:list"))
+        self.assertContains(resp, name)
+        self.assertContains(resp, "listing-card-title")
+        css = Path(finders.find("css/site.css")).read_text(encoding="utf-8")
+        self.assertIn("overflow-wrap: anywhere", css)
+        self.assertIn("word-break: break-word", css)
 
     def test_card_shows_price_name_volume_contact_date_and_payment(self):
         self.client.force_login(self.user)
         resp = self.client.get(reverse("ads:list"))
-        self.assertContains(resp, "80,00 руб.")
+        self.assertContains(resp, "80 руб.")
         self.assertContains(resp, "Яблоки Антоновка")
-        self.assertContains(resp, "— 500,000 кг")
+        self.assertContains(resp, "— 500 кг")
         self.assertContains(resp, "+375000000000")
         self.assertContains(resp, date_format(self.ad.created_at, "d.m.Y"))
         self.assertContains(resp, "Наличные")
@@ -2227,6 +2403,80 @@ class ModalDragResizeAssetTests(TestCase):
         resp = self.client.get(reverse("core:home"))
         self.assertContains(resp, "js/textarea-resize.js")
         self.assertIsNotNone(finders.find("js/textarea-resize.js"))
+
+    def test_logout_modal_is_excluded_from_drag_and_resize(self):
+        drag_js = Path(finders.find("js/modal-drag-resize.js")).read_text(encoding="utf-8")
+        resize_js = Path(finders.find("js/textarea-resize.js")).read_text(encoding="utf-8")
+        self.assertIn("data-modal-static", drag_js)
+        self.assertIn("data-modal-static", resize_js)
+
+
+class LogoutConfirmationTests(TestCase):
+    """Выход из аккаунта только после подтверждения в модальном окне."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="logout_user",
+            email="logout_user@test.local",
+            password="LogoutPass123!",
+            first_name="Пользователь",
+        )
+        self.client.force_login(self.user)
+
+    def test_logged_in_base_has_confirmation_modal(self):
+        resp = self.client.get(reverse("core:home"))
+        self.assertContains(resp, 'id="logoutModal"')
+        self.assertContains(resp, "Вы точно хотите выйти из аккаунта?")
+        self.assertContains(resp, 'class="btn btn-danger">Да</button>')
+        self.assertContains(resp, 'class="btn btn-dark" data-bs-dismiss="modal">Нет</button>')
+        self.assertContains(resp, 'data-bs-target="#logoutModal"')
+        self.assertContains(resp, "data-modal-static")
+        self.assertContains(resp, f'action="{reverse("accounts:logout")}"')
+
+    def test_guest_does_not_have_confirmation_modal(self):
+        self.client.logout()
+        resp = self.client.get(reverse("core:home"))
+        self.assertNotContains(resp, "logoutModal")
+        self.assertNotContains(resp, "Вы точно хотите выйти из аккаунта?")
+
+    def test_post_logout_still_works(self):
+        resp = self.client.post(reverse("accounts:logout"))
+        self.assertRedirects(resp, reverse("core:home"))
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_get_logout_is_not_allowed(self):
+        resp = self.client.get(reverse("accounts:logout"))
+        self.assertEqual(resp.status_code, 405)
+
+
+class FormSubmitGuardAssetTests(TestCase):
+    """Защита от двойной отправки — внешний скрипт и атрибуты на формах."""
+
+    def test_base_includes_form_submit_guard_script(self):
+        resp = self.client.get(reverse("core:home"))
+        self.assertContains(resp, "js/form-submit-guard.js")
+        self.assertIsNotNone(finders.find("js/form-submit-guard.js"))
+
+    def test_modal_form_has_single_submit_attribute(self):
+        html = render_to_string(
+            "partials/modal.html",
+            {
+                "modal_id_prefix": "test",
+                "modal_id_key": 1,
+                "action": "/somewhere/",
+                "title": "Тест",
+                "body_template": "partials/modal_reason.html",
+            },
+        )
+        self.assertIn("data-single-submit", html)
+
+    def test_confirm_page_form_has_single_submit_attribute(self):
+        resp = self.client.get(reverse("core:home"))
+        self.assertEqual(resp.status_code, 200)
+        html = (
+            Path(__file__).resolve().parent.parent / "templates" / "partials" / "confirm_page.html"
+        )
+        self.assertIn("data-single-submit", html.read_text(encoding="utf-8"))
 
 
 class AdminModalPlacementTests(TestCase):
@@ -2605,7 +2855,7 @@ class PromptOneInterfaceTests(TestCase):
         resp = self.client.get(reverse("core:archive"))
         self.assertContains(resp, 'class="help-badge" tabindex="0" role="img"')
         self.assertContains(resp, 'class="help-tooltip" role="tooltip"')
-        self.assertContains(resp, "Архивные записи не видны другим пользователям.")
+        self.assertContains(resp, "В архиве их не видят другие пользователи")
 
 
 class GuestCatalogAccessTests(TestCase):
@@ -2831,3 +3081,254 @@ class StaticAssetTests(SimpleTestCase):
         self.assertIn("pageshow", js)
         self.assertIn("option[selected]", js)
         self.assertIn("addEventListener('change'", js)
+
+
+class ArchiveTransitionTests(TestCase):
+    """Возврат из архива: одобренные записи публикуются, остальные — на модерацию."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="archive_owner",
+            email="archive_owner@test.local",
+            password="ArchiveOwner123!",
+        )
+        self.admin = User.objects.create_user(
+            username="archive_admin",
+            email="archive_admin@test.local",
+            password="ArchiveAdmin123!",
+            role=User.Role.ADMIN,
+        )
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    def test_approved_ad_is_republished(self):
+        obj = make_ad(self.owner, status=AdStatus.ARCHIVED)
+        Notification.objects.create(
+            user=self.admin,
+            notif_type=NotificationType.AD_APPROVED,
+            text="Одобрено",
+            ad=obj,
+        )
+        self.client.force_login(self.owner)
+        resp = self.client.post(reverse("ads:archive", args=[obj.pk]))
+        self.assertRedirects(resp, reverse("ads:my_ads"))
+        obj.refresh_from_db()
+        self.assertEqual(obj.status, AdStatus.PUBLISHED)
+        messages = list(resp.wsgi_request._messages)
+        self.assertIn("возвращено из архива", str(messages[-1]))
+
+    def test_approved_request_is_reactivated(self):
+        obj = make_request(self.owner, status=RequestStatus.ARCHIVED)
+        Notification.objects.create(
+            user=self.admin,
+            notif_type=NotificationType.REQUEST_APPROVED,
+            text="Одобрено",
+            buy_request=obj,
+        )
+        self.client.force_login(self.owner)
+        resp = self.client.post(reverse("buyrequests:archive", args=[obj.pk]))
+        self.assertRedirects(resp, reverse("buyrequests:my_requests"))
+        obj.refresh_from_db()
+        self.assertEqual(obj.status, RequestStatus.ACTIVE)
+        messages = list(resp.wsgi_request._messages)
+        self.assertIn("возвращён из архива", str(messages[-1]))
+
+    def test_match_history_counts_as_approval(self):
+        obj = make_ad(self.owner, status=AdStatus.ARCHIVED)
+        partner = make_request(self.admin)
+        Match.objects.create(ad=obj, request=partner)
+        self.assertTrue(obj.was_approved())
+
+    def test_never_approved_ad_goes_to_moderation_and_notifies_admin(self):
+        obj = make_ad(self.owner, status=AdStatus.ARCHIVED)
+        self.client.force_login(self.owner)
+        resp = self.client.post(reverse("ads:archive", args=[obj.pk]), follow=True)
+        self.assertEqual(resp.status_code, 200)
+        obj.refresh_from_db()
+        self.assertEqual(obj.status, AdStatus.MODERATION)
+        self.assertTrue(
+            Notification.objects.filter(
+                notif_type=NotificationType.NEW_AD_PENDING, ad=obj, user=self.admin
+            ).exists()
+        )
+        self.assertContains(resp, "отправлено на повторную модерацию")
+
+    def test_never_approved_request_goes_to_moderation_and_notifies_admin(self):
+        obj = make_request(self.owner, status=RequestStatus.ARCHIVED)
+        self.client.force_login(self.owner)
+        resp = self.client.post(reverse("buyrequests:archive", args=[obj.pk]), follow=True)
+        self.assertEqual(resp.status_code, 200)
+        obj.refresh_from_db()
+        self.assertEqual(obj.status, RequestStatus.MODERATION)
+        self.assertTrue(
+            Notification.objects.filter(
+                notif_type=NotificationType.NEW_REQUEST_PENDING,
+                buy_request=obj,
+                user=self.admin,
+            ).exists()
+        )
+        self.assertContains(resp, "отправлен на повторную модерацию")
+
+    def test_double_archive_toggle_for_request(self):
+        obj = make_request(self.owner)
+        Notification.objects.create(
+            user=self.admin,
+            notif_type=NotificationType.REQUEST_APPROVED,
+            text="Одобрено",
+            buy_request=obj,
+        )
+        url = reverse("buyrequests:archive", args=[obj.pk])
+        self.client.force_login(self.owner)
+        self.client.post(url)
+        obj.refresh_from_db()
+        self.assertEqual(obj.status, RequestStatus.ARCHIVED)
+        self.client.post(url)
+        obj.refresh_from_db()
+        self.assertEqual(obj.status, RequestStatus.ACTIVE)
+
+
+class ArchiveModerationGuardTests(TestCase):
+    """Архивировать можно только после решения администратора."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="guard_owner",
+            email="guard_owner@test.local",
+            password="GuardOwner123!",
+        )
+        self.client.force_login(self.owner)
+
+    def test_moderation_status_cannot_be_archived(self):
+        ad = make_ad(self.owner, status=AdStatus.MODERATION)
+        obj = make_request(self.owner, status=RequestStatus.MODERATION)
+        for url, model, pk in (
+            (reverse("ads:archive", args=[ad.pk]), Ad, ad.pk),
+            (reverse("buyrequests:archive", args=[obj.pk]), BuyRequest, obj.pk),
+        ):
+            with self.subTest(url=url):
+                resp = self.client.post(url, follow=True)
+                self.assertEqual(model.objects.get(pk=pk).status, "moderation")
+                self.assertContains(resp, "Архивировать можно только после решения администратора")
+
+    def test_published_rejected_and_active_can_be_archived(self):
+        cases = (
+            (make_ad(self.owner, status=AdStatus.PUBLISHED), Ad, "ads:archive", AdStatus.ARCHIVED),
+            (make_ad(self.owner, status=AdStatus.REJECTED), Ad, "ads:archive", AdStatus.ARCHIVED),
+            (
+                make_request(self.owner, status=RequestStatus.ACTIVE),
+                BuyRequest,
+                "buyrequests:archive",
+                RequestStatus.ARCHIVED,
+            ),
+            (
+                make_request(self.owner, status=RequestStatus.REJECTED),
+                BuyRequest,
+                "buyrequests:archive",
+                RequestStatus.ARCHIVED,
+            ),
+        )
+        for obj, model, url_name, expected in cases:
+            with self.subTest(url_name=url_name, status=obj.status):
+                self.client.post(reverse(url_name, args=[obj.pk]))
+                self.assertEqual(model.objects.get(pk=obj.pk).status, expected)
+
+    def test_archive_button_is_hidden_for_moderated_listing(self):
+        moderated = make_ad(self.owner, name="На модерации", status=AdStatus.MODERATION)
+        published = make_ad(self.owner, name="Опубликовано", status=AdStatus.PUBLISHED)
+        url = reverse("ads:my_ads")
+        resp = self.client.get(url, {"status": "moderation"})
+        self.assertContains(resp, moderated.product_name)
+        self.assertNotContains(resp, "Архивировать</button>")
+        resp = self.client.get(url, {"status": "published"})
+        self.assertContains(resp, published.product_name)
+        self.assertContains(resp, "Архивировать</button>")
+
+
+class ComplaintConstraintTests(TestCase):
+    """Повторные жалобы разрешены на уровне модели и миграции."""
+
+    def test_model_has_no_unique_complaint_constraint(self):
+        from core.models import Complaint
+
+        names = {constraint.name for constraint in Complaint._meta.constraints}
+        self.assertNotIn("unique_user_object_complaint", names)
+
+    def test_migration_removes_constraint(self):
+        path = (
+            Path(__file__).resolve().parent
+            / "migrations"
+            / "0005_remove_complaint_unique_user_object.py"
+        )
+        self.assertTrue(path.exists())
+        self.assertIn("RemoveConstraint", path.read_text(encoding="utf-8"))
+
+
+class NotFoundPageTests(TestCase):
+    """Своя страница «не найдено» работает и при DEBUG=True."""
+
+    def test_missing_ad_uses_custom_page(self):
+        resp = self.client.get(reverse("ads:detail", args=[999999]))
+        self.assertEqual(resp.status_code, 404)
+        self.assertTemplateUsed(resp, "core/object_not_found.html")
+        self.assertContains(resp, "Такого объявления не существует", status_code=404)
+
+    def test_missing_request_uses_custom_page(self):
+        resp = self.client.get(reverse("buyrequests:detail", args=[999999]))
+        self.assertEqual(resp.status_code, 404)
+        self.assertContains(resp, "Такого запроса не существует", status_code=404)
+
+    @override_settings(DEBUG=False)
+    def test_unknown_url_uses_common_404_template(self):
+        resp = self.client.get("/net-takogo-adresa/")
+        self.assertEqual(resp.status_code, 404)
+        self.assertTemplateUsed(resp, "404.html")
+        self.assertContains(resp, "Страница не найдена", status_code=404)
+
+    def test_error_templates_exist(self):
+        templates = Path(__file__).resolve().parent.parent / "templates"
+        for name in ("404.html", "403.html", "500.html", "core/object_not_found.html"):
+            with self.subTest(name=name):
+                self.assertTrue((templates / name).exists())
+
+
+class DeployChecksTests(SimpleTestCase):
+    """Ошибки и предупреждения конфигурации не ломают импорт settings."""
+
+    def _ids(self, **overrides):
+        from core.checks import deploy_check
+
+        with override_settings(**overrides):
+            return {issue.id for issue in deploy_check(None)}
+
+    def test_console_email_outside_debug_is_error(self):
+        ids = self._ids(
+            DEBUG=False,
+            EMAIL_BACKEND="django.core.mail.backends.console.EmailBackend",
+        )
+        self.assertIn("core.E001", ids)
+
+    def test_console_email_in_debug_is_allowed(self):
+        ids = self._ids(
+            DEBUG=True,
+            EMAIL_BACKEND="django.core.mail.backends.console.EmailBackend",
+        )
+        self.assertNotIn("core.E001", ids)
+
+    def test_turnstile_without_secret_is_error(self):
+        ids = self._ids(TURNSTILE_ENABLED=True, TURNSTILE_SECRET_KEY="")
+        self.assertIn("core.E002", ids)
+
+    def test_root_db_user_warns(self):
+        ids = self._ids(DATABASES={"default": {"USER": "root", "PASSWORD": "secret"}})
+        self.assertIn("core.W001", ids)
+
+    def test_empty_db_password_warns(self):
+        ids = self._ids(DATABASES={"default": {"USER": "deploy", "PASSWORD": ""}})
+        self.assertIn("core.W002", ids)
+
+    def test_registered_as_deployment_check(self):
+        from django.core.checks.registry import registry
+
+        from core.checks import deploy_check
+
+        self.assertIn(deploy_check, registry.deployment_checks)

@@ -164,11 +164,13 @@ class PaginationTests(ApiTestMixin, TestCase):
         response = self.client.get(self.ad_list_url, {"page_size": 10})
         self.assertEqual(len(response.data["results"]), 10)
 
-    def test_page_size_is_capped_at_maximum(self):
-        # Размер страницы больше максимального усекается, а не запрашивается
-        # из базы целиком: max_page_size = 50.
+    def test_page_size_outside_allowed_set_is_an_error(self):
         response = self.client.get(self.ad_list_url, {"page_size": 500})
-        self.assertEqual(len(response.data["results"]), 25)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.data["errors"]["page_size"][0],
+            "Допустимые значения страницы: 10, 20, 50",
+        )
 
 
 class WriteRequiresAuthenticationTests(ApiTestMixin, TestCase):
@@ -402,7 +404,7 @@ class BuyRequestApiTests(ApiTestMixin, TestCase):
 
 @override_settings(MEDIA_ROOT=TEST_MEDIA_ROOT)
 class ImageUploadApiTests(ApiTestMixin, TestCase):
-    """Фото обязательно при создании; при правке можно не перезагружать."""
+    """Фото обязательно только для объявления; запрос создаётся без файла."""
 
     ad_payload = {
         "product_name": "Пшеница",
@@ -432,12 +434,12 @@ class ImageUploadApiTests(ApiTestMixin, TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("image", response.data["errors"])
 
-    def test_create_request_without_image_is_rejected(self):
+    def test_create_request_without_image_is_allowed(self):
         response = self.client.post(
-            reverse("api:my-request-list"), self.request_payload, format="multipart"
+            reverse("api:my-request-list"), self.request_payload, format="json"
         )
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("image", response.data["errors"])
+        self.assertEqual(response.status_code, 201)
+        self.assertNotIn("image", response.data)
 
     def test_create_ad_returns_absolute_image_url(self):
         response = self.client.post(
@@ -449,15 +451,15 @@ class ImageUploadApiTests(ApiTestMixin, TestCase):
         self.assertTrue(response.data["image"].startswith("http"))
         self.assertIn("/media/ads/", response.data["image"])
 
-    def test_create_request_stores_uuid_image_and_returns_url(self):
+    def test_create_request_ignores_uploaded_image(self):
         response = self.client.post(
             reverse("api:my-request-list"),
             {**self.request_payload, "image": make_test_image()},
             format="multipart",
         )
         self.assertEqual(response.status_code, 201)
-        self.assertTrue(response.data["image"].startswith("http"))
-        self.assertRegex(response.data["image"], r"/media/requests/\d{4}/\d{2}/[0-9a-f]{32}\.png$")
+        self.assertNotIn("image", response.data)
+        self.assertFalse(BuyRequest.objects.get(pk=response.data["id"]).image.name)
 
     def test_patch_ad_without_new_image_keeps_existing(self):
         ad = make_ad(self.user, status=AdStatus.MODERATION)
@@ -770,13 +772,8 @@ class BuyRequestPriceRangeApiTests(ApiTestMixin, TestCase):
     def test_create_with_inverted_range_is_rejected(self):
         resp = self.client.post(
             reverse("api:my-request-list"),
-            {
-                **self.payload,
-                "price_min": "90.00",
-                "price_max": "70.00",
-                "image": make_test_image(),
-            },
-            format="multipart",
+            {**self.payload, "price_min": "90.00", "price_max": "70.00"},
+            format="json",
         )
         self.assertEqual(resp.status_code, 400)
         self.assertIn("price_max", resp.data["errors"])
@@ -794,11 +791,7 @@ class BuyRequestPriceRangeApiTests(ApiTestMixin, TestCase):
         self.assertEqual(obj.price_max, Decimal("300.00"))
 
     def test_valid_range_still_works(self):
-        resp = self.client.post(
-            reverse("api:my-request-list"),
-            {**self.payload, "image": make_test_image()},
-            format="multipart",
-        )
+        resp = self.client.post(reverse("api:my-request-list"), self.payload, format="json")
         self.assertEqual(resp.status_code, 201)
 
 
@@ -906,11 +899,12 @@ class ApiProductSearchTests(ApiTestMixin, TestCase):
     def test_and_across_tokens(self):
         self.assertEqual(self._names(self.ad_list_url, "арбуз сочные"), {"Арбузы Сочные"})
 
-    def test_single_yo_letter_is_equivalent_to_e(self):
+    def test_yo_and_e_are_equivalent(self):
         make_ad(self.user, product_name="Ёж лесной")
-        for query in ("ё", "е", "Ё", "Е"):
+        expected = {"Ёж лесной", "Арбузы Нежные"}
+        for query in ("ёж", "еж", "ЁЖ", "ЕЖ"):
             with self.subTest(query=query):
-                self.assertEqual(self._names(self.ad_list_url, query), {"Ёж лесной"})
+                self.assertEqual(self._names(self.ad_list_url, query), expected)
 
     def test_request_search_uses_the_same_rules(self):
         for name in ("Арбуз Гладкий", "Арбузы Сочные", "Яблоки"):

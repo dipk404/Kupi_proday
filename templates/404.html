@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+
+{% block title %}Страница не найдена — Купи-Продай{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-8">
+    <div class="card shadow-sm">
+      <div class="card-body p-4 text-center">
+        <h1 class="h4 mb-3">Страница не найдена</h1>
+        <p class="text-muted">
+          Возможно, адрес набран с ошибкой, страница переехала или была удалена.
+          Воспользуйтесь ссылками ниже.
+        </p>
+        <div class="d-flex flex-wrap justify-content-center gap-2 mt-4">
+          <a href="{% url 'core:home' %}" class="btn btn-primary">На главную</a>
+          <a href="{% url 'ads:list' %}" class="btn btn-outline-primary">Предложения продавцов</a>
+          <a href="{% url 'buyrequests:list' %}" class="btn btn-outline-primary">Запросы покупателей</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -132,6 +132,76 @@ class RegistrationSecurityTests(TestCase):
         self.assertFalse(user.email_confirmed)
 
 
+class BannedContactNormalizationTests(TestCase):
+    """Чёрный список сравнивает нормализованные email и телефоны."""
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    def _register(self, username, email, phone):
+        cache.clear()
+        return self.client.post(
+            reverse("accounts:register"),
+            {
+                "username": username,
+                "email": email,
+                "phone": phone,
+                "password1": "StrongPass123!",
+                "password2": "StrongPass123!",
+            },
+        )
+
+    def test_phone_spellings_are_blocked(self):
+        BannedContact.objects.create(phone="80291112233", reason="Тест")
+        for index, raw in enumerate(("375291112233", "+375291112233", "80291112233")):
+            with self.subTest(raw=raw):
+                resp = self._register(f"phone_spell_{index}", f"new{index}@test.local", raw)
+                self.assertEqual(resp.status_code, 200)
+                self.assertContains(resp, "Регистрация с этим номером телефона")
+        self.assertFalse(User.objects.filter(username__startswith="phone_spell_").exists())
+
+    def test_email_tag_and_case_are_blocked(self):
+        BannedContact.objects.create(email="victim+old@example.com", reason="Тест")
+        for index, raw in enumerate(("victim+spam@example.com", "Victim@Example.com")):
+            with self.subTest(raw=raw):
+                resp = self._register(f"email_spell_{index}", raw, "+375290000004")
+                self.assertEqual(resp.status_code, 200)
+                self.assertContains(resp, "Регистрация с этим email")
+        self.assertFalse(User.objects.filter(username__startswith="email_spell_").exists())
+
+    def test_unrelated_email_passes(self):
+        resp = self._register("fresh_user", "fresh@example.com", "+375290000005")
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(User.objects.filter(email="fresh@example.com").exists())
+
+    def test_user_phone_is_canonical_after_save(self):
+        user = User.objects.create_user(
+            username="canonical_phone",
+            email="canonical@test.local",
+            password="CanonicalPass123!",
+            phone="80291112233",
+        )
+        user.refresh_from_db()
+        self.assertEqual(user.phone, "+375291112233")
+
+    def test_migration_backfills_legacy_rows(self):
+        from importlib import import_module
+
+        from django.apps import apps
+
+        module = import_module("accounts.migrations.0016_bannedcontact_email_normalized_and_more")
+        # bulk_create не вызывает save(): как раз такие строки и остались
+        # до миграции.
+        BannedContact.objects.bulk_create(
+            [BannedContact(email="Victim+tag@Example.com", phone="80291112233")]
+        )
+        module.backfill_normalized(apps, None)
+        legacy = BannedContact.objects.get(email="Victim+tag@Example.com")
+        self.assertEqual(legacy.email_normalized, "victim@example.com")
+        self.assertEqual(legacy.phone_normalized, "+375291112233")
+
+
 class LoginSecurityTests(TestCase):
     """Логин: единый ответ, запрет для заблокированных и неподтверждённых."""
 
@@ -219,10 +289,22 @@ class ConfirmEmailTests(TestCase):
         resp = self.client.get(
             reverse("accounts:confirm_email", kwargs={"uidb64": uidb64, "token": token})
         )
-        self.assertRedirects(resp, reverse("core:home"))
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp["Location"], reverse("accounts:login"))
+        self.assertNotIn("_auth_user_id", self.client.session)
         self.user.refresh_from_db()
         self.assertTrue(self.user.is_active)
         self.assertTrue(self.user.email_confirmed)
+
+    def test_confirm_email_shows_login_message_and_no_referrer(self):
+        uidb64 = urlsafe_base64_encode(force_bytes(self.user.pk))
+        token = default_token_generator.make_token(self.user)
+        url = reverse("accounts:confirm_email", kwargs={"uidb64": uidb64, "token": token})
+        resp = self.client.get(url)
+        self.assertEqual(resp["Referrer-Policy"], "no-referrer")
+        page = self.client.get(resp["Location"])
+        self.assertContains(page, "E-mail подтверждён. Войдите в систему")
+        self.assertNotIn("_auth_user_id", self.client.session)
 
 
 class ContactChangeTests(TestCase):
@@ -305,6 +387,27 @@ class ContactChangeTests(TestCase):
         self.user.refresh_from_db()
         self.assertEqual(self.user.email, "alice@old.local")
 
+    def test_confirm_contact_change_requires_same_logged_in_user(self):
+        self.client.force_login(self.user)
+        self._post_settings(email="alice@new.local")
+        url = _extract_confirm_url(mail.outbox[0])
+
+        self.client.logout()
+        resp = self.client.get(url, follow=True)
+        self.assertContains(resp, "Ссылка недействительна или устарела")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "alice@old.local")
+        self.assertEqual(self.user.pending_email, "alice@new.local")
+
+        other = User.objects.create_user(
+            username="other_contact", email="other_contact@test.local", password="OtherPass123!"
+        )
+        self.client.force_login(other)
+        resp = self.client.get(url, follow=True)
+        self.assertContains(resp, "Ссылка недействительна или устарела")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "alice@old.local")
+
     def test_phone_change_requires_password(self):
         self.client.force_login(self.user)
         resp = self._post_settings(phone="+375290000002", password="wrongpassword")
@@ -340,6 +443,16 @@ class ContactChangeTests(TestCase):
         self._post_settings()
         self.user.refresh_from_db()
         self.assertEqual(self.user.pending_email, "alice@new.local")
+
+    @mock.patch("accounts.views._send_email_change_confirmation", side_effect=RuntimeError("почта"))
+    def test_failed_email_letter_keeps_pending_phone_and_timestamp(self, _send):
+        self.client.force_login(self.user)
+        resp = self._post_settings(email="alice@new.local", phone="+375290000002")
+        self.assertEqual(resp.status_code, 302)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.pending_email, "")
+        self.assertEqual(self.user.pending_phone, "+375290000002")
+        self.assertIsNotNone(self.user.pending_change_requested_at)
 
 
 class PendingContactMiddlewareTests(TestCase):
@@ -556,6 +669,27 @@ class UserBanViewTests(TestCase):
         self.client.force_login(casual)
         resp = self.client.get(reverse("accounts:user_ban", args=[self.target.pk]))
         self.assertRedirects(resp, reverse("core:home"))
+
+    def test_invalid_ban_durations_are_rejected_without_exception(self):
+        self.client.force_login(self.admin)
+        url = reverse("accounts:user_ban", args=[self.target.pk])
+        for value in ("0", "-5", "abc", "36501", "999999999999", "x" * 20):
+            with self.subTest(days=value):
+                resp = self.client.post(url, {"days": value}, follow=True)
+                self.assertEqual(resp.status_code, 200)
+                self.assertContains(resp, "Срок блокировки: от 1 до 36500 дней.")
+                self.target.refresh_from_db()
+                self.assertIsNone(self.target.banned_until)
+
+    def test_min_and_max_ban_durations_are_accepted(self):
+        self.client.force_login(self.admin)
+        url = reverse("accounts:user_ban", args=[self.target.pk])
+        for days in (1, 36500):
+            with self.subTest(days=days):
+                resp = self.client.post(url, {"days": str(days)})
+                self.assertRedirects(resp, reverse("accounts:user_list"))
+                self.target.refresh_from_db()
+                self.assertTrue(self.target.is_currently_banned)
 
 
 class UserPhoneUniqueTests(TestCase):
@@ -916,6 +1050,48 @@ class AxesLockoutTests(TestCase):
         )
         self.assertEqual(resp.status_code, 302)
         self.assertIn("_auth_user_id", self.client.session)
+
+
+class LoginRateLimitTests(TestCase):
+    """Частота POST на вход ограничена отдельно по IP и по введённому логину."""
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.url = reverse("accounts:login")
+
+    def test_31st_post_from_same_ip_is_blocked(self):
+        for index in range(30):
+            self.client.post(
+                self.url,
+                {"username": f"unknown{index}", "password": "WrongPass123!"},
+                REMOTE_ADDR="198.51.100.10",
+            )
+        resp = self.client.post(
+            self.url,
+            {"username": "unknown30", "password": "WrongPass123!"},
+            REMOTE_ADDR="198.51.100.10",
+        )
+        self.assertEqual(resp.status_code, 403)
+        self.assertContains(resp, "Слишком много попыток входа", status_code=403)
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertEqual(settings.AXES_FAILURE_LIMIT, 5)
+        self.assertEqual(settings.AXES_LOCKOUT_PARAMETERS, [["ip_address", "username"]])
+
+    def test_21st_post_for_same_username_is_blocked(self):
+        for index in range(20):
+            self.client.post(
+                self.url,
+                {"username": "sprayuser", "password": "WrongPass123!"},
+                REMOTE_ADDR=f"198.51.101.{index + 1}",
+            )
+        resp = self.client.post(
+            self.url,
+            {"username": "sprayuser", "password": "WrongPass123!"},
+            REMOTE_ADDR="198.51.101.21",
+        )
+        self.assertEqual(resp.status_code, 403)
+        self.assertContains(resp, "Слишком много попыток входа", status_code=403)
 
 
 class RegistrationEmailPlaceholderTests(TestCase):
@@ -1882,6 +2058,62 @@ class AdminHierarchyTests(TestCase):
 
 
 @override_settings(OWNER_EMAIL="owner@test.local")
+class BannedContactUnbanPermissionTests(TestCase):
+    """Снимать блокировку владельца может только владелец, суперпользователя — суперпользователь."""
+
+    def setUp(self):
+        self.owner = User.objects.create_superuser(
+            username="owner", email="owner@test.local", password="OwnerPass123!"
+        )
+        self.superuser = User.objects.create_superuser(
+            username="root2", email="root2@test.local", password="RootPass123!"
+        )
+        self.admin = User.objects.create_user(
+            username="helper",
+            email="helper@test.local",
+            password="HelperPass123!",
+            role=User.Role.ADMIN,
+        )
+
+    def _contact(self, banned_by):
+        return BannedContact.objects.create(
+            email="banned@test.local", banned_by=banned_by, reason="Тест"
+        )
+
+    def _unban(self, actor, contact):
+        self.client.force_login(actor)
+        return self.client.post(
+            reverse("accounts:banned_contact_unban", args=[contact.pk]), follow=True
+        )
+
+    def test_owner_can_unban_contact_added_by_owner(self):
+        contact = self._contact(self.owner)
+        self._unban(self.owner, contact)
+        self.assertFalse(BannedContact.objects.filter(pk=contact.pk).exists())
+
+    def test_admin_cannot_unban_contact_added_by_owner(self):
+        contact = self._contact(self.owner)
+        resp = self._unban(self.admin, contact)
+        self.assertContains(
+            resp, "Снять блокировку, внесённую владельцем (суперпользователем), может только он"
+        )
+        self.assertTrue(BannedContact.objects.filter(pk=contact.pk).exists())
+
+    def test_superuser_can_unban_contact_added_by_superuser(self):
+        contact = self._contact(self.superuser)
+        self._unban(self.superuser, contact)
+        self.assertFalse(BannedContact.objects.filter(pk=contact.pk).exists())
+
+    def test_admin_cannot_unban_contact_added_by_superuser(self):
+        contact = self._contact(self.superuser)
+        resp = self._unban(self.admin, contact)
+        self.assertContains(
+            resp, "Снять блокировку, внесённую владельцем (суперпользователем), может только он"
+        )
+        self.assertTrue(BannedContact.objects.filter(pk=contact.pk).exists())
+
+
+@override_settings(OWNER_EMAIL="owner@test.local")
 class OwnerManagementTests(TestCase):
     """Владелец сервиса управляет всеми, включая суперпользователей."""
 
@@ -2515,6 +2747,7 @@ class ManualFieldPartialTests(TestCase):
         self.assertTemplateUsed(resp, "partials/manual_field.html")
         self.assertContains(resp, 'name="days"')
         self.assertContains(resp, 'min="1"')
+        self.assertContains(resp, 'max="36500"')
 
     def test_profile_delete_uses_partial(self):
         user = User.objects.create_user(

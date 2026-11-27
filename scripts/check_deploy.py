@@ -5,6 +5,8 @@ scripts/check_deploy.py
 DEBUG=False, SECRET_KEY из окружения, ALLOWED_HOSTS и CSRF_TRUSTED_ORIGINS.
 Секреты не читаются из .env и не печатаются — используется заведомо
 тестовое значение, достаточно длинное и случайное для проверки.
+Дополнительно проверяются кастомные проверки core.checks (email, Turnstile,
+пользователь и пароль БД): подставленные значения не вызывают ошибок.
 
 Запуск: python scripts/check_deploy.py
 """
@@ -56,6 +58,12 @@ def main() -> int:
             # не подключается к серверу базы данных.
             "DB_ENGINE": "django.db.backends.sqlite3",
             "DB_NAME": ":memory:",
+            "DB_USER": "deploy_check",
+            "DB_PASSWORD": "deploy-check-password",
+            "EMAIL_BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+            "TURNSTILE_ENABLED": "False",
+            "TURNSTILE_SITE_KEY": "deploy-check-site-key",
+            "TURNSTILE_SECRET_KEY": "deploy-check-secret-key",
         }
     )
     env.pop("USE_PROXY", None)

@@ -5,7 +5,6 @@ from . import views
 app_name = "deals"
 
 urlpatterns = [
-    path("<int:deal_pk>/reviews/", views.deal_reviews_view, name="deal_reviews"),
     path(
         "users/<int:target_pk>/review/",
         views.profile_review_create_view,

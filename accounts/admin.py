@@ -15,7 +15,7 @@ class UserAdmin(DjangoUserAdmin):
 
 @admin.register(SellerProfile)
 class SellerProfileAdmin(admin.ModelAdmin):
-    list_display = ("user", "company", "rating", "deals_count")
+    list_display = ("user", "company", "rating")
     search_fields = ("user__username", "company")
 
 

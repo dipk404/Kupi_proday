@@ -17,6 +17,7 @@ from django.urls import resolve
 from django.utils import timezone
 
 from accounts.models import BannedContact
+from core.normalize import normalize_phone
 
 ALLOWED_VIEW_NAMES_WHILE_BANNED = {
     "core:home",
@@ -46,9 +47,13 @@ class ApplyPendingContactChangesMiddleware:
         if user is not None and user.is_authenticated:
             if user.pending_phone and user.pending_change_requested_at:
                 if timezone.now() >= user.pending_change_requested_at + PENDING_CONTACT_APPLY_DELAY:
+                    try:
+                        pending_phone = normalize_phone(user.pending_phone)
+                    except ValueError:
+                        pending_phone = ""
                     can_apply = (
-                        not BannedContact.objects.filter(phone=user.pending_phone).exists()
-                        and not UserModel.objects.filter(phone=user.pending_phone)
+                        not BannedContact.objects.filter(phone_normalized=pending_phone).exists()
+                        and not UserModel.objects.filter(phone=pending_phone)
                         .exclude(pk=user.pk)
                         .exists()
                     )

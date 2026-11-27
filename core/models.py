@@ -7,9 +7,21 @@ from django.db import models
 class StatusTransitionMixin:
     """Миксин для моделей со статусными переходами.
 
-    Модель должна иметь поле `status` и класс `Status` с атрибутами
-    REJECTED, ARCHIVED, PUBLISHED и полем updated_at.
+    Модель должна иметь поле `status`, класс `Status` с атрибутами
+    REJECTED, ARCHIVED, MODERATION и полем updated_at. Атрибуты ниже
+    описывают, как вернуть запись из архива: в какой статус, через какой
+    метод публикации и по каким следам узнать, что администратор уже
+    одобрял запись раньше.
     """
+
+    restore_status = None
+    restore_method_name = ""
+    approved_notification_type = ""
+    pending_notification_type = ""
+    audit_approve_action = ""
+    audit_target_type = ""
+    match_target_field = ""
+    notification_target_field = ""
 
     def reject(self):
         self.status = self.Status.REJECTED
@@ -19,16 +31,58 @@ class StatusTransitionMixin:
         self.status = self.Status.ARCHIVED
         self.save(update_fields=["status", "updated_at"])
 
+    def was_approved(self):
+        """Было ли одобрение администратором (уведомление, журнал, пара или старая сделка)."""
+        from deals.models import Deal
+        from matching.models import Match
+        from notifications.models import Notification
+
+        notification_filter = {
+            self.notification_target_field: self,
+            "notif_type": self.approved_notification_type,
+        }
+        if Notification.objects.filter(**notification_filter).exists():
+            return True
+        if AuditLog.objects.filter(
+            action=self.audit_approve_action,
+            target_type=self.audit_target_type,
+            target_id=self.pk,
+        ).exists():
+            return True
+        match_filter = {self.match_target_field: self}
+        if Match.objects.filter(**match_filter).exists():
+            return True
+        deal_filter = {f"match__{self.match_target_field}": self}
+        return Deal.objects.filter(**deal_filter).exists()
+
     def unarchive(self):
-        self.status = self.Status.PUBLISHED
+        """Вернуть в оборот одобренную запись или отправить на модерацию.
+
+        Возвращает True, если запись опубликована/активирована сразу,
+        и False, если она ушла на повторную модерацию.
+        """
+        if self.was_approved():
+            # publish()/activate() сами меняют статус и запускают поиск пар.
+            getattr(self, self.restore_method_name)()
+            return self.status == self.restore_status
+        self.status = self.Status.MODERATION
         self.save(update_fields=["status", "updated_at"])
+        from notifications.services import notify_admins
+
+        notify_admins(
+            notif_type=self.pending_notification_type,
+            text=f"Запись «{self.product_name}» возвращена из архива на модерацию.",
+            **{self.notification_target_field: self},
+        )
+        return False
 
 
 class Complaint(models.Model):
     """Жалоба пользователя на объект (объявление, запрос, отзыв).
 
-    Позволяет запрещать повторные жалобы одного пользователя на один объект
-    через UniqueConstraint (user, content_type, object_id).
+    Повторные жалобы от одного пользователя допускаются: каждая жалоба
+    фиксируется отдельной записью и отдельно уходит администраторам.
+    Частоту жалоб ограничивает @ratelimit в представлениях.
     """
 
     user = models.ForeignKey(
@@ -47,12 +101,6 @@ class Complaint(models.Model):
         verbose_name = "Жалоба"
         verbose_name_plural = "Жалобы"
         ordering = ["-created_at"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["user", "content_type", "object_id"],
-                name="unique_user_object_complaint",
-            )
-        ]
 
     def __str__(self):
         return f"Жалоба от {self.user_id} на объект #{self.object_id}"

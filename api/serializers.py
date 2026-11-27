@@ -20,6 +20,16 @@ from rest_framework import serializers
 
 from ads.models import MAX_PRICE, MAX_VOLUME, Ad, AdStatus, process_image, validate_image_size
 from buyrequests.models import BuyRequest, RequestStatus
+from core.forms import validate_name_symbols
+from core.limits import (
+    CONTACT_MAX,
+    NOTE_MAX,
+    PRODUCT_NAME_MAX,
+    PRODUCT_NAME_MIN,
+    SHIPPING_MAX,
+    too_long_message,
+    too_short_message,
+)
 
 User = get_user_model()
 
@@ -27,6 +37,67 @@ User = get_user_model()
 # (MinValueValidator(0.001)), и DRF на этом ругается на float в min_value.
 VOLUME_MIN = Decimal("0.001")
 PRICE_MIN = Decimal("0")
+
+
+class RussianTextLengthValidator:
+    """DRF-валидатор длины с уже подставленными числами в сообщении."""
+
+    def __init__(self, label, *, min_length=None, max_length=None):
+        self.label = label
+        self.min_length = min_length
+        self.max_length = max_length
+
+    def __call__(self, value):
+        text = str(value or "").strip()
+        if self.max_length is not None and len(text) > self.max_length:
+            raise serializers.ValidationError(
+                too_long_message(self.label, self.max_length, len(text))
+            )
+        if self.min_length is not None and len(text) < self.min_length:
+            raise serializers.ValidationError(too_short_message(self.label, self.min_length))
+
+
+def text_field(label, *, min_length=None, max_length=None, required=True, no_digits=False):
+    """Текстовое поле API с теми же лимитами и сообщениями, что и форма."""
+    error_messages = {
+        "required": f"Заполните поле «{label}»",
+        "blank": f"Заполните поле «{label}»",
+        "invalid": f"Проверьте значение поля «{label}»",
+    }
+    validators = [RussianTextLengthValidator(label, min_length=min_length, max_length=max_length)]
+    if no_digits:
+        validators.append(lambda value, label=label: validate_name_symbols(value, label))
+    field = serializers.CharField(
+        label=label,
+        required=required,
+        allow_blank=not required,
+        error_messages=error_messages,
+        validators=validators,
+    )
+    # Атрибуты остаются видимыми в OpenAPI, но встроенные валидаторы DRF с
+    # английскими сообщениями не добавляются.
+    field.min_length = min_length
+    field.max_length = max_length
+    return field
+
+
+def choice_messages(label):
+    return {
+        "required": f"Заполните поле «{label}»",
+        "invalid_choice": f"Выберите в поле «{label}» значение из списка",
+    }
+
+
+def decimal_messages(label):
+    return {
+        "required": f"Заполните поле «{label}»",
+        "invalid": f"В поле «{label}» введите число, например 12,5",
+        "min_value": f"Значение в поле «{label}» должно быть не меньше {{min_value}}",
+        "max_value": f"Значение в поле «{label}» должно быть не больше {{max_value}}",
+        "max_digits": f"Слишком большое число в поле «{label}»",
+        "max_decimal_places": f"В поле «{label}» не более {{max_decimal_places}} знаков после запятой",
+        "max_whole_digits": f"Слишком большое число в поле «{label}»",
+    }
 
 
 def clean_uploaded_image(value):
@@ -39,21 +110,25 @@ def clean_uploaded_image(value):
 
 
 def volume_field(**kwargs):
+    label = kwargs.pop("label", "Объём партии")
     return serializers.DecimalField(
         max_digits=12,
         decimal_places=3,
         min_value=VOLUME_MIN,
         max_value=Decimal(MAX_VOLUME),
+        error_messages=decimal_messages(label),
         **kwargs,
     )
 
 
 def price_field(**kwargs):
+    label = kwargs.pop("label", "Цена")
     return serializers.DecimalField(
         max_digits=12,
         decimal_places=2,
         min_value=PRICE_MIN,
         max_value=Decimal(MAX_PRICE),
+        error_messages=decimal_messages(label),
         **kwargs,
     )
 
@@ -139,8 +214,16 @@ class AdWriteSerializer(serializers.ModelSerializer):
     Поля, которые выбирает сервер (статус, продавец), в запросе игнорируются.
     """
 
+    product_name = text_field(
+        "Название", min_length=PRODUCT_NAME_MIN, max_length=PRODUCT_NAME_MAX, no_digits=True
+    )
     volume = volume_field()
     price = price_field()
+    shipping_conditions = text_field(
+        "Условия продажи-отгрузки", max_length=SHIPPING_MAX, required=False
+    )
+    contact = text_field("Контакт", max_length=CONTACT_MAX)
+    note = text_field("Примечание", max_length=NOTE_MAX, required=False)
     image = serializers.ImageField(required=False)
 
     class Meta:
@@ -156,6 +239,17 @@ class AdWriteSerializer(serializers.ModelSerializer):
             "note",
             "image",
         )
+        extra_kwargs = {
+            "unit": {"error_messages": choice_messages("Единица измерения")},
+            "payment_method": {"error_messages": choice_messages("Форма оплаты")},
+            "image": {
+                "error_messages": {
+                    "required": "Выберите файл в поле «Фотография товара»",
+                    "invalid": "Выберите файл в поле «Фотография товара»",
+                    "empty": "Выберите файл в поле «Фотография товара»",
+                }
+            },
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -176,10 +270,9 @@ class AdWriteSerializer(serializers.ModelSerializer):
 
 
 class BuyRequestSerializer(serializers.ModelSerializer):
-    """Запрос покупателя."""
+    """Запрос покупателя (без фотографии)."""
 
     buyer = UserBriefSerializer(read_only=True)
-    image = serializers.ImageField(read_only=True, allow_null=True)
     volume = volume_field(required=False)
     price_min = price_field(required=False)
     price_max = price_field(required=False)
@@ -197,7 +290,6 @@ class BuyRequestSerializer(serializers.ModelSerializer):
             "payment_method",
             "contact",
             "note",
-            "image",
             "status",
             "created_at",
         )
@@ -217,12 +309,16 @@ class BuyRequestSerializer(serializers.ModelSerializer):
 
 
 class BuyRequestWriteSerializer(serializers.ModelSerializer):
-    """Создание и изменение запроса покупателя."""
+    """Создание и изменение запроса покупателя (без фотографии)."""
 
-    volume = volume_field()
-    price_min = price_field()
-    price_max = price_field()
-    image = serializers.ImageField(required=False)
+    product_name = text_field(
+        "Название", min_length=PRODUCT_NAME_MIN, max_length=PRODUCT_NAME_MAX, no_digits=True
+    )
+    volume = volume_field(label="Требуемый объём")
+    price_min = price_field(label="Приемлемая цена от")
+    price_max = price_field(label="Приемлемая цена до")
+    contact = text_field("Контакт", max_length=CONTACT_MAX)
+    note = text_field("Примечание", max_length=NOTE_MAX, required=False)
 
     class Meta:
         model = BuyRequest
@@ -235,16 +331,11 @@ class BuyRequestWriteSerializer(serializers.ModelSerializer):
             "payment_method",
             "contact",
             "note",
-            "image",
         )
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        # Фото обязательно только при создании; при правке его можно не менять.
-        self.fields["image"].required = self.instance is None
-
-    def validate_image(self, value):
-        return clean_uploaded_image(value)
+        extra_kwargs = {
+            "unit": {"error_messages": choice_messages("Единица измерения")},
+            "payment_method": {"error_messages": choice_messages("Форма оплаты")},
+        }
 
     def validate(self, attrs):
         if (

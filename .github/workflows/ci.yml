@@ -59,6 +59,12 @@ jobs:
           CSRF_TRUSTED_ORIGINS: https://ci.example.com
           DB_ENGINE: django.db.backends.sqlite3
           DB_NAME: ":memory:"
+          DB_USER: ci_deploy
+          DB_PASSWORD: ci-deploy-password
+          EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
+          TURNSTILE_ENABLED: "False"
+          TURNSTILE_SITE_KEY: ci-turnstile-site-key
+          TURNSTILE_SECRET_KEY: ci-turnstile-secret-key
         run: python manage.py check --deploy
 
       - name: Проверка отсутствия миграций в коммите

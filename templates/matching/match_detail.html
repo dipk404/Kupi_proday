@@ -21,7 +21,7 @@
       </span>
       <span class="d-flex align-items-center gap-2">
         {% include "partials/percentage_badge.html" with value=match.match_percentage large=True %}
-        {% include "partials/status_badge.html" with status=match.status display=match.get_status_display %}
+        {% include "partials/status_badge.html" with status=match.status display=match|match_status_display %}
       </span>
     </div>
     <div class="progress" role="progressbar" aria-label="Процент совпадения"
@@ -70,51 +70,10 @@
   </div>
 {% endif %}
 
-<div class="card shadow-sm mb-4">
-  <div class="card-body">
-    <h2 class="h6 d-block">Подтверждение сделки</h2>
-    <p class="mb-2 d-block">
-      Ваше согласие:
-      {% if actor_side_confirmed %}
-        <span class="text-success fw-bold">[✓] зафиксировано</span>
-      {% else %}
-        <span class="text-muted">—</span>
-      {% endif %}
-      &nbsp;·&nbsp;
-      Согласие второй стороны:
-      {% if other_side_confirmed %}
-        <span class="text-success fw-bold">[✓] зафиксировано</span>
-      {% else %}
-        <span class="text-muted">—</span>
-      {% endif %}
-    </p>
-    {% if match.status == 'found' or match.status == 'notified' %}
-      {% if actor_side_confirmed %}
-        <p class="text-muted small mb-0">Сделка завершится после подтверждения второй стороны.</p>
-      {% elif other_side_confirmed %}
-        <p class="text-muted small mb-0">Вторая сторона подтвердила сделку. Подтвердите её, чтобы перенести в архив.</p>
-      {% else %}
-        <p class="text-muted small mb-0">Сделка создаётся только при согласии обеих сторон.</p>
-      {% endif %}
-    {% endif %}
-  </div>
-</div>
-
 <div class="d-flex gap-2 flex-wrap">
   {% include "partials/back_link.html" with url="matching:list" %}
   {% if not show_contact %}
     <a href="?show_contact=1" class="btn btn-outline-dark btn-sm">Показать контакт</a>
-  {% endif %}
-
-  {% if match.status == 'found' or match.status == 'notified' %}
-    {% url 'matching:confirm' match.pk as confirm_url %}
-    {% url 'matching:decline' match.pk as decline_url %}
-    {% if actor_side_confirmed %}
-      {% include "partials/inline_form.html" with action=confirm_url label="Согласие зафиксировано" button_class="btn-success" disabled="1" %}
-    {% else %}
-      {% include "partials/inline_form.html" with action=confirm_url label="Подтвердить сделку" button_class="btn-dark" %}
-    {% endif %}
-    {% include "partials/inline_form.html" with action=decline_url label="Отклонить" button_class="btn-outline-danger" %}
   {% endif %}
 </div>
 {% endblock %}

@@ -1,5 +1,5 @@
 {% if count %}
-  <a href="{% url 'matching:list' %}" class="btn btn-sm btn-outline-success">
+  <a href="{% url 'matching:list' %}{% if param %}?{{ param }}={{ pk }}{% endif %}" class="btn btn-sm btn-outline-success">
     Совпадений: {{ count }}
   </a>
 {% endif %}

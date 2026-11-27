@@ -5,7 +5,6 @@ buyrequests/views.py — по аналогии с ads/views.py, но для за
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.contrib.contenttypes.models import ContentType
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
 from django.views.decorators.http import require_POST
@@ -21,10 +20,20 @@ from accounts.permissions import (
     object_owner_required,
 )
 from core.audit import log_action
+from core.complaints import complaint_limit_error
+from core.limits import (
+    REQUEST_CREATE_RATE,
+    REQUEST_UPDATE_RATE,
+    TEXT_MAX,
+    TOO_MANY_REQUESTS,
+    check_text,
+)
 from core.models import Complaint
+from core.ratelimits import method_post_limit
 from core.search import product_search
 from core.views import (
     FilterListView,
+    IdempotentDeleteMixin,
     ModerationListView,
     RequireFirstNameMixin,
     SafeNextDeleteViewMixin,
@@ -55,6 +64,8 @@ class BuyRequestListView(FilterListView):
 
     def _apply_filters(self, qs):
         self.filter_form = self.filter_form_class(self.request.GET or None)
+        if not self.filter_form.is_valid() and self.request.GET.get("product", "").strip():
+            return qs.none()
         if self.filter_form.is_valid():
             data = self.filter_form.cleaned_data
             if data.get("product"):
@@ -86,6 +97,7 @@ class BuyRequestDetailView(VisibleDetailViewMixin, DetailView):
     context_object_name = "req"
     public_status = RequestStatus.ACTIVE
     owner_field = "buyer"
+    not_found_kind = "запроса"
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -102,6 +114,14 @@ class BuyRequestDetailView(VisibleDetailViewMixin, DetailView):
         return ctx
 
 
+@method_post_limit(
+    "request_create",
+    REQUEST_CREATE_RATE,
+    "user",
+    TOO_MANY_REQUESTS,
+    skip_superuser=True,
+    skip_anonymous=True,
+)
 class BuyRequestCreateView(RequireFirstNameMixin, NotBannedMixin, TraderRequiredMixin, CreateView):
     model = BuyRequest
     form_class = BuyRequestForm
@@ -135,6 +155,14 @@ class RequestOwnerMixin(ObjectOwnerRequiredMixin):
     owner_field = "buyer"
 
 
+@method_post_limit(
+    "request_update",
+    REQUEST_UPDATE_RATE,
+    "user",
+    TOO_MANY_REQUESTS,
+    skip_superuser=True,
+    skip_anonymous=True,
+)
 class BuyRequestUpdateView(RequestOwnerMixin, UpdateView):
     model = BuyRequest
     form_class = BuyRequestForm
@@ -153,7 +181,9 @@ class BuyRequestUpdateView(RequestOwnerMixin, UpdateView):
         return response
 
 
-class BuyRequestDeleteView(OwnerOrAdminRequiredMixin, SafeNextDeleteViewMixin, DeleteView):
+class BuyRequestDeleteView(
+    IdempotentDeleteMixin, OwnerOrAdminRequiredMixin, SafeNextDeleteViewMixin, DeleteView
+):
     owner_field = "buyer"
     fallback_url = "buyrequests:my_requests"
     admin_message = "Запрос удалён администратором."
@@ -168,8 +198,15 @@ def request_archive_toggle_view(request, pk, obj):
     if request.method != "POST":
         return redirect("buyrequests:my_requests")
     if obj.status == RequestStatus.ARCHIVED:
-        obj.unarchive()
-        messages.success(request, "Запрос возвращён из архива.")
+        if obj.unarchive():
+            messages.success(request, "Запрос возвращён из архива.")
+        else:
+            messages.info(request, "Запрос отправлен на повторную модерацию.")
+    elif obj.status == RequestStatus.MODERATION:
+        messages.error(
+            request,
+            "Архивировать можно только после решения администратора (принять или отклонить).",
+        )
     else:
         obj.archive()
         messages.success(request, "Запрос перенесён в архив.")
@@ -187,16 +224,14 @@ def request_complain_view(request, pk):
     if obj.status != RequestStatus.ACTIVE:
         messages.error(request, "На этот запрос нельзя пожаловаться.")
         return redirect("buyrequests:detail", pk=pk)
-    reason = request.POST.get("reason", "").strip()
-    if not reason:
-        messages.error(request, "Опишите суть жалобы.")
+    error = complaint_limit_error(request.user, obj)
+    if error:
+        messages.error(request, error)
         return redirect("buyrequests:detail", pk=pk)
-
-    content_type = ContentType.objects.get_for_model(BuyRequest)
-    if Complaint.objects.filter(
-        user=request.user, content_type=content_type, object_id=obj.pk
-    ).exists():
-        messages.error(request, "Вы уже отправили жалобу на этот запрос.")
+    reason = request.POST.get("reason", "").strip()
+    error = check_text(reason, "Причина", TEXT_MAX)
+    if error:
+        messages.error(request, error if reason else "Опишите суть жалобы.")
         return redirect("buyrequests:detail", pk=pk)
 
     Complaint.objects.create(user=request.user, content_object=obj, reason=reason)
@@ -230,7 +265,7 @@ def request_admin_delete_view(request, pk):
         target_type="buyrequests.buyrequest",
         notification_type=NotificationType.REQUEST_DELETED_BY_ADMIN,
         notification_text="Ваш запрос «{name}» удалён администратором. Причина: {reason}",
-        success_message="Запрос удалён, покупатель уведомлён.",
+        success_message="Запрос удалён, пользователь уведомлён.",
     )
 
 
@@ -303,8 +338,9 @@ def request_moderate_approve_view(request, pk):
 def request_moderate_reject_view(request, pk):
     obj = get_object_or_404(BuyRequest, pk=pk)
     reason = request.POST.get("reason", "").strip()
-    if not reason:
-        messages.error(request, "Укажите причину отклонения.")
+    error = check_text(reason, "Причина", TEXT_MAX)
+    if error:
+        messages.error(request, error if reason else "Укажите причину отклонения.")
         return redirect("buyrequests:moderation")
     previous_status = obj.status
     was_complaint = obj.has_pending_complaint

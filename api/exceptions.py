@@ -23,7 +23,13 @@ def api_exception_handler(exc, context):
 
     detail = getattr(exc, "detail", None)
     if isinstance(data, dict):
-        errors = {key: [str(item) for item in value] for key, value in data.items()}
+        # DRF допускает и строку, и список как значение ошибки поля. Строку
+        # нельзя перебирать напрямую: она превратится в список отдельных
+        # символов вместо одного понятного сообщения.
+        errors = {
+            key: [str(item) for item in (value if isinstance(value, (list, tuple)) else [value])]
+            for key, value in data.items()
+        }
         message = "Проверьте правильность заполнения полей."
     else:
         errors = None

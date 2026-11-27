@@ -2,7 +2,7 @@
 {% load ui_tags %}
 {% block title %}Мои совпадения — Купи-Продай{% endblock %}
 
-{% block heading_text %}Мои совпадения{% endblock %}
+{% block heading_text %}{{ heading_text|default:"Мои совпадения" }}{% endblock %}
 
 {% block table_head %}
 <th>Объявление</th>
@@ -21,7 +21,7 @@
     {% include "partials/percentage_badge.html" with value=match.match_percentage %}
   </td>
   <td>
-    {% include "partials/status_badge.html" with status=match.status display=match.get_status_display %}
+    {% include "partials/status_badge.html" with status=match.status display=match|match_status_display %}
   </td>
   <td><a href="{% url 'matching:detail' match.pk %}" class="btn btn-sm btn-outline-dark">Открыть</a></td>
 </tr>

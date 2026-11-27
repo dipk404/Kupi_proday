@@ -28,6 +28,7 @@ from django.utils import timezone
 
 from ads.models import validate_image_size
 from core.choices import PaymentMethod, Unit
+from core.formatting import price_range
 from core.models import StatusTransitionMixin
 
 MAX_VOLUME = 100000
@@ -51,6 +52,15 @@ class BuyRequest(StatusTransitionMixin, models.Model):
     """Запрос покупателя («Запрос» в ЛР16)."""
 
     Status = RequestStatus
+
+    restore_status = RequestStatus.ACTIVE
+    restore_method_name = "activate"
+    approved_notification_type = "request_approved"
+    pending_notification_type = "new_request_pending"
+    audit_approve_action = "request.publish"
+    audit_target_type = "buyrequests.buyrequest"
+    match_target_field = "request"
+    notification_target_field = "buy_request"
 
     buyer = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -133,7 +143,7 @@ class BuyRequest(StatusTransitionMixin, models.Model):
         ]
 
     def __str__(self):
-        return f"{self.product_name} — {self.price_min}–{self.price_max} руб."
+        return f"{self.product_name} — {price_range(self.price_min, self.price_max)}"
 
     def activate(self):
         with transaction.atomic():

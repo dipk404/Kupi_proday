@@ -39,6 +39,8 @@ filter_submit_col, filter_reset_url.
             {% else %}
               <input type="text" name="{{ field.name }}" id="id_{{ field.name }}" value="{{ field.value }}"
                      class="form-control form-control-sm"{% if field.placeholder %} placeholder="{{ field.placeholder }}"{% endif %}{% if field.maxlength %} maxlength="{{ field.maxlength }}"{% endif %}>
+              {% if field.name == "q" and query_error %}<div class="text-danger small">{{ query_error }}</div>{% endif %}
+              {% if field.error %}<div class="text-danger small">{{ field.error }}</div>{% endif %}
             {% endif %}
           </div>
         {% endfor %}

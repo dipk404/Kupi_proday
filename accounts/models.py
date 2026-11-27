@@ -29,6 +29,12 @@ from django.core.validators import RegexValidator
 from django.db import models
 from django.utils import timezone
 
+from core.normalize import normalize_email, normalize_phone
+
+# Диапазон срока блокировки, общий для формы и проверки в представлении.
+BAN_DAYS_MIN = 1
+BAN_DAYS_MAX = 36500
+
 
 class User(AbstractUser):
     """
@@ -84,6 +90,11 @@ class User(AbstractUser):
         # Пустой телефон храним как NULL (иначе сломается UNIQUE-индекс).
         if not self.phone:
             self.phone = None
+        else:
+            try:
+                self.phone = normalize_phone(self.phone)
+            except ValueError:
+                pass  # Некорректный ввод отвергнет форма, значение не меняем.
         if self.is_superuser and self.role != self.Role.ADMIN:
             self.role = self.Role.ADMIN
         super().save(*args, **kwargs)
@@ -165,6 +176,12 @@ class BannedContact(models.Model):
 
     email = models.EmailField("Email", blank=True)
     phone = models.CharField("Телефон", max_length=32, blank=True)
+    email_normalized = models.EmailField(
+        "Нормализованный email", max_length=254, blank=True, db_index=True
+    )
+    phone_normalized = models.CharField(
+        "Нормализованный телефон", max_length=32, blank=True, db_index=True
+    )
     reason = models.CharField("Причина", max_length=255, blank=True)
     banned_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -182,6 +199,21 @@ class BannedContact(models.Model):
 
     def __str__(self):
         return self.email or self.phone or f"BannedContact#{self.pk}"
+
+    def save(self, *args, **kwargs):
+        """Хранить канонические значения для сравнения при регистрации."""
+        self.email_normalized = normalize_email(self.email)
+        try:
+            self.phone_normalized = normalize_phone(self.phone)
+        except ValueError:
+            self.phone_normalized = ""
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None:
+            kwargs["update_fields"] = set(update_fields) | {
+                "email_normalized",
+                "phone_normalized",
+            }
+        super().save(*args, **kwargs)
 
 
 class UserSession(models.Model):

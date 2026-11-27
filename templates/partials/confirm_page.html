@@ -25,7 +25,7 @@ cancel_link.
           <div class="alert alert-danger">{% block warning_text %}{{ warning }}{% endblock %}</div>
         {% endblock %}
         {% block intro %}{% endblock %}
-        <form method="post">
+        <form method="post" data-single-submit>
           {% csrf_token %}
           {% block hidden_fields %}{% endblock %}
           {% block fields %}{% endblock %}
