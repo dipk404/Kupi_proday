@@ -25,11 +25,17 @@ from django.core.validators import (
     RegexValidator,
 )
 from django.db.models.fields.files import FieldFile
+from django.utils.html import format_html
+from django.utils.safestring import mark_safe
 
+from .choices import PAYMENT_CHECKBOX_CHOICES, join_payment, split_payment
 from .limits import (
+    NUMERIC_INPUT_MAX_LENGTH,
     build_error_messages,
+    number_invalid_message,
 )
 from .normalize import normalize_phone
+from .validators import validate_plain_text
 
 PENDING_SESSION_KEY = "pending_uploads"
 TEMP_DIR = "tmp_uploads"
@@ -37,6 +43,8 @@ STALE_AFTER_SECONDS = 24 * 60 * 60
 
 TOKEN_RE = re.compile(r"^[0-9a-f]{32}$")
 TEMP_PATH_RE = re.compile(r"^tmp_uploads/[0-9a-f]{32}\.(jpg|jpeg|png|webp)$")
+# Обычная десятичная запись: 12, 12.5, .5, -3. Экспонента и NaN отклоняются.
+DECIMAL_INPUT_RE = re.compile(r"^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$")
 
 CONTENT_TYPES = {
     "jpg": "image/jpeg",
@@ -81,6 +89,60 @@ def validate_name_symbols(value, label="Название"):
             continue
         raise ValidationError(f"В поле «{label}» недопустим символ «{char}»")
     return value
+
+
+class PaymentCheckboxSelectMultiple(forms.CheckboxSelectMultiple):
+    """Два флажка в одну строку, без списка и без inline-стилей."""
+
+    def render(self, name, value, attrs=None, renderer=None):
+        # Форма рендерится в Python: штатный виджет ищет шаблон только в
+        # встроенных шаблонах Django и в templates/ приложений, а общий
+        # каталог templates/ проекта им не читается.
+        context = self.get_context(name, value, attrs)
+        items = []
+        for _group, options, _index in context["widget"]["optgroups"]:
+            for option in options:
+                option_id = option["attrs"].get("id", "")
+                checked = " checked" if option["selected"] else ""
+                items.append(
+                    format_html(
+                        '<div class="form-check">'
+                        '<input type="checkbox" class="form-check-input" name="{}" '
+                        'value="{}" id="{}"{}>'
+                        '<label class="form-check-label" for="{}">{}</label></div>',
+                        option["name"],
+                        option["value"],
+                        option_id,
+                        mark_safe(checked),
+                        option_id,
+                        option["label"],
+                    )
+                )
+        return format_html(
+            '<div class="d-flex flex-wrap gap-3">{}</div>', mark_safe("".join(items))
+        )
+
+
+class PaymentMethodField(forms.MultipleChoiceField):
+    """Поле оплаты: из БД строка, в форме флажки, обратно каноническая строка."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("choices", PAYMENT_CHECKBOX_CHOICES)
+        kwargs.setdefault("widget", PaymentCheckboxSelectMultiple())
+        # Своя ошибка «выберите хотя бы один» вместо общей «Заполните поле».
+        kwargs.setdefault("required", False)
+        super().__init__(*args, **kwargs)
+
+    def prepare_value(self, value):
+        if isinstance(value, str):
+            return split_payment(value)
+        return value or []
+
+    def clean(self, value):
+        selected = super().clean(value)
+        if not selected:
+            raise ValidationError("Выберите хотя бы одну форму оплаты")
+        return join_payment(selected)
 
 
 class RussianErrorMessagesMixin:
@@ -146,7 +208,56 @@ class RussianErrorMessagesMixin:
                 field.validators.append(self._regex_validator(options, label))
             if options.get("phone"):
                 self._prepare_phone_field(field, label)
+            if options.get("range"):
+                self._apply_range(field, options, label)
+            if options.get("plain_text"):
+                self._prepare_plain_text(field, options, label)
+            if isinstance(field, (forms.DecimalField, forms.FloatField, forms.IntegerField)):
+                self._prepare_numeric_length(field, label)
             self._set_widget_attrs(field, options)
+
+    @staticmethod
+    def _apply_range(field, options, label):
+        """Границы фильтра с одним понятным сообщением «от … до …»."""
+        minimum, maximum = options["range"]
+        minimum_text = f"{minimum:,}".replace(",", " ")
+        maximum_text = f"{maximum:,}".replace(",", " ")
+        message = options.get("range_message") or (
+            f"Значение в поле «{label}» должно быть от {minimum_text} до {maximum_text}"
+        )
+        _replace_validator(field, MinValueValidator, minimum, message)
+        _replace_validator(field, MaxValueValidator, maximum, message)
+        field.min_value = minimum
+        field.max_value = maximum
+
+    @staticmethod
+    def _prepare_plain_text(field, options, label):
+        """Нормализует текст и отклоняет HTML-теги до остальных проверок."""
+        multiline = bool(options.get("multiline"))
+        original_clean = field.clean
+
+        def clean(value):
+            normalized = validate_plain_text(value, label, multiline=multiline)
+            return original_clean(normalized)
+
+        field.clean = clean
+
+    @staticmethod
+    def _prepare_numeric_length(field, label):
+        """Не отдавать в Decimal/int строку длиннее NUMERIC_INPUT_MAX_LENGTH."""
+        original_clean = field.clean
+
+        def clean(value):
+            if isinstance(value, str):
+                text = value.strip()
+                if len(text) > NUMERIC_INPUT_MAX_LENGTH:
+                    raise ValidationError(number_invalid_message(label))
+                # 1e5, NaN, Infinity — не обычная десятичная запись.
+                if text and not DECIMAL_INPUT_RE.match(text):
+                    raise ValidationError(number_invalid_message(label))
+            return original_clean(value)
+
+        field.clean = clean
 
     @staticmethod
     def _regex_validator(options, label):
@@ -223,6 +334,29 @@ class RussianErrorMessagesMixin:
         if options.get("no_digits"):
             attrs.setdefault("data-no-digits", "true")
             attrs.setdefault("pattern", "[^0-9]*")
+        if isinstance(field, (forms.DecimalField, forms.FloatField, forms.IntegerField)):
+            self._set_numeric_widget_attrs(field, attrs)
+
+    @staticmethod
+    def _validator_limit(field, validator_class):
+        for validator in field.validators:
+            if isinstance(validator, validator_class):
+                return getattr(validator, "limit_value", None)
+        return None
+
+    def _set_numeric_widget_attrs(self, field, attrs):
+        """Для type="number" maxlength не работает — ставим min/max/step."""
+        minimum = self._validator_limit(field, MinValueValidator)
+        maximum = self._validator_limit(field, MaxValueValidator)
+        if isinstance(field.widget, forms.NumberInput):
+            if minimum is not None:
+                attrs.setdefault("min", minimum)
+            if maximum is not None:
+                attrs.setdefault("max", maximum)
+            if "step" not in attrs and getattr(field, "decimal_places", None):
+                attrs["step"] = "1" + "." + "0" * field.decimal_places
+            return
+        attrs.setdefault("maxlength", NUMERIC_INPUT_MAX_LENGTH)
 
     def clean_phone(self):
         return normalize_phone(self.cleaned_data.get("phone"))

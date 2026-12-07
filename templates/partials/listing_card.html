@@ -2,7 +2,8 @@
 {% comment %}
 Карточка одного объекта (объявления или запроса) в сетке. Одна разметка для
 режимов list (публичный список), mine (свои записи), favorite (избранное),
-archive (архив) и moderation (очередь администратора).
+archive (архив), moderation (очередь администратора) и match (пара на
+/matches/: без избранного, без кнопок управления и без stretched-link).
 
 Контекст:
   mode         — один из перечисленных режимов (по умолчанию list);
@@ -89,7 +90,7 @@ archive (архив) и moderation (очередь администратора)
         {% if kind == "ad" %}{% money obj.price %}{% else %}{% price_range obj.price_min obj.price_max %}{% endif %}
       </p>
       <h2 class="h6 mb-2 listing-card-title">
-        {% if mode == "favorite" or mode == "archive" or mode == "moderation" %}
+        {% if mode == "favorite" or mode == "archive" or mode == "moderation" or mode == "match" %}
           <a href="{% url detail_name obj.pk %}">{{ obj.product_name }}</a>
         {% else %}
           <a class="stretched-link" href="{% url detail_name obj.pk %}">{{ obj.product_name }}</a>
@@ -143,9 +144,11 @@ archive (архив) и moderation (очередь администратора)
         {% include "partials/moderation_actions.html" with approve_url=approve_url reject_url=reject_url pk=obj.pk modal_title=modal_title has_complaint=obj.has_pending_complaint %}
       </div>
     {% elif mine or mode == "mine" or user.is_admin_role %}
-      <div class="card-footer bg-transparent border-0 pt-0">
-        {% include "partials/object_actions.html" with pk=obj.pk mine=mine kind=kind edit_name=edit_name archive_name=archive_name delete_name=delete_name admin_delete_name=admin_delete_name status=obj.status matches_count=matches_count delete_title=delete_title %}
-      </div>
+      {% if mode != "match" %}
+        <div class="card-footer bg-transparent border-0 pt-0">
+          {% include "partials/object_actions.html" with pk=obj.pk mine=mine kind=kind edit_name=edit_name archive_name=archive_name delete_name=delete_name admin_delete_name=admin_delete_name status=obj.status matches_count=matches_count delete_title=delete_title %}
+        </div>
+      {% endif %}
     {% endif %}
   </div>
 </div>

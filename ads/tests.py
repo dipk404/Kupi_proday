@@ -520,7 +520,7 @@ def _valid_ad_form_data(**overrides):
         "unit": "kg",
         "price": "80",
         "shipping_conditions": "",
-        "payment_method": "cash",
+        "payment_method": ["cash"],
         "contact": "+375000000000",
         "note": "",
     }
@@ -718,7 +718,7 @@ class AdPendingImageTests(TestCase):
         return _valid_ad_form_data(
             volume="12.5",
             unit="t",
-            payment_method="card",
+            payment_method=["card"],
             price="-1",
             note="Примечание сохранилось",
         )
@@ -736,7 +736,7 @@ class AdPendingImageTests(TestCase):
         self.assertContains(resp, "Яблоки свежие")
         self.assertContains(resp, 'name="volume" value="12.5"')
         self.assertContains(resp, '<option value="t" selected>')
-        self.assertContains(resp, '<option value="card" selected>')
+        self.assertRegex(resp.content.decode(), r'value="card"[^>]*checked')
         self.assertContains(resp, "Примечание сохранилось")
         self.assertContains(resp, "Выбранное фото сохранено: photo.png")
 
@@ -747,7 +747,7 @@ class AdPendingImageTests(TestCase):
         data = _valid_ad_form_data(
             volume="12.5",
             unit="t",
-            payment_method="card",
+            payment_method=["card"],
             price="80",
             note="Примечание сохранилось",
         )
@@ -1052,7 +1052,7 @@ class AdIdorAndOwnershipTests(TestCase):
             "unit": "kg",
             "price": 90,
             "shipping_conditions": "Самовывоз",
-            "payment_method": "cash",
+            "payment_method": ["cash"],
             "contact": "+375000000000",
         }
         payload.update(overrides)

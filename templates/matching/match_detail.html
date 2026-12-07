@@ -27,7 +27,7 @@
     <div class="progress" role="progressbar" aria-label="Процент совпадения"
          aria-valuenow="{{ match.match_percentage|floatformat:0 }}" aria-valuemin="0" aria-valuemax="100">
       <div class="progress-bar bg-{{ match.match_percentage|percentage_tone }}"
-           style="width: {{ match.match_percentage }}%"></div>
+           data-progress="{{ match.match_percentage|floatformat:0 }}"></div>
     </div>
   </div>
 </div>
@@ -76,4 +76,9 @@
     <a href="?show_contact=1" class="btn btn-outline-dark btn-sm">Показать контакт</a>
   {% endif %}
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+  {% load static %}
+  <script src="{% static 'js/progress-bar.js' %}"></script>
 {% endblock %}

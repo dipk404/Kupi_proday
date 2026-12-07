@@ -12,7 +12,8 @@ api/serializers.py
   `status=published`.
 """
 
-from decimal import Decimal
+import math
+from decimal import Decimal, InvalidOperation
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -20,16 +21,19 @@ from rest_framework import serializers
 
 from ads.models import MAX_PRICE, MAX_VOLUME, Ad, AdStatus, process_image, validate_image_size
 from buyrequests.models import BuyRequest, RequestStatus
+from core.choices import PaymentMethod, join_payment, split_payment
 from core.forms import validate_name_symbols
 from core.limits import (
     CONTACT_MAX,
     NOTE_MAX,
+    NUMERIC_INPUT_MAX_LENGTH,
     PRODUCT_NAME_MAX,
     PRODUCT_NAME_MIN,
     SHIPPING_MAX,
     too_long_message,
     too_short_message,
 )
+from core.validators import validate_not_digits_only, validate_plain_text
 
 User = get_user_model()
 
@@ -57,7 +61,52 @@ class RussianTextLengthValidator:
             raise serializers.ValidationError(too_short_message(self.label, self.min_length))
 
 
-def text_field(label, *, min_length=None, max_length=None, required=True, no_digits=False):
+class PlainTextCharField(serializers.CharField):
+    """Текст API: NFC, без HTML-тегов и скрытых символов."""
+
+    def __init__(self, *args, multiline=False, **kwargs):
+        self.multiline = multiline
+        super().__init__(*args, **kwargs)
+
+    def to_internal_value(self, data):
+        value = super().to_internal_value(data)
+        try:
+            return validate_plain_text(value, self.label, multiline=self.multiline)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+
+
+class SafeDecimalField(serializers.DecimalField):
+    """Десятичное поле API: длина строки, NaN, Infinity и 1e999999 — ошибка."""
+
+    def to_internal_value(self, data):
+        if isinstance(data, str) and len(data.strip()) > NUMERIC_INPUT_MAX_LENGTH:
+            self.fail("invalid")
+        if isinstance(data, float) and not math.isfinite(data):
+            self.fail("invalid")
+        try:
+            value = super().to_internal_value(data)
+        except serializers.ValidationError:
+            raise
+        except (InvalidOperation, ValueError, TypeError, OverflowError) as exc:
+            raise serializers.ValidationError(
+                self.error_messages["invalid"], code="invalid"
+            ) from exc
+        if isinstance(value, Decimal) and not value.is_finite():
+            self.fail("invalid")
+        return value
+
+
+def text_field(
+    label,
+    *,
+    min_length=None,
+    max_length=None,
+    required=True,
+    no_digits=False,
+    multiline=False,
+    not_digits_only=False,
+):
     """Текстовое поле API с теми же лимитами и сообщениями, что и форма."""
     error_messages = {
         "required": f"Заполните поле «{label}»",
@@ -67,10 +116,13 @@ def text_field(label, *, min_length=None, max_length=None, required=True, no_dig
     validators = [RussianTextLengthValidator(label, min_length=min_length, max_length=max_length)]
     if no_digits:
         validators.append(lambda value, label=label: validate_name_symbols(value, label))
-    field = serializers.CharField(
+    if not_digits_only:
+        validators.append(lambda value, label=label: validate_not_digits_only(value, label))
+    field = PlainTextCharField(
         label=label,
         required=required,
         allow_blank=not required,
+        multiline=multiline,
         error_messages=error_messages,
         validators=validators,
     )
@@ -86,6 +138,42 @@ def choice_messages(label):
         "required": f"Заполните поле «{label}»",
         "invalid_choice": f"Выберите в поле «{label}» значение из списка",
     }
+
+
+class PaymentMethodSerializerField(serializers.ChoiceField):
+    """Принимает строку или список способов оплаты, отдаёт каноническую строку."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("choices", PaymentMethod.choices)
+        # В модели есть default="cash": старые клиенты могут не присылать поле.
+        kwargs.setdefault("required", False)
+        kwargs.setdefault(
+            "error_messages",
+            {
+                "required": "Заполните поле «Форма оплаты»",
+                "invalid_choice": (
+                    "Выберите в поле «Форма оплаты» значение из списка: "
+                    '"cash", "card" или "cash,card"'
+                ),
+            },
+        )
+        super().__init__(*args, **kwargs)
+
+    def to_internal_value(self, data):
+        if isinstance(data, (list, tuple)):
+            values = [str(item) for item in data]
+        elif isinstance(data, str):
+            if data.strip() == "combined":
+                raise serializers.ValidationError(
+                    'Значение "combined" больше не поддерживается: укажите "cash,card"'
+                )
+            values = split_payment(data)
+        else:
+            self.fail("invalid_choice", input=data)
+        try:
+            return join_payment(values)
+        except ValueError:
+            self.fail("invalid_choice", input=data)
 
 
 def decimal_messages(label):
@@ -111,7 +199,7 @@ def clean_uploaded_image(value):
 
 def volume_field(**kwargs):
     label = kwargs.pop("label", "Объём партии")
-    return serializers.DecimalField(
+    return SafeDecimalField(
         max_digits=12,
         decimal_places=3,
         min_value=VOLUME_MIN,
@@ -123,7 +211,7 @@ def volume_field(**kwargs):
 
 def price_field(**kwargs):
     label = kwargs.pop("label", "Цена")
-    return serializers.DecimalField(
+    return SafeDecimalField(
         max_digits=12,
         decimal_places=2,
         min_value=PRICE_MIN,
@@ -222,8 +310,15 @@ class AdWriteSerializer(serializers.ModelSerializer):
     shipping_conditions = text_field(
         "Условия продажи-отгрузки", max_length=SHIPPING_MAX, required=False
     )
+    payment_method = PaymentMethodSerializerField()
     contact = text_field("Контакт", max_length=CONTACT_MAX)
-    note = text_field("Примечание", max_length=NOTE_MAX, required=False)
+    note = text_field(
+        "Примечание",
+        max_length=NOTE_MAX,
+        required=False,
+        multiline=True,
+        not_digits_only=True,
+    )
     image = serializers.ImageField(required=False)
 
     class Meta:
@@ -241,7 +336,6 @@ class AdWriteSerializer(serializers.ModelSerializer):
         )
         extra_kwargs = {
             "unit": {"error_messages": choice_messages("Единица измерения")},
-            "payment_method": {"error_messages": choice_messages("Форма оплаты")},
             "image": {
                 "error_messages": {
                     "required": "Выберите файл в поле «Фотография товара»",
@@ -317,8 +411,15 @@ class BuyRequestWriteSerializer(serializers.ModelSerializer):
     volume = volume_field(label="Требуемый объём")
     price_min = price_field(label="Приемлемая цена от")
     price_max = price_field(label="Приемлемая цена до")
+    payment_method = PaymentMethodSerializerField()
     contact = text_field("Контакт", max_length=CONTACT_MAX)
-    note = text_field("Примечание", max_length=NOTE_MAX, required=False)
+    note = text_field(
+        "Примечание",
+        max_length=NOTE_MAX,
+        required=False,
+        multiline=True,
+        not_digits_only=True,
+    )
 
     class Meta:
         model = BuyRequest
@@ -334,7 +435,6 @@ class BuyRequestWriteSerializer(serializers.ModelSerializer):
         )
         extra_kwargs = {
             "unit": {"error_messages": choice_messages("Единица измерения")},
-            "payment_method": {"error_messages": choice_messages("Форма оплаты")},
         }
 
     def validate(self, attrs):

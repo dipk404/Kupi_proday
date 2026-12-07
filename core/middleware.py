@@ -10,8 +10,10 @@ BannedUserRestrictionMiddleware — при действующем бане (is_c
 
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
+from django.core.exceptions import DisallowedHost
 from django.shortcuts import redirect
 from django.urls import resolve
 from django.utils import timezone
@@ -31,7 +33,32 @@ ALLOWED_VIEW_NAMES_WHILE_BANNED = {
 
 PENDING_CONTACT_APPLY_DELAY = timedelta(days=3)
 
+LOCAL_HOSTS = ("127.0.0.1", "localhost")
+
 UserModel = get_user_model()
+
+
+class LocalNullOriginMiddleware:
+    """Локальная разработка: не блокировать POST с Origin: null.
+
+    Браузер шлёт `Origin: null`, когда страница открыта из file://, data:-
+    документа или песочницы. У доверенных локальных хостов в DEBUG этот
+    заголовок убирается: проверка CSRF-токена при этом остаётся включённой,
+    а в проде поведение Django не меняется.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if settings.DEBUG and request.META.get("HTTP_ORIGIN") == "null":
+            try:
+                host = request.get_host().split(":")[0]
+            except DisallowedHost:
+                host = ""
+            if host in LOCAL_HOSTS:
+                request.META.pop("HTTP_ORIGIN", None)
+        return self.get_response(request)
 
 
 class ApplyPendingContactChangesMiddleware:

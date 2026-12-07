@@ -41,6 +41,8 @@ from buyrequests.models import BuyRequest, RequestStatus
 from core.audit import log_action
 from core.limits import BANNED_REASON_MAX, PASSWORD_MAX, check_text, validate_search
 from core.normalize import normalize_email, normalize_phone
+from core.params import parse_int
+from core.validators import plain_text_error
 from core.views import PageSizeMixin
 from deals.models import Review
 from notifications.models import Notification, NotificationType
@@ -224,7 +226,7 @@ class UserListView(AdminRequiredMixin, PageSizeMixin, ListView):
             qs = qs.exclude(is_superuser=True)
 
         self.query = self.request.GET.get("q", "").strip()
-        self.query_error = validate_search(self.query)
+        self.query_error = plain_text_error(self.query, "Поиск") or validate_search(self.query)
         if self.query_error:
             self.query = ""
         if self.query:
@@ -407,16 +409,11 @@ def user_ban_view(request, pk):
             messages.success(request, f"Блокировка «{target.username}» снята.")
         else:
             raw_days = request.POST.get("days", "")
-            # Слишком длинная строка не должна попадать в int() и вызывать
-            # медленную обработку/OverflowError.
             if not isinstance(raw_days, str) or len(raw_days) > 12:
                 days = None
             else:
-                try:
-                    days = int(raw_days)
-                except (TypeError, ValueError, OverflowError):
-                    days = None
-            if days is None or not (BAN_DAYS_MIN <= days <= BAN_DAYS_MAX):
+                days = parse_int(raw_days, None, minimum=BAN_DAYS_MIN, maximum=BAN_DAYS_MAX)
+            if days is None:
                 messages.error(
                     request,
                     f"Срок блокировки: от {BAN_DAYS_MIN} до {BAN_DAYS_MAX} дней.",
@@ -503,7 +500,9 @@ def user_ban_delete_view(request, pk):
 
     if request.method == "POST":
         reason = request.POST.get("reason", "").strip()
-        error = check_text(reason, "Причина", BANNED_REASON_MAX, required_message="")
+        error = plain_text_error(reason, "Причина", multiline=True) or check_text(
+            reason, "Причина", BANNED_REASON_MAX, required_message=""
+        )
         if error:
             messages.error(request, error)
             return redirect("accounts:user_list")

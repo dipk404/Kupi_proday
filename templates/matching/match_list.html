@@ -1,31 +1,29 @@
-{% extends "partials/table_page.html" %}
+{% extends "partials/card_page.html" %}
 {% load ui_tags %}
 {% block title %}Мои совпадения — Купи-Продай{% endblock %}
 
 {% block heading_text %}{{ heading_text|default:"Мои совпадения" }}{% endblock %}
 
-{% block table_head %}
-<th>Объявление</th>
-<th>Запрос</th>
-<th>Совпадение</th>
-<th>Статус</th>
-<th></th>
-{% endblock %}
-
-{% block table_body %}
-{% for match in matches %}
-<tr>
-  <td>{{ match.ad.product_name }} ({% money match.ad.price %})</td>
-  <td>{{ match.request.product_name }} ({% price_range match.request.price_min match.request.price_max %})</td>
-  <td>
-    {% include "partials/percentage_badge.html" with value=match.match_percentage %}
-  </td>
-  <td>
-    {% include "partials/status_badge.html" with status=match.status display=match|match_status_display %}
-  </td>
-  <td><a href="{% url 'matching:detail' match.pk %}" class="btn btn-sm btn-outline-dark">Открыть</a></td>
-</tr>
-{% empty %}
-{% include "partials/table_empty.html" with colspan=5 text="Совпадений пока нет." %}
-{% endfor %}
+{% block cards %}
+<div class="row row-cols-1 row-cols-lg-3 g-3 align-items-stretch">
+  {% for match in matches %}
+    {% include "partials/listing_card.html" with mode="match" kind="ad" obj=match.ad detail_name="ads:detail" %}
+    <div class="col">
+      <div class="card h-100 match-card-pair d-flex flex-column justify-content-center align-items-center text-center p-3">
+        <div class="mb-2">
+          {% include "partials/percentage_badge.html" with value=match.match_percentage large=True %}
+        </div>
+        <div class="mb-3">
+          {% include "partials/status_badge.html" with status=match.status display=match|match_status_display %}
+        </div>
+        <a href="{% url 'matching:detail' match.pk %}" class="btn btn-sm btn-outline-dark">Открыть сравнение</a>
+      </div>
+    </div>
+    {% include "partials/listing_card.html" with mode="match" kind="request" obj=match.request detail_name="buyrequests:detail" %}
+  {% empty %}
+    <div class="col-12">
+      {% include "partials/empty_state.html" with text="Совпадений пока нет." %}
+    </div>
+  {% endfor %}
+</div>
 {% endblock %}

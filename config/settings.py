@@ -18,12 +18,29 @@ mimetypes.add_type("image/svg+xml", ".svg", True)
 import pymysql
 from decouple import Csv, config
 
+DEBUG = config("DEBUG", default=False, cast=bool)
 USE_PROXY = config("USE_PROXY", default=False, cast=bool)
 if USE_PROXY:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
-    CSRF_TRUSTED_ORIGINS = [
-        origin for origin in config("CSRF_TRUSTED_ORIGINS", default="", cast=Csv()) if origin
-    ]
+
+# Локальные адреса dev-сервера: Django 5.2 требует схему в trusted origins,
+# поэтому Origin: null обрабатывается отдельным middleware только в DEBUG.
+LOCAL_CSRF_ORIGINS = ("http://127.0.0.1:8000", "http://localhost:8000")
+
+
+def csrf_trusted_origins(debug, use_proxy, configured):
+    """Собрать список доверенных origin для текущего режима запуска."""
+    origins = list(configured) if use_proxy else []
+    if debug:
+        origins.extend(LOCAL_CSRF_ORIGINS)
+    return origins
+
+
+CSRF_TRUSTED_ORIGINS = csrf_trusted_origins(
+    DEBUG,
+    USE_PROXY,
+    [origin for origin in config("CSRF_TRUSTED_ORIGINS", default="", cast=Csv()) if origin],
+)
 
 # ---------------------------------------------------------------------------
 # PyMySQL используется как драйвер MySQL вместо mysqlclient: он не требует
@@ -38,7 +55,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # --- Безопасность / окружение -----------------------------------------------
 SECRET_KEY = config("SECRET_KEY")
-DEBUG = config("DEBUG", default=False, cast=bool)
 ALLOWED_HOSTS = config("ALLOWED_HOSTS", default="127.0.0.1,localhost", cast=Csv())
 
 # --- Безопасность сессий, CSRF и транспорта -----------------------------------
@@ -51,6 +67,9 @@ CSRF_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_HTTPONLY = True
 CSRF_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_SAMESITE = "Lax"
+# Вместо технического «403 Forbidden» показываем понятную страницу:
+# токен мог устареть после смены аккаунта или при возврате из кэша браузера.
+CSRF_FAILURE_VIEW = "core.views.csrf_failure"
 
 SECURE_SSL_REDIRECT = not DEBUG
 SECURE_HSTS_SECONDS = 31536000 if not DEBUG else 0
@@ -97,6 +116,8 @@ MIDDLEWARE = [
     "csp.middleware.CSPMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
+    # До CsrfViewMiddleware: локальный Origin: null не должен давать 403.
+    "core.middleware.LocalNullOriginMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "core.middleware.ApplyPendingContactChangesMiddleware",
@@ -295,6 +316,12 @@ LOGGING = {
         "audit": {
             "handlers": ["console", "file"],
             "level": "INFO",
+            "propagate": True,
+        },
+        # 403 (CSRF, лимиты, права) пишется и в консоль runserver, и в файл.
+        "security": {
+            "handlers": ["console", "file"],
+            "level": "WARNING",
             "propagate": True,
         },
     },

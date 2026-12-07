@@ -459,6 +459,99 @@ class MatchIdorTests(TestCase):
         self.assertContains(resp, "Мои совпадения")
 
 
+class MatchCardListTests(TestCase):
+    """Список пар — две карточки и блок совпадения между ними."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.seller = User.objects.create_user(
+            username="cards_seller",
+            email="cards_seller@test.local",
+            password="SellerPass123!",
+        )
+        cls.buyer = User.objects.create_user(
+            username="cards_buyer",
+            email="cards_buyer@test.local",
+            password="BuyerPass123!",
+        )
+        cls.ad = Ad.objects.create(
+            seller=cls.seller,
+            product_name="Яблоки",
+            volume=100,
+            unit="kg",
+            price=100,
+            shipping_conditions="Самовывоз",
+            payment_method="cash",
+            contact="+375000000020",
+            status=AdStatus.PUBLISHED,
+        )
+        cls.req = BuyRequest.objects.create(
+            buyer=cls.buyer,
+            product_name="Яблоки",
+            volume=100,
+            unit="kg",
+            price_min=80,
+            price_max=120,
+            payment_method="cash",
+            contact="+375000000021",
+            status=RequestStatus.ACTIVE,
+        )
+        cls.match = Match.objects.create(
+            ad=cls.ad,
+            request=cls.req,
+            status=MatchStatus.NOTIFIED,
+            match_percentage=75,
+        )
+
+    def test_pair_renders_two_cards_and_match_block(self):
+        self.client.force_login(self.seller)
+        resp = self.client.get(reverse("matching:list"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertTemplateUsed(resp, "partials/card_page.html")
+        self.assertTemplateUsed(resp, "partials/listing_card.html")
+        html = resp.content.decode()
+        self.assertEqual(html.count('class="card h-100 listing-card'), 2)
+        self.assertIn("row row-cols-1 row-cols-lg-3", html)
+        self.assertContains(resp, "Предложение")
+        self.assertContains(resp, "Запрос")
+        self.assertContains(resp, f'href="{reverse("ads:detail", args=[self.ad.pk])}"')
+        self.assertContains(resp, f'href="{reverse("buyrequests:detail", args=[self.req.pk])}"')
+        self.assertContains(resp, f'href="{reverse("matching:detail", args=[self.match.pk])}"')
+        self.assertContains(resp, "Открыть сравнение")
+        self.assertContains(resp, "75%")
+        self.assertContains(resp, "text-bg-info")
+
+    def test_match_block_is_between_cards(self):
+        self.client.force_login(self.buyer)
+        html = self.client.get(reverse("matching:list")).content.decode()
+        ad_position = html.index("listing-card-badge-ad")
+        pair_position = html.index("match-card-pair")
+        request_position = html.index("listing-card-badge-request")
+        self.assertLess(ad_position, pair_position)
+        self.assertLess(pair_position, request_position)
+
+    def test_match_cards_have_no_favorite_or_actions(self):
+        self.client.force_login(self.seller)
+        resp = self.client.get(reverse("matching:list"))
+        self.assertNotContains(resp, "card-favorite")
+        self.assertNotContains(resp, "Совпадений: 1")
+        self.assertNotContains(resp, "stretched-link")
+
+    def test_empty_list_uses_shared_empty_state(self):
+        self.match.delete()
+        self.client.force_login(self.seller)
+        resp = self.client.get(reverse("matching:list"))
+        self.assertTemplateUsed(resp, "partials/empty_state.html")
+        self.assertContains(resp, "Совпадений пока нет.")
+
+    def test_page_size_and_filter_survive_card_layout(self):
+        self.client.force_login(self.seller)
+        resp = self.client.get(reverse("matching:list"), {"ad": self.ad.pk, "page_size": 20})
+        self.assertEqual(list(resp.context["matches"]), [self.match])
+        self.assertContains(resp, f"Совпадения: {self.ad.product_name}")
+        self.assertEqual(resp.context["page_size"], 20)
+
+
 class MatchDetailRowsTests(TestCase):
     """
     Таблица сравнения строится во view как список строк: у каждой строки

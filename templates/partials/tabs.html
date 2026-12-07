@@ -1,0 +1,17 @@
+{% comment %}
+Общие вкладки для страниц с двумя секциями (избранное, архив).
+
+Контекст:
+  tabs — список {"key", "label", "count"} в порядке показа;
+  tab  — key активной вкладки.
+{% endcomment %}
+<ul class="nav nav-tabs mb-4">
+  {% for item in tabs %}
+    <li class="nav-item">
+      <a class="nav-link {% if tab == item.key %}active{% endif %}"
+         href="?tab={{ item.key }}" aria-current="{% if tab == item.key %}page{% endif %}">
+        {{ item.label }} <span class="badge text-bg-secondary">{{ item.count }}</span>
+      </a>
+    </li>
+  {% endfor %}
+</ul>

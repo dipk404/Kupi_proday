@@ -22,6 +22,8 @@ from core.audit import log_action
 from core.complaints import complaint_limit_error
 from core.limits import TEXT_MAX, check_text
 from core.models import Complaint
+from core.params import parse_int
+from core.validators import plain_text_error
 from core.views import PageSizeMixin
 from notifications.models import NotificationType
 from notifications.services import notify_admins
@@ -33,11 +35,7 @@ from .services import update_profile_rating, update_profile_rating_by_pk
 
 def _parse_rating(value):
     """Оценка 1..5 из POST; None, если значение отсутствует или некорректно."""
-    try:
-        rating = int(value)
-    except (TypeError, ValueError):
-        return None
-    return rating if 1 <= rating <= 5 else None
+    return parse_int(value, None, minimum=1, maximum=5)
 
 
 def _unavailable_target_message(target):
@@ -61,7 +59,9 @@ def profile_review_create_view(request, target_pk):
         messages.error(request, "В поле «Оценка» выберите оценку от 1 до 5 звёзд.")
         return redirect("accounts:public_profile", pk=target_pk)
     comment = request.POST.get("comment", "").strip()
-    error = check_text(comment, "Комментарий", TEXT_MAX, required_message="")
+    error = plain_text_error(comment, "Комментарий", multiline=True) or check_text(
+        comment, "Комментарий", TEXT_MAX, required_message=""
+    )
     if error:
         messages.error(request, error)
         return redirect("accounts:public_profile", pk=target_pk)
@@ -108,7 +108,9 @@ def review_update_view(request, pk):
             messages.error(request, "В поле «Оценка» выберите оценку от 1 до 5 звёзд.")
             return redirect("accounts:public_profile", pk=review.target_id)
         comment = request.POST.get("comment", "").strip()
-        error = check_text(comment, "Комментарий", TEXT_MAX, required_message="")
+        error = plain_text_error(comment, "Комментарий", multiline=True) or check_text(
+            comment, "Комментарий", TEXT_MAX, required_message=""
+        )
         if error:
             messages.error(request, error)
             return redirect("accounts:public_profile", pk=review.target_id)
@@ -167,7 +169,9 @@ def review_report_view(request, pk):
         messages.error(request, error)
         return redirect("accounts:public_profile", pk=review.target_id)
     reason = request.POST.get("reason", "").strip()
-    error = check_text(reason, "Причина", TEXT_MAX)
+    error = plain_text_error(reason, "Причина", multiline=True) or check_text(
+        reason, "Причина", TEXT_MAX
+    )
     if error:
         messages.error(request, error if reason else "Опишите суть жалобы.")
         return redirect("accounts:public_profile", pk=review.target_id)

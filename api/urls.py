@@ -21,19 +21,19 @@ urlpatterns = [
     # Публичное чтение: доступно всем, но контакты скрыты от посторонних,
     # а записи на модерации наружу не выдаются.
     path("ads/", views.AdListView.as_view(), name="ad-list"),
-    path("ads/<int:pk>/", views.AdDetailView.as_view(), name="ad-detail"),
+    path("ads/<id:pk>/", views.AdDetailView.as_view(), name="ad-detail"),
     path("requests/", views.BuyRequestListView.as_view(), name="request-list"),
-    path("requests/<int:pk>/", views.BuyRequestDetailView.as_view(), name="request-detail"),
+    path("requests/<id:pk>/", views.BuyRequestDetailView.as_view(), name="request-detail"),
     # Свои объекты: создание, просмотр, изменение и удаление.
     path("my/ads/", views.MyAdListCreateView.as_view(), name="my-ad-list"),
-    path("my/ads/<int:pk>/", views.AdOwnerDetailView.as_view(), name="my-ad-detail"),
+    path("my/ads/<id:pk>/", views.AdOwnerDetailView.as_view(), name="my-ad-detail"),
     path(
         "my/requests/",
         views.MyBuyRequestListCreateView.as_view(),
         name="my-request-list",
     ),
     path(
-        "my/requests/<int:pk>/",
+        "my/requests/<id:pk>/",
         views.BuyRequestOwnerDetailView.as_view(),
         name="my-request-detail",
     ),

@@ -40,7 +40,7 @@ class Match(models.Model):
     match_percentage = models.FloatField("Процент совпадения", default=0.0)
 
     # Явные расхождения по параметрам, например:
-    # {"payment_method": {"buyer": "cashless", "seller": "cash"}}
+    # {"payment_method": {"buyer": "cash,card", "seller": "cash"}}
     mismatches = models.JSONField("Расхождения", default=dict, blank=True)
 
     matched_at = models.DateTimeField("Дата сопоставления", auto_now_add=True)

@@ -156,8 +156,8 @@ class MatchesCountInMineListsTests(TestCase):
         self.assertEqual(next(o for o in objects if o.pk == second_ad.pk).matches_count, 0)
 
 
-class MatchesTabTests(TestCase):
-    """Вкладка «Совпадения»: псевдостатус между «Активные» и «На модерации»."""
+class MyListTabsTests(TestCase):
+    """Вкладки «Мои…»: четыре статуса, псевдостатус «Совпадения» убран."""
 
     @classmethod
     def setUpTestData(cls):
@@ -190,32 +190,28 @@ class MatchesTabTests(TestCase):
             with self.subTest(url=url):
                 resp = self.client.get(url)
                 html = resp.content.decode()
-                labels = ["Активные", "Совпадения", "На модерации", "Отклонённые", "В архиве"]
+                labels = ["Активные", "На модерации", "Отклонённые", "В архиве"]
                 positions = [html.index(label) for label in labels]
                 self.assertEqual(positions, sorted(positions))
-                self.assertContains(resp, 'href="?mine=1&status=matches"')
+                self.assertEqual(html.count('href="?mine=1&status='), 4)
+                self.assertNotContains(resp, "Совпадения")
+                self.assertNotContains(resp, 'href="?mine=1&status=matches"')
 
-    def test_matches_tab_shows_only_public_records_with_pairs(self):
+    def test_unknown_matches_status_is_ignored(self):
         self.client.force_login(self.seller)
         resp = self.client.get(reverse("ads:my_ads"), {"mine": "1", "status": "matches"})
-        self.assertEqual([obj.pk for obj in resp.context["ads"]], [self.matched_ad.pk])
-        self.assertContains(resp, f'href="{reverse("matching:list")}?ad={self.matched_ad.pk}"')
+        self.assertEqual(
+            {obj.pk for obj in resp.context["ads"]},
+            {self.matched_ad.pk, self.other_ad.pk, self.archived_ad.pk},
+        )
         self.assertContains(resp, "Совпадений: 1")
 
-    def test_matches_tab_for_requests(self):
+    def test_matches_button_still_links_to_match_list(self):
         self.client.force_login(self.buyer)
-        resp = self.client.get(
-            reverse("buyrequests:my_requests"), {"mine": "1", "status": "matches"}
-        )
-        self.assertEqual([obj.pk for obj in resp.context["requests"]], [self.buy_request.pk])
+        resp = self.client.get(reverse("buyrequests:my_requests"))
         self.assertContains(
             resp, f'href="{reverse("matching:list")}?request={self.buy_request.pk}"'
         )
-
-    def test_matches_tab_is_remembered(self):
-        self.client.force_login(self.seller)
-        self.client.get(reverse("ads:my_ads"), {"mine": "1", "status": "matches"})
-        self.assertIn("status=matches", self.client.session["last_my_list:ads"])
 
     def test_profile_menu_has_no_matches_item(self):
         self.client.force_login(self.seller)
@@ -351,12 +347,20 @@ class UnitConversionTests(TestCase):
         self.assertFalse(are_compatible("pcs", "t"))
 
     def test_price_conversion_is_inverse_to_volume(self):
-        # 80 руб/кг = 80000 руб/т
+        # 80 ???/?? = 80000 ???/?
         self.assertEqual(convert_price(Decimal("80"), "kg", "t"), Decimal("80000.00"))
         self.assertEqual(convert_price(Decimal("80000"), "t", "kg"), Decimal("80.00"))
-        # цена в т укладывается в коридор покупателя 70000–90000 руб/т
+        # ???? ? ? ???????????? ? ???????? ?????????? 70000?90000 ???/?
         ad_price_in_t = convert_price(Decimal("80"), "kg", "t")
         self.assertTrue(Decimal("70000") <= ad_price_in_t <= Decimal("90000"))
+
+    def test_maximum_volume_and_price_conversion(self):
+        self.assertEqual(convert_volume(Decimal("100000"), "kg", "t"), Decimal("100"))
+        self.assertEqual(convert_volume(Decimal("100"), "t", "kg"), Decimal("100000.000"))
+        converted = convert_price(Decimal("10000000"), "kg", "t")
+        self.assertEqual(converted, Decimal("10000000000.00"))
+        self.assertEqual(money(converted), "10000000000,00 ???.")
+        self.assertEqual(volume(Decimal("100000"), "??"), "100000 ??")
 
     def test_price_incompatible_raises(self):
         with self.assertRaises(ValueError):
@@ -1989,20 +1993,16 @@ class TableEmptyRowTests(TestCase):
                 self.assertContains(resp, "По вашему запросу ничего не найдено")
                 self.assertContains(resp, 'class="empty-state text-muted fs-5"')
 
-    def test_table_lists_still_use_shared_empty_row(self):
+    def test_match_list_uses_shared_empty_state(self):
         user = User.objects.create_user(
             username="empty_row_user", email="empty_row_user@test.local", password="EmptyPass123!"
         )
         self.client.force_login(user)
-        cases = [
-            (reverse("matching:list"), "Совпадений пока нет."),
-        ]
-        for url, text in cases:
-            with self.subTest(url=url):
-                resp = self.client.get(url)
-                self.assertEqual(resp.status_code, 200)
-                self.assertContains(resp, text)
-                self.assertContains(resp, 'class="text-center text-muted py-4"')
+        resp = self.client.get(reverse("matching:list"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Совпадений пока нет.")
+        self.assertTemplateUsed(resp, "partials/empty_state.html")
+        self.assertContains(resp, 'class="empty-state text-muted fs-5"')
 
 
 class CardGridPartialTests(TestCase):
@@ -2316,11 +2316,12 @@ class TablePageLayoutTests(TestCase):
             first_name="Пользователь",
         )
 
-    def test_match_list_uses_shared_layout(self):
+    def test_match_list_uses_card_layout(self):
         self.client.force_login(self.user)
         resp = self.client.get(reverse("matching:list"))
         self.assertEqual(resp.status_code, 200)
-        self.assertTemplateUsed(resp, "partials/table_page.html")
+        self.assertTemplateUsed(resp, "partials/card_page.html")
+        self.assertTemplateNotUsed(resp, "partials/table_page.html")
         self.assertContains(resp, "Мои совпадения")
 
     def test_user_list_uses_shared_layout(self):

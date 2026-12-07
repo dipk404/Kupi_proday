@@ -6,5 +6,5 @@ app_name = "matching"
 
 urlpatterns = [
     path("", views.MatchListView.as_view(), name="list"),
-    path("<int:pk>/", views.match_detail_view, name="detail"),
+    path("<id:pk>/", views.match_detail_view, name="detail"),
 ]

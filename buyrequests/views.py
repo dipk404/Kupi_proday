@@ -20,6 +20,7 @@ from accounts.permissions import (
     object_owner_required,
 )
 from core.audit import log_action
+from core.choices import PaymentMethod, payments_intersect
 from core.complaints import complaint_limit_error
 from core.limits import (
     REQUEST_CREATE_RATE,
@@ -31,6 +32,7 @@ from core.limits import (
 from core.models import Complaint
 from core.ratelimits import method_post_limit
 from core.search import product_search
+from core.validators import plain_text_error
 from core.views import (
     FilterListView,
     IdempotentDeleteMixin,
@@ -63,19 +65,25 @@ class BuyRequestListView(FilterListView):
     my_list_section = "requests"
 
     def _apply_filters(self, qs):
-        self.filter_form = self.filter_form_class(self.request.GET or None)
-        if not self.filter_form.is_valid() and self.request.GET.get("product", "").strip():
+        self.filter_form = self.filter_form_class(self.request.GET)
+        form = self.filter_form
+        form.is_valid()
+        if "product" in form.errors and self.request.GET.get("product", "").strip():
             return qs.none()
-        if self.filter_form.is_valid():
-            data = self.filter_form.cleaned_data
-            if data.get("product"):
-                qs = product_search(qs, data["product"])
-            if data.get("price_from") is not None:
-                qs = qs.filter(price_max__gte=data["price_from"])
-            if data.get("price_to") is not None:
-                qs = qs.filter(price_min__lte=data["price_to"])
-            if data.get("payment_method"):
-                qs = qs.filter(payment_method=data["payment_method"])
+        data = form.cleaned_data
+        if data.get("product"):
+            qs = product_search(qs, data["product"])
+        if data.get("price_from") is not None:
+            qs = qs.filter(price_max__gte=data["price_from"])
+        if data.get("price_to") is not None:
+            qs = qs.filter(price_min__lte=data["price_to"])
+        if data.get("payment_method"):
+            methods = [
+                method.value
+                for method in PaymentMethod
+                if payments_intersect(method.value, data["payment_method"])
+            ]
+            qs = qs.filter(payment_method__in=methods)
         return qs
 
     def get_context_data(self, **kwargs):
@@ -229,7 +237,9 @@ def request_complain_view(request, pk):
         messages.error(request, error)
         return redirect("buyrequests:detail", pk=pk)
     reason = request.POST.get("reason", "").strip()
-    error = check_text(reason, "Причина", TEXT_MAX)
+    error = plain_text_error(reason, "Причина", multiline=True) or check_text(
+        reason, "Причина", TEXT_MAX
+    )
     if error:
         messages.error(request, error if reason else "Опишите суть жалобы.")
         return redirect("buyrequests:detail", pk=pk)
@@ -338,7 +348,9 @@ def request_moderate_approve_view(request, pk):
 def request_moderate_reject_view(request, pk):
     obj = get_object_or_404(BuyRequest, pk=pk)
     reason = request.POST.get("reason", "").strip()
-    error = check_text(reason, "Причина", TEXT_MAX)
+    error = plain_text_error(reason, "Причина", multiline=True) or check_text(
+        reason, "Причина", TEXT_MAX
+    )
     if error:
         messages.error(request, error if reason else "Укажите причину отклонения.")
         return redirect("buyrequests:moderation")

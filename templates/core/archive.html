@@ -16,6 +16,10 @@
 </h1>
 {% endblock %}
 
+{% block before_table %}
+{% include "partials/tabs.html" %}
+{% endblock %}
+
 {% block cards %}
 {% for section in sections %}
 <div class="mb-4">

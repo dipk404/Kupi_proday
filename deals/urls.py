@@ -6,17 +6,17 @@ app_name = "deals"
 
 urlpatterns = [
     path(
-        "users/<int:target_pk>/review/",
+        "users/<id:target_pk>/review/",
         views.profile_review_create_view,
         name="profile_review_create",
     ),
-    path("reviews/<int:pk>/update/", views.review_update_view, name="review_update"),
-    path("reviews/<int:pk>/delete-own/", views.review_delete_own_view, name="review_delete_own"),
-    path("reviews/<int:pk>/delete/", views.review_delete_view, name="review_delete"),
-    path("reviews/<int:pk>/report/", views.review_report_view, name="review_report"),
+    path("reviews/<id:pk>/update/", views.review_update_view, name="review_update"),
+    path("reviews/<id:pk>/delete-own/", views.review_delete_own_view, name="review_delete_own"),
+    path("reviews/<id:pk>/delete/", views.review_delete_view, name="review_delete"),
+    path("reviews/<id:pk>/report/", views.review_report_view, name="review_report"),
     path("reviews/moderation/", views.ReportedReviewsListView.as_view(), name="reported_reviews"),
     path(
-        "reviews/<int:pk>/dismiss-report/",
+        "reviews/<id:pk>/dismiss-report/",
         views.review_dismiss_report_view,
         name="review_dismiss_report",
     ),

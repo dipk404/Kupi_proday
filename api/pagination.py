@@ -9,6 +9,7 @@ api/pagination.py
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.pagination import PageNumberPagination
 
+from core.params import parse_int
 from core.views import PageSizeMixin
 
 
@@ -21,13 +22,27 @@ class ApiPagination(PageNumberPagination):
     def get_page_size(self, request):
         raw = request.query_params.get(self.page_size_query_param)
         if raw not in (None, ""):
-            try:
-                size = int(raw)
-            except (TypeError, ValueError):
-                size = None
+            size = parse_int(raw, None, minimum=1, maximum=max(PageSizeMixin.PAGE_SIZES))
             if size not in PageSizeMixin.PAGE_SIZES:
                 raise ValidationError({"page_size": PageSizeMixin.PAGE_SIZE_ERROR})
         return super().get_page_size(request)
+
+    def get_page_number(self, request, paginator):
+        """Номер страницы без прямого int() по строке любой длины."""
+        raw = request.query_params.get(self.page_query_param)
+        if raw in (None, ""):
+            return 1
+        if raw in self.last_page_strings:
+            return paginator.num_pages
+        number = parse_int(raw, None, minimum=1)
+        if number is None:
+            raise NotFound(
+                self.invalid_page_message.format(
+                    page_number=raw,
+                    message="Некорректный номер страницы",
+                )
+            )
+        return number
 
     def paginate_queryset(self, queryset, request, view=None):
         try:

@@ -23,8 +23,9 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.generic import ListView
 
-from core.choices import Unit
+from core.choices import Unit, payment_labels
 from core.formatting import money, price_range, volume
+from core.params import parse_int
 from core.units import (
     BASE_UNIT,
     are_compatible,
@@ -44,11 +45,7 @@ class MatchListView(LoginRequiredMixin, PageSizeMixin, ListView):
     @staticmethod
     def _positive_id(value):
         """Целый положительный id из GET или None для мусора/отсутствия."""
-        try:
-            value = int(value)
-        except (TypeError, ValueError):
-            return None
-        return value if value > 0 else None
+        return parse_int(value, None, minimum=1)
 
     def get_queryset(self):
         user = self.request.user
@@ -187,8 +184,8 @@ def _comparison_rows(match, converted):
         row(
             "payment_method",
             "Форма оплаты",
-            request_.get_payment_method_display(),
-            ad.get_payment_method_display(),
+            payment_labels(request_.payment_method),
+            payment_labels(ad.payment_method),
         ),
     ]
 

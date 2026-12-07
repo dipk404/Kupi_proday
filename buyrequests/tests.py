@@ -252,7 +252,7 @@ def _valid_request_form_data(**overrides):
         "unit": "kg",
         "price_min": "70",
         "price_max": "90",
-        "payment_method": "card",
+        "payment_method": ["card"],
         "contact": "+375000000001",
         "note": "",
     }
@@ -628,7 +628,7 @@ class RequestIdorAndOwnershipTests(TestCase):
             "unit": "kg",
             "price_min": 60,
             "price_max": 100,
-            "payment_method": "card",
+            "payment_method": ["card"],
             "contact": "+375000000001",
         }
         payload.update(overrides)

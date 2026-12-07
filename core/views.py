@@ -17,6 +17,8 @@ healthz_view  — healthcheck для Docker и балансировщика: п�
                 база отвечает.
 """
 
+import logging
+
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -33,19 +35,24 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 from django.views.generic import ListView
 from django_ratelimit.decorators import ratelimit
+from django_ratelimit.exceptions import Ratelimited
 
 from accounts.models import BannedContact, User
 from accounts.permissions import AdminRequiredMixin, admin_required
 from ads.models import Ad, AdStatus, FavoriteAd
 from buyrequests.models import BuyRequest, FavoriteRequest, RequestStatus
 from core.audit import log_action
-from core.choices import PaymentMethod
+from core.choices import PAYMENT_FILTER_CHOICES
 from core.formatting import day, money, price_range, volume
-from core.limits import MATCHES_STATUS, TEXT_MAX, check_text, validate_search
+from core.limits import TEXT_MAX, check_text, other_filters_filled, validate_search
 from core.models import AuditLog
+from core.params import parse_int
 from core.safety import is_my_list_path, safe_next, safe_referer
+from core.validators import plain_text_error
 from deals.models import Review
 from notifications.models import Notification
+
+logger = logging.getLogger("security")
 
 
 class PageSizeMixin:
@@ -60,11 +67,7 @@ class PageSizeMixin:
         raw = self.request.GET.get("page_size")
         if raw in (None, ""):
             return self.DEFAULT_PAGE_SIZE
-        try:
-            size = int(raw)
-        except (TypeError, ValueError):
-            self.page_size_error = self.PAGE_SIZE_ERROR
-            return self.DEFAULT_PAGE_SIZE
+        size = parse_int(raw, None, minimum=1, maximum=max(self.PAGE_SIZES))
         if size not in self.PAGE_SIZES:
             self.page_size_error = self.PAGE_SIZE_ERROR
             return self.DEFAULT_PAGE_SIZE
@@ -75,11 +78,7 @@ class PageSizeMixin:
         raw = self.request.GET.get("page")
         if raw in (None, ""):
             return
-        try:
-            valid = int(raw) > 0
-        except (TypeError, ValueError):
-            valid = False
-        if valid:
+        if parse_int(raw, None, minimum=1) is not None:
             return
         self.page_error = "Некорректный номер страницы. Показана первая страница"
         params = self.request.GET.copy()
@@ -143,6 +142,7 @@ def anonymous_catalog_rate(group, request):
     ),
     name="dispatch",
 )
+@method_decorator(never_cache, name="dispatch")
 class FilterListView(PageSizeMixin, ListView):
     """Базовый ListView с пагинацией из GET-параметра page_size и поддержкой mine_only."""
 
@@ -175,12 +175,6 @@ class FilterListView(PageSizeMixin, ListView):
         """Применить фильтры из формы к queryset. Переопределяется в подклассе."""
         return qs
 
-    def _status_choices(self):
-        """Допустимые вкладки «Мои»: статусы модели и псевдостатус совпадений."""
-        choices = dict(self.status_choices.choices) if self.status_choices else {}
-        choices[MATCHES_STATUS] = "Совпадения"
-        return choices
-
     def get_queryset(self):
         self.show_mine = self.mine_only or self.request.GET.get("mine") == "1"
         qs = self._get_mine_qs() if self.show_mine else self._get_public_qs()
@@ -198,10 +192,8 @@ class FilterListView(PageSizeMixin, ListView):
                 qs = qs.order_by(*ordering)
         if self.show_mine and self.status_choices:
             status_filter = self.request.GET.get("status", self.default_status)
-            if status_filter == MATCHES_STATUS:
-                qs = qs.filter(status=self.public_status, matches_count__gt=0)
-                qs = qs.order_by("-matches_count", *(self.model._meta.ordering or []))
-            elif status_filter in self._status_choices():
+            allowed_statuses = dict(self.status_choices.choices)
+            if status_filter in allowed_statuses:
                 qs = qs.filter(status=status_filter)
             self.status_filter = status_filter
         qs = self._apply_filters(qs)
@@ -447,7 +439,9 @@ def admin_delete_view(
         messages.info(request, "Запись уже удалена.")
         return redirect(list_url_name)
     reason = request.POST.get("reason", "").strip()
-    error = check_text(reason, "Причина", TEXT_MAX)
+    error = plain_text_error(reason, "Причина", multiline=True) or check_text(
+        reason, "Причина", TEXT_MAX
+    )
     if error:
         messages.error(request, error if reason else "Укажите причину удаления.")
         return redirect(safe_referer(request, list_url_name))
@@ -478,7 +472,12 @@ def admin_delete_view(
 def home_view(request):
     search_error = ""
     if request.GET.get("q_submit"):
-        search_error = validate_search(request.GET.get("product", ""))
+        product = str(request.GET.get("product", "")).strip()
+        if product:
+            search_error = plain_text_error(product, "Товар") or validate_search(product)
+        else:
+            # Пустая форма остаётся на главной; цена или оплата — редирект.
+            search_error = "" if other_filters_filled(request.GET) else validate_search(product)
         if not search_error:
             search_type = request.GET.get("search_type", "ads")
             target = "ads:list" if search_type == "ads" else "buyrequests:list"
@@ -493,7 +492,7 @@ def home_view(request):
             return redirect(url)
 
     context = {
-        "payment_methods": PaymentMethod.choices,
+        "payment_methods": PAYMENT_FILTER_CHOICES,
         "search_error": search_error,
     }
     return render(request, "core/home.html", context)
@@ -545,6 +544,16 @@ def detail_specs(obj):
     return rows
 
 
+def listing_tabs(counts):
+    """Вкладки «Все / Предложения / Запросы» для избранного и архива."""
+    return [
+        {"key": "all", "label": "Все", "count": counts["all"]},
+        {"key": "ads", "label": "Предложения", "count": counts["ads"]},
+        {"key": "requests", "label": "Запросы", "count": counts["requests"]},
+    ]
+
+
+@method_decorator(never_cache, name="dispatch")
 @method_decorator(login_required, name="dispatch")
 class FavoritesView(PageSizeMixin, ListView):
     """Единый раздел избранного: предложения и запросы в одном списке.
@@ -618,6 +627,7 @@ class FavoritesView(PageSizeMixin, ListView):
         ctx = super().get_context_data(**kwargs)
         ctx["counts"] = self.counts
         ctx["tab"] = self.tab
+        ctx["tabs"] = listing_tabs(self.counts)
         ctx["catalog_url"] = reverse("buyrequests:list" if self.tab == "requests" else "ads:list")
         ctx["catalog_label"] = (
             "Перейти к запросам" if self.tab == "requests" else "Перейти к предложениям"
@@ -684,6 +694,7 @@ def _archive_section(title, url_name, url_label, columns, rows, empty, **cards):
     return section
 
 
+@never_cache
 @login_required
 def archive_view(request):
     """
@@ -728,7 +739,22 @@ def archive_view(request):
             archive_toggle_name="buyrequests:archive",
         ),
     ]
-    return render(request, "core/archive.html", {"sections": sections})
+    requested_tab = request.GET.get("tab", "all")
+    tab = requested_tab if requested_tab in ("all", "ads", "requests") else "all"
+    if tab == "ads":
+        sections = sections[:1]
+    elif tab == "requests":
+        sections = sections[1:]
+    counts = {
+        "all": len(archived_ads) + len(archived_requests),
+        "ads": len(archived_ads),
+        "requests": len(archived_requests),
+    }
+    return render(
+        request,
+        "core/archive.html",
+        {"sections": sections, "tabs": listing_tabs(counts), "tab": tab},
+    )
 
 
 @admin_required
@@ -809,16 +835,21 @@ class AuditLogListView(AdminRequiredMixin, PageSizeMixin, ListView):
     def get_queryset(self):
         qs = AuditLog.objects.select_related("actor").order_by("-created_at", "-pk")
         self.action = self.request.GET.get("action", "").strip()
-        if self.action:
+        self.action_error = plain_text_error(self.action, "Действие")
+        if self.action and not self.action_error:
             qs = qs.filter(action=self.action)
         self.actor_q = self.request.GET.get("actor", "").strip()
-        self.actor_error = check_text(self.actor_q, "Кто", 100, required_message="")
+        self.actor_error = plain_text_error(self.actor_q, "Кто") or check_text(
+            self.actor_q, "Кто", 100, required_message=""
+        )
         if self.actor_q and not self.actor_error:
             qs = qs.filter(
                 Q(actor__email__icontains=self.actor_q) | Q(actor__username__icontains=self.actor_q)
             )
         self.target_q = self.request.GET.get("target", "").strip()
-        self.target_error = check_text(self.target_q, "Цель", 64, required_message="")
+        self.target_error = plain_text_error(self.target_q, "Цель") or check_text(
+            self.target_q, "Цель", 64, required_message=""
+        )
         if self.target_q and not self.target_error:
             qs = qs.filter(
                 Q(target_type__icontains=self.target_q)
@@ -840,6 +871,7 @@ class AuditLogListView(AdminRequiredMixin, PageSizeMixin, ListView):
                 "label": "Действие",
                 "col": "col-md-4",
                 "value": ctx["action_filter"],
+                "error": getattr(self, "action_error", ""),
                 "choices": [(action, action) for action in ctx["action_choices"]],
                 "empty_label": "все действия",
             },
@@ -866,3 +898,31 @@ class AuditLogListView(AdminRequiredMixin, PageSizeMixin, ListView):
         ctx["filter_submit_col"] = "col-md-2"
         ctx["filter_reset_url"] = reverse("core:audit_log")
         return ctx
+
+
+def csrf_failure(request, reason=""):
+    """Понятная страница вместо технического «CSRF verification failed»."""
+    logger.warning("403: %s, причина: %s", request.path, reason)
+    return render(
+        request,
+        "403_csrf.html",
+        {"referer": safe_referer(request, reverse("core:home"))},
+        status=403,
+    )
+
+
+def permission_denied_view(request, exception=None):
+    """Различаем лимит частоты и отсутствие прав; оба случая пишем в консоль."""
+    rate_limited = isinstance(exception, Ratelimited)
+    reason = (
+        getattr(request, "rate_limit_message", "") or "Слишком много запросов"
+        if rate_limited
+        else "Нет доступа"
+    )
+    logger.warning("403: %s, причина: %s", request.path, reason)
+    return render(
+        request,
+        "403.html",
+        {"rate_limited": rate_limited, "reason": str(exception or "")},
+        status=403,
+    )

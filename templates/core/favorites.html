@@ -15,23 +15,7 @@
 {% endblock %}
 
 {% block before_table %}
-<ul class="nav nav-tabs mb-4">
-  <li class="nav-item">
-    <a class="nav-link {% if tab == 'all' %}active{% endif %}" href="?tab=all" aria-current="{% if tab == 'all' %}page{% endif %}">
-      Все <span class="badge text-bg-secondary">{{ counts.all }}</span>
-    </a>
-  </li>
-  <li class="nav-item">
-    <a class="nav-link {% if tab == 'ads' %}active{% endif %}" href="?tab=ads" aria-current="{% if tab == 'ads' %}page{% endif %}">
-      Предложения <span class="badge text-bg-secondary">{{ counts.ads }}</span>
-    </a>
-  </li>
-  <li class="nav-item">
-    <a class="nav-link {% if tab == 'requests' %}active{% endif %}" href="?tab=requests" aria-current="{% if tab == 'requests' %}page{% endif %}">
-      Запросы <span class="badge text-bg-secondary">{{ counts.requests }}</span>
-    </a>
-  </li>
-</ul>
+{% include "partials/tabs.html" %}
 {% endblock %}
 
 {% block cards %}

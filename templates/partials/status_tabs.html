@@ -3,12 +3,11 @@
 
 Раньше один и тот же блок был скопирован в ads/ad_list.html и
 buyrequests/request_list.html. Теперь он один, а каркас списка
-(partials/entity_list.html) подставляет его по умолчанию. Вкладка
-«Совпадения» — псевдостатус: показывает активные записи с парами.
+(partials/entity_list.html) подставляет его по умолчанию. Совпадения
+открываются отдельной страницей /matches/ по кнопке «Совпадений: N».
 {% endcomment %}
 <ul class="nav nav-tabs mb-3">
   <li class="nav-item"><a class="nav-link {% if status_filter == active_status %}active{% endif %}" href="?mine=1&status={{ active_status|default:'published' }}">Активные</a></li>
-  <li class="nav-item"><a class="nav-link {% if status_filter == 'matches' %}active{% endif %}" href="?mine=1&status=matches">Совпадения</a></li>
   <li class="nav-item"><a class="nav-link {% if status_filter == 'moderation' %}active{% endif %}" href="?mine=1&status=moderation">На модерации</a></li>
   <li class="nav-item"><a class="nav-link {% if status_filter == 'rejected' %}active{% endif %}" href="?mine=1&status=rejected">Отклонённые</a></li>
   <li class="nav-item"><a class="nav-link {% if status_filter == 'archived' %}active{% endif %}" href="?mine=1&status=archived">В архиве</a></li>

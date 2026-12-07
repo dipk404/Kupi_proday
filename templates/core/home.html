@@ -33,7 +33,7 @@
 
       <div class="col-12 col-md-6 col-lg-2">
         <label class="form-label">Цена от</label>
-        <input type="number" step="0.01" name="price_from" class="form-control">
+        <input type="number" step="0.01" min="0" max="10000000" name="price_from" class="form-control">
         {% if user.can_create_listings %}
           <a href="{% url 'ads:add' %}" class="btn btn-dark btn-sm w-100 text-wrap mt-2">+ Добавить предложение</a>
         {% elif not user.is_authenticated %}
@@ -42,7 +42,7 @@
       </div>
       <div class="col-12 col-md-6 col-lg-2">
         <label class="form-label">Цена до</label>
-        <input type="number" step="0.01" name="price_to" class="form-control">
+        <input type="number" step="0.01" min="0" max="10000000" name="price_to" class="form-control">
         {% if user.can_create_listings %}
           <a href="{% url 'buyrequests:add' %}" class="btn btn-dark btn-sm w-100 text-wrap mt-2">+ Добавить запрос</a>
         {% elif not user.is_authenticated %}

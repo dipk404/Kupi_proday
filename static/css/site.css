@@ -190,6 +190,11 @@ form {
   stroke: #f5b301;
 }
 
+/* Блок пары между двумя карточками на /matches/. */
+.match-card-pair {
+  gap: 0.25rem;
+}
+
 /* Кнопки и ссылки карточки остаются кликабельными поверх stretched-link. */
 .card-action {
   position: relative;

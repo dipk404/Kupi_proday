@@ -25,6 +25,7 @@ from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
 from core.limits import validate_search
 from core.search import product_search
+from core.validators import plain_text_error
 from notifications.models import NotificationType
 from notifications.services import notify_admins
 
@@ -49,7 +50,7 @@ def _filtered(queryset, request):
     """Фильтр ?search=, одинаковый для объявлений и запросов."""
     search = request.query_params.get("search")
     if search is not None:
-        error = validate_search(search)
+        error = plain_text_error(search, "Поиск") or validate_search(search)
         if error:
             raise ValidationError({"search": error})
     return product_search(queryset, search)

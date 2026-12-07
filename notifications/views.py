@@ -10,6 +10,8 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 
+from core.params import parse_int
+
 from .models import Notification, NotificationType
 
 
@@ -77,7 +79,13 @@ def notification_read_all_view(request):
 @login_required
 def notification_bulk_delete_view(request):
     if request.method == "POST":
-        ids = [value for value in request.POST.getlist("notif_ids") if str(value).isdigit()]
+        ids = [
+            parsed
+            for parsed in (
+                parse_int(value, None, minimum=1) for value in request.POST.getlist("notif_ids")
+            )
+            if parsed is not None
+        ]
         if not ids:
             messages.error(request, "Не выбрано ни одного уведомления")
             return redirect("notifications:list")

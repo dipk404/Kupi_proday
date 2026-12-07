@@ -29,6 +29,7 @@ from rapidfuzz import fuzz
 
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
+from core.choices import payment_labels, payments_intersect
 from core.formatting import money, price_range, volume
 from core.units import are_compatible, convert_price, convert_volume
 
@@ -157,12 +158,12 @@ def compare(ad: Ad, buy_request: BuyRequest):
             "note": "разные единицы измерения",
         }
 
-    if ad.payment_method == buy_request.payment_method:
+    if payments_intersect(ad.payment_method, buy_request.payment_method):
         matched += 1
     else:
         mismatches["payment_method"] = {
-            "buyer": buy_request.get_payment_method_display(),
-            "seller": ad.get_payment_method_display(),
+            "buyer": payment_labels(buy_request.payment_method),
+            "seller": payment_labels(ad.payment_method),
         }
 
     percentage = int(

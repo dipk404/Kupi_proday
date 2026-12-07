@@ -201,6 +201,7 @@ class UserProfileForm(RussianErrorMessagesMixin, forms.ModelForm):
             "min_length": FIRST_NAME_MIN,
             "max_length": FIRST_NAME_MAX,
             "no_digits": True,
+            "plain_text": True,
         },
         "email": {"label": "Email", "email": True, "max_length": EMAIL_MAX},
         "phone": {"label": "Контактный телефон", "phone": True},
@@ -250,7 +251,7 @@ class UserProfileForm(RussianErrorMessagesMixin, forms.ModelForm):
 
 
 class SellerProfileForm(RussianErrorMessagesMixin, forms.ModelForm):
-    field_limits = {"company": {"label": "Компания", "max_length": COMPANY_MAX}}
+    field_limits = {"company": {"label": "Компания", "max_length": COMPANY_MAX, "plain_text": True}}
 
     class Meta:
         model = SellerProfile

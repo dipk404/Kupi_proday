@@ -24,6 +24,8 @@ REVIEW_COOLDOWN_SECONDS = 180
 SEARCH_MAX_LENGTH = 100
 SEARCH_MIN_LENGTH = 2
 SEARCH_MAX_WORDS = 8
+SEARCH_EMPTY_MESSAGE = "Введите минимум 2 символа для поиска"
+SEARCH_OTHER_FILTERS = ("price_from", "price_to", "payment_method")
 SHIPPING_MAX = 300
 TEXT_MAX = 1500
 USERNAME_MIN = 3
@@ -32,7 +34,13 @@ USERNAME_MAX = 30
 BAN_DAYS_MIN = 1
 BAN_DAYS_MAX = 36500
 PAGE_SIZES = (10, 20, 50)
-MATCHES_STATUS = "matches"
+
+# Общие границы чисел. Значения совпадают с валидаторами моделей, но
+# задаются здесь, чтобы фильтры, формы, API и HTML-атрибуты не расходились.
+MAX_PRICE = 10_000_000
+MAX_VOLUME = 100_000
+NUMERIC_INPUT_MAX_LENGTH = 20
+INT_PARAM_MAX_LENGTH = 10
 
 AD_CREATE_RATE = "10/h"
 AD_UPDATE_RATE = "20/h"
@@ -80,6 +88,11 @@ def build_error_messages(label, *, email=False, number=False, file=False, **limi
     return messages
 
 
+def number_invalid_message(label):
+    """Понятное сообщение для нечислового или слишком длинного числа."""
+    return f"В поле «{label}» введите число, например 12,5"
+
+
 def format_wait(seconds):
     """«3 мин 5 с» — понятный остаток времени до следующей попытки."""
     left = max(1, math.ceil(seconds))
@@ -107,6 +120,11 @@ def check_text(value, label, limit, *, required_message=None):
     return ""
 
 
+def other_filters_filled(data):
+    """Есть ли среди цен и формы оплаты хотя бы одно непустое значение."""
+    return any(str(data.get(name, "")).strip() for name in SEARCH_OTHER_FILTERS)
+
+
 def validate_search(text):
     """Ошибка строки поиска или пустая строка, если поиск можно выполнять."""
     raw = str(text or "").strip()
@@ -116,7 +134,7 @@ def validate_search(text):
             f"(введено {len(raw)}). Поиск не выполнялся"
         )
     if len(raw) < SEARCH_MIN_LENGTH:
-        return f"Введите минимум {SEARCH_MIN_LENGTH} символа для поиска"
+        return SEARCH_EMPTY_MESSAGE
     if len(raw.split()) > SEARCH_MAX_WORDS:
         return f"Слишком длинный запрос: не более {SEARCH_MAX_WORDS} слов. Поиск не выполнялся"
     return ""
