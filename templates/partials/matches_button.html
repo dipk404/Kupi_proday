@@ -1,5 +1,13 @@
 {% if count %}
-  <a href="{% url 'matching:list' %}{% if param %}?{{ param }}={{ pk }}{% endif %}" class="btn btn-sm btn-outline-success">
-    Совпадений: {{ count }}
+  {% if block %}
+  <div class="mt-2">
+    <a href="{% url 'matching:list' %}{% if param %}?{{ param }}={{ pk }}{% endif %}" class="btn btn-sm btn-outline-success listing-action-btn">
+      Совпадения: {{ count }}
+    </a>
+  </div>
+  {% else %}
+  <a href="{% url 'matching:list' %}{% if param %}?{{ param }}={{ pk }}{% endif %}" class="btn btn-sm btn-outline-success listing-action-btn">
+    Совпадения: {{ count }}
   </a>
+  {% endif %}
 {% endif %}

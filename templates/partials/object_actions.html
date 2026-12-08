@@ -17,21 +17,17 @@ buyrequests/request_list.html: различались только имена UR
   kind          — "ad" или "request": параметр ссылки на пары;
   delete_title  — заголовок модалки удаления.
 {% endcomment %}
-<div class="d-flex flex-wrap gap-1 card-action">
+<div class="d-flex flex-wrap gap-1 card-action listing-actions">
   {% if mine %}
-    <a href="{% url edit_name pk %}" class="btn btn-sm btn-outline-secondary">Ред.</a>
+    <a href="{% url edit_name pk %}" class="btn btn-sm btn-outline-secondary listing-action-btn">Ред.</a>
     {% if status != "moderation" %}
-      <form method="post" action="{% url archive_name pk %}" class="d-inline">
+      <form method="post" action="{% url archive_name pk %}" class="d-inline m-0">
         {% csrf_token %}
-        <button type="submit" class="btn btn-sm btn-outline-secondary">{% if status == "archived" %}Разархивировать{% else %}Архивировать{% endif %}</button>
+        <button type="submit" class="btn btn-sm btn-outline-secondary listing-action-btn">{% if status == "archived" %}Разархивировать{% else %}Архивировать{% endif %}</button>
       </form>
     {% endif %}
-    <a href="{% url delete_name pk %}?next={{ request.get_full_path|urlencode }}" class="btn btn-sm btn-outline-danger">Удал.</a>
-    {% if kind == "request" %}
-      {% include "partials/matches_button.html" with count=matches_count param="request" pk=pk %}
-    {% else %}
-      {% include "partials/matches_button.html" with count=matches_count param="ad" pk=pk %}
-    {% endif %}
+    <a href="{% url delete_name pk %}?next={{ request.get_full_path|urlencode }}" class="btn btn-sm btn-outline-danger listing-action-btn">Удал.</a>
+
   {% elif user.is_authenticated and user.is_admin_role %}
     {% include "partials/admin_delete_button.html" with pk=pk %}
   {% endif %}

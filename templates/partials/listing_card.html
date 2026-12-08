@@ -25,11 +25,11 @@ archive (архив), moderation (очередь администратора) �
 карточки без фотографии. Статус-бейдж показывается в режиме mine, а в
 избранном — только если запись уже не опубликована.
 {% endcomment %}
-<div class="col">
-  <div class="card h-100 listing-card position-relative{% if kind == "request" %} listing-card-text-only{% endif %}">
+<div class="{% if mine or mode == "mine" %}listing-grid-item{% else %}col{% endif %}">
+  <div class="card listing-card position-relative{% if mine or mode == "mine" %} listing-card--compact{% else %} h-100{% endif %}{% if kind == "request" %} listing-card-text-only{% endif %}">
     {% if kind == "request" %}
       <div class="listing-card-top d-flex align-items-start justify-content-between gap-2 px-3 pt-3">
-        <span class="badge rounded-pill listing-card-badge listing-card-badge-request">Запрос</span>
+        <span class="badge rounded-pill listing-badge">Запрос</span>
         {% if user.is_authenticated %}
           {% if mode == "favorite" %}
             {% url toggle_name obj.pk as toggle_url %}
@@ -60,7 +60,7 @@ archive (архив), moderation (очередь администратора) �
         {% else %}
           <div class="listing-card-image listing-card-placeholder">Нет фото</div>
         {% endif %}
-        <span class="badge rounded-pill listing-card-badge listing-card-badge-ad">Предложение</span>
+        <span class="badge rounded-pill listing-badge">Предложение</span>
         {% if user.is_authenticated %}
           {% if mode == "favorite" %}
             {% url toggle_name obj.pk as toggle_url %}
@@ -91,9 +91,9 @@ archive (архив), moderation (очередь администратора) �
       </p>
       <h2 class="h6 mb-2 listing-card-title">
         {% if mode == "favorite" or mode == "archive" or mode == "moderation" or mode == "match" %}
-          <a href="{% url detail_name obj.pk %}">{{ obj.product_name }}</a>
+          <a href="{% url detail_name obj.pk %}" title="{{ obj.product_name }}">{{ obj.product_name }}</a>
         {% else %}
-          <a class="stretched-link" href="{% url detail_name obj.pk %}">{{ obj.product_name }}</a>
+          <a class="stretched-link" href="{% url detail_name obj.pk %}" title="{{ obj.product_name }}">{{ obj.product_name }}</a>
         {% endif %}
         <span class="fw-normal">— {% volume obj.volume obj.get_unit_display %}</span>
       </h2>
@@ -147,6 +147,13 @@ archive (архив), moderation (очередь администратора) �
       {% if mode != "match" %}
         <div class="card-footer bg-transparent border-0 pt-0">
           {% include "partials/object_actions.html" with pk=obj.pk mine=mine kind=kind edit_name=edit_name archive_name=archive_name delete_name=delete_name admin_delete_name=admin_delete_name status=obj.status matches_count=matches_count delete_title=delete_title %}
+          {% if mine or mode == "mine" %}
+            {% if kind == "request" %}
+              {% include "partials/matches_button.html" with count=matches_count param="request" pk=pk block=1 %}
+            {% else %}
+              {% include "partials/matches_button.html" with count=matches_count param="ad" pk=pk block=1 %}
+            {% endif %}
+          {% endif %}
         </div>
       {% endif %}
     {% endif %}

@@ -8,6 +8,8 @@ BannedUserRestrictionMiddleware — при действующем бане (is_c
 миксинами на каждом представлении.
 """
 
+import logging
+import os
 from datetime import timedelta
 
 from django.conf import settings
@@ -99,6 +101,22 @@ class ApplyPendingContactChangesMiddleware:
         return self.get_response(request)
 
 
+class HealthCheckLogMiddleware:
+    """???????? ???????? health-check ???????? ??? LOG_HEALTH_CLIENT=1."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if os.getenv("LOG_HEALTH_CLIENT") == "1":
+            path = request.path
+            if path in {"/health", "/health/", "/healthz", "/healthz/"}:
+                remote = request.META.get("REMOTE_ADDR", "")
+                user_agent = request.META.get("HTTP_USER_AGENT", "")
+                logging.getLogger("healthcheck").info("health: client=%s ua=%s", remote, user_agent)
+        return self.get_response(request)
+
+
 class BannedUserRestrictionMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
@@ -109,6 +127,7 @@ class BannedUserRestrictionMiddleware:
             user
             and user.is_authenticated
             and (getattr(user, "is_currently_banned", False) or getattr(user, "is_blocked", False))
+            and request.path not in {"/health", "/health/", "/healthz", "/healthz/"}
         ):
             try:
                 view_name = resolve(request.path_info).view_name

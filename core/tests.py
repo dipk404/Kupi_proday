@@ -645,7 +645,7 @@ class BannedUserRestrictionMiddlewareTests(TestCase):
 
 
 class HealthzTests(TestCase):
-    """Healthcheck для Docker: 200 и JSON, когда база доступна; 503 — когда нет."""
+    """Healthcheck ??? Docker: 200 ? JSON, ????? ???? ????????; 503 - ????? ???."""
 
     def test_healthz_is_public_and_json(self):
         resp = self.client.get(reverse("core:healthz"))
@@ -653,8 +653,16 @@ class HealthzTests(TestCase):
         self.assertEqual(resp["Content-Type"], "application/json")
         self.assertEqual(resp.json(), {"status": "ok", "database": "ok"})
 
+    def test_health_alias_is_public_and_json(self):
+        resp = self.client.get("/health")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json(), {"status": "ok", "database": "ok"})
+        self.assertEqual(self.client.get("/health/").status_code, 200)
+        self.assertEqual(self.client.get(reverse("core:health_alias")).status_code, 200)
+
     def test_healthz_requires_get_only(self):
         self.assertEqual(self.client.post(reverse("core:healthz")).status_code, 405)
+        self.assertEqual(self.client.post("/health").status_code, 405)
 
     def test_healthz_reports_unavailable_database(self):
         with mock.patch(
@@ -663,6 +671,10 @@ class HealthzTests(TestCase):
             resp = self.client.get(reverse("core:healthz"))
         self.assertEqual(resp.status_code, 503)
         self.assertEqual(resp.json()["database"], "unavailable")
+        with mock.patch(
+            "core.views.connection.ensure_connection", side_effect=DatabaseError("down")
+        ):
+            self.assertEqual(self.client.get("/health").status_code, 503)
 
     def test_healthz_does_not_leak_details(self):
         body = self.client.get(reverse("core:healthz")).content.decode()

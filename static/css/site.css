@@ -105,21 +105,25 @@ form {
 }
 
 /* Плашка «Предложение» на фото и «Запрос» в верхней строке карточки. */
-.listing-card-badge {
+.listing-badge {
+  display: inline-block;
+  padding: 0.35em 0.75em;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #0d6efd;
+  background-color: #fff;
+  border: 1px solid var(--bs-primary);
+}
+
+.listing-card-media .listing-badge {
   position: absolute;
   top: 0.5rem;
   left: 0.5rem;
   z-index: 2;
-  background-color: rgba(255, 255, 255, 0.9);
-  color: #212529;
 }
 
-.listing-card-badge-ad {
-  background-color: rgba(13, 110, 253, 0.92);
-  color: #fff;
-}
-
-.listing-card-text-only .listing-card-badge {
+.listing-card-top .listing-badge {
   position: static;
   flex: 0 0 auto;
 }
@@ -147,6 +151,63 @@ form {
   right: 0.5rem;
   margin: 0;
   z-index: 2;
+}
+
+
+/* ????? ????? ??????????/???????: ?????????? ???????? ??? ??????????? ?? ??????. */
+.listing-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.listing-grid-item {
+  min-width: 0;
+}
+
+.listing-card--compact .listing-card-media {
+  aspect-ratio: 16 / 9;
+}
+
+.listing-card--compact .card-body {
+  padding: 0.75rem;
+}
+
+.listing-card--compact .listing-card-price {
+  margin-bottom: 0.35rem;
+  font-size: 1.1rem;
+  line-height: 1.2;
+}
+
+.listing-card--compact .listing-card-title {
+  margin-bottom: 0.35rem;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.listing-card--compact .text-muted.small {
+  margin-bottom: 0.2rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.listing-card--compact .card-footer {
+  padding: 0 0.75rem 0.75rem;
+}
+
+.listing-actions {
+  gap: 0.25rem;
+}
+
+.listing-action-btn {
+  padding: 0.15rem 0.5rem;
+  font-size: 0.8rem;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
 .card-favorite .btn {

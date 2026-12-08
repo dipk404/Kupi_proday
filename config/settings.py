@@ -114,6 +114,7 @@ MIDDLEWARE = [
     # чтобы контейнер был самодостаточным. nginx предпочтительнее.
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "csp.middleware.CSPMiddleware",
+    "core.middleware.HealthCheckLogMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     # До CsrfViewMiddleware: локальный Origin: null не должен давать 403.
@@ -291,6 +292,11 @@ LOGGING = {
             "style": "{",
         },
     },
+    "filters": {
+        "skip_health_success": {
+            "()": "core.logging_filters.SkipHealthSuccessFilter",
+        },
+    },
     "handlers": {
         "console": {"class": "logging.StreamHandler"},
         "file": {
@@ -301,8 +307,17 @@ LOGGING = {
             "encoding": "utf-8",
             "formatter": "verbose",
         },
+        "django_server": {
+            "class": "logging.StreamHandler",
+            "filters": ["skip_health_success"],
+        },
     },
     "loggers": {
+        "django.server": {
+            "handlers": ["django_server"],
+            "level": "INFO",
+            "propagate": False,
+        },
         "accounts": {
             "handlers": ["console", "file"],
             "level": "INFO",
@@ -323,6 +338,11 @@ LOGGING = {
             "handlers": ["console", "file"],
             "level": "WARNING",
             "propagate": True,
+        },
+        "healthcheck": {
+            "handlers": ["console", "file"],
+            "level": "INFO",
+            "propagate": False,
         },
     },
 }
