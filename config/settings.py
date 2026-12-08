@@ -55,7 +55,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # --- Безопасность / окружение -----------------------------------------------
 SECRET_KEY = config("SECRET_KEY")
-ALLOWED_HOSTS = config("*")
+ALLOWED_HOSTS = ["*"]
 
 # --- Безопасность сессий, CSRF и транспорта -----------------------------------
 # Secure-флаги и HSTS включаются автоматически только вне DEBUG (то есть
