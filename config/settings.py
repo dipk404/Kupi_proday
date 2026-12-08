@@ -25,7 +25,7 @@ if USE_PROXY:
 
 # Локальные адреса dev-сервера: Django 5.2 требует схему в trusted origins,
 # поэтому Origin: null обрабатывается отдельным middleware только в DEBUG.
-LOCAL_CSRF_ORIGINS = ("http://127.0.0.1:8000", "http://localhost:8000")
+LOCAL_CSRF_ORIGINS = ("http://127.0.0.1:8000", "http://localhost:8000", "26.85.132.214")
 
 
 def csrf_trusted_origins(debug, use_proxy, configured):
@@ -55,7 +55,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # --- Безопасность / окружение -----------------------------------------------
 SECRET_KEY = config("SECRET_KEY")
-ALLOWED_HOSTS = config("ALLOWED_HOSTS", default="127.0.0.1,localhost", cast=Csv())
+ALLOWED_HOSTS = config("*")
 
 # --- Безопасность сессий, CSRF и транспорта -----------------------------------
 # Secure-флаги и HSTS включаются автоматически только вне DEBUG (то есть
