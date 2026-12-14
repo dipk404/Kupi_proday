@@ -44,6 +44,13 @@ from .captcha import TurnstileField, captcha_enabled, verify_turnstile
 from .models import BannedContact, SellerProfile, User
 
 PHONE_TAKEN_MSG = "Пользователь с таким номером телефона уже зарегистрирован."
+EMAIL_NOT_CONFIRMED_MSG = (
+    "E-mail ещё не подтверждён. Откройте письмо, отправленное при регистрации, "
+    "и перейдите по ссылке. Если письма нет, зарегистрируйтесь заново или "
+    "обратитесь к администратору"
+)
+ACCOUNT_BLOCKED_MSG = "Аккаунт заблокирован администрацией"
+USERNAME_INSTEAD_OF_EMAIL_MSG = "Для входа используйте e-mail аккаунта, а не логин"
 
 
 class LoginForm(RussianErrorMessagesMixin, AuthenticationForm):
@@ -59,6 +66,7 @@ class LoginForm(RussianErrorMessagesMixin, AuthenticationForm):
 
     username = forms.EmailField(
         label="Email",
+        help_text="Войти можно по e-mail, а не по логину",
         widget=forms.EmailInput(
             attrs={
                 "class": "form-control",
@@ -67,25 +75,38 @@ class LoginForm(RussianErrorMessagesMixin, AuthenticationForm):
             }
         ),
     )
+    # Пароль не обрезается: пробелы в пароле допустимы.
     password = forms.CharField(
         label="Пароль",
+        strip=False,
         widget=forms.PasswordInput(attrs={"class": "form-control"}),
     )
 
     def confirm_login_allowed(self, user):
-        # Заблокированному администрацией или не подтвердившему email
-        # пользователю вход запрещён — сообщение не раскрывает причину.
-        if user.is_blocked or not user.email_confirmed:
-            raise forms.ValidationError(
-                self.error_messages["invalid_login"],
-                code="invalid_login",
-                params={"username": self.username_field.verbose_name},
-            )
+        # Пароль верный, но вход запрещён: называем безопасную причину,
+        # не раскрывая существование аккаунта при неверных данных.
+        if not user.is_active or not user.email_confirmed:
+            raise forms.ValidationError(EMAIL_NOT_CONFIRMED_MSG, code="email_not_confirmed")
+        if user.is_blocked:
+            raise forms.ValidationError(ACCOUNT_BLOCKED_MSG, code="account_blocked")
         super().confirm_login_allowed(user)
+
+    def _hint_username_instead_of_email(self, raw_username):
+        """Подсказать про e-mail, если ввели существующий логин без «@»."""
+        if "@" in raw_username:
+            return False
+        if not User.objects.filter(username__iexact=raw_username).exists():
+            return False
+        # Заменяем общую ошибку поля «Email» понятной подсказкой, не
+        # показывая сам адрес аккаунта.
+        self._errors.pop("username", None)
+        self.add_error("username", forms.ValidationError(USERNAME_INSTEAD_OF_EMAIL_MSG))
+        return True
 
     def clean(self):
         email = self.cleaned_data.get("username")
         password = self.cleaned_data.get("password")
+        raw_username = str(self.data.get("username") or "").strip()
 
         if email and password:
             user_obj = User.objects.filter(email__iexact=email).first()
@@ -93,15 +114,28 @@ class LoginForm(RussianErrorMessagesMixin, AuthenticationForm):
                 # Выполняем фиктивное хеширование, чтобы время ответа
                 # не раскрывало существование аккаунта.
                 User().set_password(password)
+                if self._hint_username_instead_of_email(raw_username):
+                    return self.cleaned_data
                 raise self.get_invalid_login_error()
+
+            if not user_obj.check_password(password):
+                # Неверный пароль — общий ответ, даже если аккаунт существует.
+                raise self.get_invalid_login_error()
+
+            # Пароль верный: теперь можно назвать безопасную причину запрета.
+            if not user_obj.is_active or not user_obj.email_confirmed:
+                raise forms.ValidationError(EMAIL_NOT_CONFIRMED_MSG, code="email_not_confirmed")
+            if user_obj.is_blocked:
+                raise forms.ValidationError(ACCOUNT_BLOCKED_MSG, code="account_blocked")
 
             self.user_cache = authenticate(
                 self.request, username=user_obj.username, password=password
             )
             if self.user_cache is None:
                 raise self.get_invalid_login_error()
-            else:
-                self.confirm_login_allowed(self.user_cache)
+            self.confirm_login_allowed(self.user_cache)
+        elif raw_username and self._hint_username_instead_of_email(raw_username):
+            return self.cleaned_data
 
         return self.cleaned_data
 

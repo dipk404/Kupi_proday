@@ -16,7 +16,13 @@ from django.core.exceptions import ValidationError
 from django.db.models.fields.files import FieldFile
 
 from core.choices import PAYMENT_FILTER_CHOICES
-from core.forms import PaymentMethodField, RussianErrorMessagesMixin, TempImageFormMixin
+from core.forms import (
+    NormalizedDecimalField,
+    PaymentMethodField,
+    ProductSearchFilterMixin,
+    RussianErrorMessagesMixin,
+    TempImageFormMixin,
+)
 from core.limits import (
     CONTACT_MAX,
     MAX_PRICE,
@@ -27,8 +33,6 @@ from core.limits import (
     SEARCH_MAX_LENGTH,
     SEARCH_MIN_LENGTH,
     SHIPPING_MAX,
-    other_filters_filled,
-    validate_search,
 )
 from core.validators import validate_not_digits_only
 
@@ -40,19 +44,19 @@ class AdForm(TempImageFormMixin, RussianErrorMessagesMixin, forms.ModelForm):
 
     field_limits = {
         "product_name": {
-            "label": "????????",
+            "label": "Название",
             "min_length": PRODUCT_NAME_MIN,
             "max_length": PRODUCT_NAME_MAX,
             "no_digits": True,
             "plain_text": True,
         },
         "volume": {
-            "label": "????? ??????",
+            "label": "Объём партии",
             "number": True,
             "range": (Decimal("0.001"), Decimal(MAX_VOLUME)),
         },
         "price": {
-            "label": "????",
+            "label": "Цена",
             "number": True,
             "range": (Decimal("0"), Decimal(MAX_PRICE)),
         },
@@ -110,9 +114,13 @@ class AdForm(TempImageFormMixin, RussianErrorMessagesMixin, forms.ModelForm):
             "product_name": forms.TextInput(
                 attrs={"class": "form-control", "data-no-digits": "true"}
             ),
-            "volume": forms.NumberInput(attrs={"class": "form-control", "step": "0.001"}),
+            "volume": forms.TextInput(
+                attrs={"class": "form-control", "placeholder": "Например, 500"}
+            ),
             "unit": forms.Select(attrs={"class": "form-select"}),
-            "price": forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
+            "price": forms.TextInput(
+                attrs={"class": "form-control", "placeholder": "Например, 80,50"}
+            ),
             "shipping_conditions": forms.TextInput(attrs={"class": "form-control"}),
             "contact": forms.TextInput(attrs={"class": "form-control"}),
             "note": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
@@ -146,7 +154,7 @@ class AdForm(TempImageFormMixin, RussianErrorMessagesMixin, forms.ModelForm):
         return validate_not_digits_only(self.cleaned_data.get("note"), "Примечание")
 
 
-class AdFilterForm(RussianErrorMessagesMixin, forms.Form):
+class AdFilterForm(ProductSearchFilterMixin, RussianErrorMessagesMixin, forms.Form):
     """Фильтры списка объявлений (Экран 3) и быстрый поиск (Экран 1)."""
 
     # Длина проверяется в clean_product(): только после реального поиска.
@@ -174,19 +182,19 @@ class AdFilterForm(RussianErrorMessagesMixin, forms.Form):
             }
         ),
     )
-    price_from = forms.DecimalField(
+    price_from = NormalizedDecimalField(
         label="Цена от",
         required=False,
         max_digits=12,
         decimal_places=2,
-        widget=forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
+        widget=forms.TextInput(attrs={"class": "form-control"}),
     )
-    price_to = forms.DecimalField(
+    price_to = NormalizedDecimalField(
         label="Цена до",
         required=False,
         max_digits=12,
         decimal_places=2,
-        widget=forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
+        widget=forms.TextInput(attrs={"class": "form-control"}),
     )
     payment_method = forms.ChoiceField(
         label="Форма оплаты",
@@ -194,17 +202,6 @@ class AdFilterForm(RussianErrorMessagesMixin, forms.Form):
         choices=PAYMENT_FILTER_CHOICES,
         widget=forms.Select(attrs={"class": "form-select"}),
     )
-
-    def clean_product(self):
-        if "product" not in self.data:
-            return ""
-        product = str(self.cleaned_data.get("product", "")).strip()
-        if not product and other_filters_filled(self.data):
-            return ""
-        error = validate_search(product)
-        if error:
-            raise ValidationError(error)
-        return product
 
     def clean(self):
         data = super().clean()

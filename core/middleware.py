@@ -102,7 +102,7 @@ class ApplyPendingContactChangesMiddleware:
 
 
 class HealthCheckLogMiddleware:
-    """???????? ???????? health-check ???????? ??? LOG_HEALTH_CLIENT=1."""
+    """Пишет клиента health-check в лог при LOG_HEALTH_CLIENT=1."""
 
     def __init__(self, get_response):
         self.get_response = get_response

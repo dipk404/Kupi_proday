@@ -13,7 +13,12 @@ from django import forms
 from django.core.exceptions import ValidationError
 
 from core.choices import PAYMENT_FILTER_CHOICES
-from core.forms import PaymentMethodField, RussianErrorMessagesMixin
+from core.forms import (
+    NormalizedDecimalField,
+    PaymentMethodField,
+    ProductSearchFilterMixin,
+    RussianErrorMessagesMixin,
+)
 from core.limits import (
     CONTACT_MAX,
     MAX_PRICE,
@@ -23,8 +28,6 @@ from core.limits import (
     PRODUCT_NAME_MIN,
     SEARCH_MAX_LENGTH,
     SEARCH_MIN_LENGTH,
-    other_filters_filled,
-    validate_search,
 )
 from core.validators import validate_not_digits_only
 
@@ -36,24 +39,24 @@ class BuyRequestForm(RussianErrorMessagesMixin, forms.ModelForm):
 
     field_limits = {
         "product_name": {
-            "label": "????????",
+            "label": "Название",
             "min_length": PRODUCT_NAME_MIN,
             "max_length": PRODUCT_NAME_MAX,
             "no_digits": True,
             "plain_text": True,
         },
         "volume": {
-            "label": "????????? ?????",
+            "label": "Требуемый объём",
             "number": True,
             "range": (Decimal("0.001"), Decimal(MAX_VOLUME)),
         },
         "price_min": {
-            "label": "?????????? ???? ??",
+            "label": "Приемлемая цена от",
             "number": True,
             "range": (Decimal("0"), Decimal(MAX_PRICE)),
         },
         "price_max": {
-            "label": "?????????? ???? ??",
+            "label": "Приемлемая цена до",
             "number": True,
             "range": (Decimal("0"), Decimal(MAX_PRICE)),
         },
@@ -87,10 +90,16 @@ class BuyRequestForm(RussianErrorMessagesMixin, forms.ModelForm):
             "product_name": forms.TextInput(
                 attrs={"class": "form-control", "data-no-digits": "true"}
             ),
-            "volume": forms.NumberInput(attrs={"class": "form-control", "step": "0.001"}),
+            "volume": forms.TextInput(
+                attrs={"class": "form-control", "placeholder": "Например, 500"}
+            ),
             "unit": forms.Select(attrs={"class": "form-select"}),
-            "price_min": forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
-            "price_max": forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
+            "price_min": forms.TextInput(
+                attrs={"class": "form-control", "placeholder": "Например, 70"}
+            ),
+            "price_max": forms.TextInput(
+                attrs={"class": "form-control", "placeholder": "Например, 90"}
+            ),
             "contact": forms.TextInput(attrs={"class": "form-control"}),
             "note": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
         }
@@ -111,7 +120,7 @@ class BuyRequestForm(RussianErrorMessagesMixin, forms.ModelForm):
         return cleaned_data
 
 
-class BuyRequestFilterForm(RussianErrorMessagesMixin, forms.Form):
+class BuyRequestFilterForm(ProductSearchFilterMixin, RussianErrorMessagesMixin, forms.Form):
     # Длина проверяется в clean_product(): только после реального поиска.
     field_limits = {
         "product": {"plain_text": True},
@@ -137,19 +146,19 @@ class BuyRequestFilterForm(RussianErrorMessagesMixin, forms.Form):
             }
         ),
     )
-    price_from = forms.DecimalField(
+    price_from = NormalizedDecimalField(
         label="Цена от",
         required=False,
         max_digits=12,
         decimal_places=2,
-        widget=forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
+        widget=forms.TextInput(attrs={"class": "form-control"}),
     )
-    price_to = forms.DecimalField(
+    price_to = NormalizedDecimalField(
         label="Цена до",
         required=False,
         max_digits=12,
         decimal_places=2,
-        widget=forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
+        widget=forms.TextInput(attrs={"class": "form-control"}),
     )
     payment_method = forms.ChoiceField(
         label="Форма оплаты",
@@ -157,17 +166,6 @@ class BuyRequestFilterForm(RussianErrorMessagesMixin, forms.Form):
         choices=PAYMENT_FILTER_CHOICES,
         widget=forms.Select(attrs={"class": "form-select"}),
     )
-
-    def clean_product(self):
-        if "product" not in self.data:
-            return ""
-        product = str(self.cleaned_data.get("product", "")).strip()
-        if not product and other_filters_filled(self.data):
-            return ""
-        error = validate_search(product)
-        if error:
-            raise ValidationError(error)
-        return product
 
     def clean(self):
         data = super().clean()

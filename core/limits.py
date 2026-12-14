@@ -24,7 +24,9 @@ REVIEW_COOLDOWN_SECONDS = 180
 SEARCH_MAX_LENGTH = 100
 SEARCH_MIN_LENGTH = 2
 SEARCH_MAX_WORDS = 8
-SEARCH_EMPTY_MESSAGE = "Введите минимум 2 символа для поиска"
+SEARCH_EMPTY_MESSAGE = (
+    "Введите минимум 2 буквы или цифры для поиска (пробелы и знаки не считаются)"
+)
 SEARCH_OTHER_FILTERS = ("price_from", "price_to", "payment_method")
 SHIPPING_MAX = 300
 TEXT_MAX = 1500
@@ -39,7 +41,9 @@ PAGE_SIZES = (10, 20, 50)
 # задаются здесь, чтобы фильтры, формы, API и HTML-атрибуты не расходились.
 MAX_PRICE = 10_000_000
 MAX_VOLUME = 100_000
-NUMERIC_INPUT_MAX_LENGTH = 20
+# Длина исходной строки числа до разбора и длина после очистки (знаков).
+NUMERIC_INPUT_MAX_LENGTH = 30
+NUMERIC_CLEANED_MAX_LENGTH = 20
 INT_PARAM_MAX_LENGTH = 10
 
 AD_CREATE_RATE = "10/h"
@@ -82,7 +86,9 @@ def build_error_messages(label, *, email=False, number=False, file=False, **limi
             f"Введите корректный e-mail в поле «{label}», например you@example.com"
         )
     elif number:
-        messages["invalid"] = f"В поле «{label}» введите число, например 12,5"
+        messages["invalid"] = (
+            f"В поле «{label}» введите число без единиц измерения, например 12,5"
+        )
     elif file:
         messages["invalid"] = f"Выберите файл в поле «{label}»"
     return messages
@@ -90,7 +96,7 @@ def build_error_messages(label, *, email=False, number=False, file=False, **limi
 
 def number_invalid_message(label):
     """Понятное сообщение для нечислового или слишком длинного числа."""
-    return f"В поле «{label}» введите число, например 12,5"
+    return f"В поле «{label}» введите число без единиц измерения, например 12,5"
 
 
 def format_wait(seconds):
@@ -127,14 +133,12 @@ def other_filters_filled(data):
 
 def validate_search(text):
     """Ошибка строки поиска или пустая строка, если поиск можно выполнять."""
-    raw = str(text or "").strip()
-    if len(raw) > SEARCH_MAX_LENGTH:
-        return (
-            f"Слишком длинный запрос: максимум {SEARCH_MAX_LENGTH} символов "
-            f"(введено {len(raw)}). Поиск не выполнялся"
-        )
-    if len(raw) < SEARCH_MIN_LENGTH:
-        return SEARCH_EMPTY_MESSAGE
-    if len(raw.split()) > SEARCH_MAX_WORDS:
-        return f"Слишком длинный запрос: не более {SEARCH_MAX_WORDS} слов. Поиск не выполнялся"
-    return ""
+    from core.search import validate_search_query
+
+    _clean, error = validate_search_query(
+        text,
+        max_length=SEARCH_MAX_LENGTH,
+        min_meaningful=SEARCH_MIN_LENGTH,
+        max_words=SEARCH_MAX_WORDS,
+    )
+    return error

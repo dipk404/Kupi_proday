@@ -78,8 +78,10 @@ class AdListView(FilterListView):
         self.filter_form = self.filter_form_class(self.request.GET)
         form = self.filter_form
         form.is_valid()
-        if "product" in form.errors and self.request.GET.get("product", "").strip():
-            # Невалидный поиск не должен порождать SELECT по таблице объявлений.
+        raw_product = self.request.GET.get("product", "")
+        if "product" in form.errors and raw_product:
+            # Невалидный непустой поиск не должен порождать SELECT по таблице
+            # объявлений: результат пустой, а не «все товары».
             return qs.none()
         # Ошибка под полем «Товар» не отменяет остальные фильтры: они уже
         # очищены и применяются даже при невалидной форме целиком.

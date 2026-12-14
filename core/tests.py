@@ -347,10 +347,10 @@ class UnitConversionTests(TestCase):
         self.assertFalse(are_compatible("pcs", "t"))
 
     def test_price_conversion_is_inverse_to_volume(self):
-        # 80 ???/?? = 80000 ???/?
+        # 80 руб/кг = 80000 руб/т
         self.assertEqual(convert_price(Decimal("80"), "kg", "t"), Decimal("80000.00"))
         self.assertEqual(convert_price(Decimal("80000"), "t", "kg"), Decimal("80.00"))
-        # ???? ? ? ???????????? ? ???????? ?????????? 70000?90000 ???/?
+        # цена в т укладывается в коридор покупателя 70000–90000 руб/т
         ad_price_in_t = convert_price(Decimal("80"), "kg", "t")
         self.assertTrue(Decimal("70000") <= ad_price_in_t <= Decimal("90000"))
 
@@ -359,8 +359,8 @@ class UnitConversionTests(TestCase):
         self.assertEqual(convert_volume(Decimal("100"), "t", "kg"), Decimal("100000.000"))
         converted = convert_price(Decimal("10000000"), "kg", "t")
         self.assertEqual(converted, Decimal("10000000000.00"))
-        self.assertEqual(money(converted), "10000000000,00 ???.")
-        self.assertEqual(volume(Decimal("100000"), "??"), "100000 ??")
+        self.assertEqual(money(converted), "10000000000,00 руб.")
+        self.assertEqual(volume(Decimal("100000"), "кг"), "100000 кг")
 
     def test_price_incompatible_raises(self):
         with self.assertRaises(ValueError):
@@ -645,7 +645,7 @@ class BannedUserRestrictionMiddlewareTests(TestCase):
 
 
 class HealthzTests(TestCase):
-    """Healthcheck ??? Docker: 200 ? JSON, ????? ???? ????????; 503 - ????? ???."""
+    """Healthcheck для Docker: 200 и JSON, когда база доступна; 503 — когда нет."""
 
     def test_healthz_is_public_and_json(self):
         resp = self.client.get(reverse("core:healthz"))

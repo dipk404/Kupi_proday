@@ -39,9 +39,10 @@ from django_ratelimit.decorators import ratelimit
 from ads.models import Ad, AdStatus
 from buyrequests.models import BuyRequest, RequestStatus
 from core.audit import log_action
-from core.limits import BANNED_REASON_MAX, PASSWORD_MAX, check_text, validate_search
+from core.limits import BANNED_REASON_MAX, PASSWORD_MAX, check_text
 from core.normalize import normalize_email, normalize_phone
 from core.params import parse_int
+from core.search import validate_search_filter
 from core.validators import plain_text_error
 from core.views import PageSizeMixin
 from deals.models import Review
@@ -225,15 +226,17 @@ class UserListView(AdminRequiredMixin, PageSizeMixin, ListView):
             # Суперпользователями управляет только суперпользователь.
             qs = qs.exclude(is_superuser=True)
 
-        self.query = self.request.GET.get("q", "").strip()
-        self.query_error = plain_text_error(self.query, "Поиск") or validate_search(self.query)
-        if self.query_error:
-            self.query = ""
-        if self.query:
+        self.query = self.request.GET.get("q", "")
+        clean_query, search_error = validate_search_filter(self.query, max_length=100)
+        self.query_error = plain_text_error(self.query, "Поиск") or search_error
+        if self.query_error and self.query:
+            # Невалидный непустой поиск даёт пустой список, а не всех пользователей.
+            return qs.none()
+        if clean_query:
             qs = qs.filter(
-                Q(email__icontains=self.query)
-                | Q(username__icontains=self.query)
-                | Q(phone__icontains=self.query)
+                Q(email__icontains=clean_query)
+                | Q(username__icontains=clean_query)
+                | Q(phone__icontains=clean_query)
             )
 
         self.status = self.request.GET.get("status", "")

@@ -26,13 +26,13 @@ from core.forms import validate_name_symbols
 from core.limits import (
     CONTACT_MAX,
     NOTE_MAX,
-    NUMERIC_INPUT_MAX_LENGTH,
     PRODUCT_NAME_MAX,
     PRODUCT_NAME_MIN,
     SHIPPING_MAX,
     too_long_message,
     too_short_message,
 )
+from core.normalize import normalize_decimal_text
 from core.validators import validate_not_digits_only, validate_plain_text
 
 User = get_user_model()
@@ -77,11 +77,19 @@ class PlainTextCharField(serializers.CharField):
 
 
 class SafeDecimalField(serializers.DecimalField):
-    """Десятичное поле API: длина строки, NaN, Infinity и 1e999999 — ошибка."""
+    """Десятичное поле API: пробелы, NaN, Infinity и 1e999999 — ошибка.
+
+    Строки нормализуются тем же правилом, что и поля форм: «100 », «12 500»,
+    «100,5» и «.5» принимаются, а «1e5», «NaN», «100 руб» отклоняются.
+    JSON-число передаётся в DRF как есть.
+    """
 
     def to_internal_value(self, data):
-        if isinstance(data, str) and len(data.strip()) > NUMERIC_INPUT_MAX_LENGTH:
-            self.fail("invalid")
+        if isinstance(data, str):
+            normalized = normalize_decimal_text(data)
+            if normalized is None:
+                self.fail("invalid")
+            data = normalized
         if isinstance(data, float) and not math.isfinite(data):
             self.fail("invalid")
         try:

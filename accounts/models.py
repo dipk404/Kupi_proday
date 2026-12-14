@@ -24,7 +24,7 @@ accounts/models.py
 """
 
 from django.conf import settings
-from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import AbstractUser, UserManager as DjangoUserManager
 from django.core.validators import RegexValidator
 from django.db import models
 from django.utils import timezone
@@ -34,6 +34,23 @@ from core.normalize import normalize_email, normalize_phone
 # Диапазон срока блокировки, общий для формы и проверки в представлении.
 BAN_DAYS_MIN = 1
 BAN_DAYS_MAX = 36500
+
+
+class UserManager(DjangoUserManager):
+    """Менеджер пользователей: суперпользователь сразу подтверждён.
+
+    Записи, созданные через `createsuperuser` или Django-админку, раньше
+    получали `email_confirmed=False` и не могли войти через форму. Для
+    суперпользователя флаг подтверждения и роль администратора ставятся
+    автоматически. `create_user` сохраняет прежнее поведение: регистрация
+    по почте сама управляет подтверждением.
+    """
+
+    def create_superuser(self, username, email=None, password=None, **extra_fields):
+        extra_fields.setdefault("email_confirmed", True)
+        extra_fields.setdefault("is_active", True)
+        extra_fields.setdefault("role", User.Role.ADMIN)
+        return super().create_superuser(username, email, password, **extra_fields)
 
 
 class User(AbstractUser):
@@ -47,6 +64,8 @@ class User(AbstractUser):
     class Role(models.TextChoices):
         USER = "user", "Пользователь"
         ADMIN = "admin", "Администратор"
+
+    objects = UserManager()
 
     email = models.EmailField("Email", unique=True)
     phone = models.CharField(

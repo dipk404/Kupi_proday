@@ -31,10 +31,15 @@ from django.utils.safestring import mark_safe
 from .choices import PAYMENT_CHECKBOX_CHOICES, join_payment, split_payment
 from .limits import (
     NUMERIC_INPUT_MAX_LENGTH,
+    SEARCH_MAX_LENGTH,
+    SEARCH_MAX_WORDS,
+    SEARCH_MIN_LENGTH,
     build_error_messages,
     number_invalid_message,
+    other_filters_filled,
 )
-from .normalize import normalize_phone
+from .normalize import normalize_decimal_text, normalize_phone
+from .search import SEARCH_MEANINGLESS_MESSAGE, validate_search_query
 from .validators import validate_plain_text
 
 PENDING_SESSION_KEY = "pending_uploads"
@@ -43,8 +48,6 @@ STALE_AFTER_SECONDS = 24 * 60 * 60
 
 TOKEN_RE = re.compile(r"^[0-9a-f]{32}$")
 TEMP_PATH_RE = re.compile(r"^tmp_uploads/[0-9a-f]{32}\.(jpg|jpeg|png|webp)$")
-# Обычная десятичная запись: 12, 12.5, .5, -3. Экспонента и NaN отклоняются.
-DECIMAL_INPUT_RE = re.compile(r"^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$")
 
 CONTENT_TYPES = {
     "jpg": "image/jpeg",
@@ -143,6 +146,69 @@ class PaymentMethodField(forms.MultipleChoiceField):
         if not selected:
             raise ValidationError("Выберите хотя бы одну форму оплаты")
         return join_payment(selected)
+
+
+class NormalizedDecimalField(forms.DecimalField):
+    """Decimal-поле, принимающее «100 », «12 500,5», «.5» и «100.».
+
+    Сначала строка приводится к обычной записи normalize_decimal_text(), затем
+    работают стандартные проверки DecimalField (границы, max_digits, знаки
+    после запятой), поэтому сообщение об ошибке содержит название поля.
+    """
+
+    def to_python(self, value):
+        if isinstance(value, str) and value.strip():
+            normalized = normalize_decimal_text(value)
+            if normalized is None:
+                raise ValidationError(
+                    number_invalid_message(self.label or "число"), code="invalid"
+                )
+            value = normalized
+        return super().to_python(value)
+
+
+class NormalizedIntegerField(forms.IntegerField):
+    """Целое поле с теми же допустимыми пробелами и разделителями тысяч."""
+
+    def to_python(self, value):
+        if isinstance(value, str) and value.strip():
+            normalized = normalize_decimal_text(value)
+            if normalized is None or "." in normalized:
+                raise ValidationError(
+                    number_invalid_message(self.label or "число"), code="invalid"
+                )
+            value = normalized
+        return super().to_python(value)
+
+
+class ProductSearchFilterMixin:
+    """Общая проверка поля «Товар» в фильтрах списков объявлений и запросов.
+
+    Пустой параметр без остальных фильтров даёт сообщение (как при нажатии
+    «Найти»), а строка из пробелов или знаков — сообщение и пустой результат;
+    осмысленный запрос возвращается нормализованным.
+    """
+
+    search_field = "product"
+
+    def clean_product(self):
+        if self.search_field not in self.data:
+            return ""
+        raw = self.data.get(self.search_field, "")
+        raw_text = "" if raw is None else str(raw)
+        clean, error = validate_search_query(
+            raw_text,
+            max_length=SEARCH_MAX_LENGTH,
+            min_meaningful=SEARCH_MIN_LENGTH,
+            max_words=SEARCH_MAX_WORDS,
+        )
+        if raw_text == "":
+            if other_filters_filled(self.data):
+                return ""
+            raise ValidationError(error or SEARCH_MEANINGLESS_MESSAGE)
+        if error:
+            raise ValidationError(error)
+        return clean
 
 
 class RussianErrorMessagesMixin:
@@ -244,17 +310,20 @@ class RussianErrorMessagesMixin:
 
     @staticmethod
     def _prepare_numeric_length(field, label):
-        """Не отдавать в Decimal/int строку длиннее NUMERIC_INPUT_MAX_LENGTH."""
+        """Привести строку числа к обычной записи до стандартной проверки поля.
+
+        Так «100 », «12 500,5» и «.5» принимаются одинаково во всех формах,
+        а научная запись, единицы измерения и слишком длинный ввод отклоняются
+        с понятным сообщением.
+        """
         original_clean = field.clean
 
         def clean(value):
-            if isinstance(value, str):
-                text = value.strip()
-                if len(text) > NUMERIC_INPUT_MAX_LENGTH:
+            if isinstance(value, str) and value.strip():
+                normalized = normalize_decimal_text(value)
+                if normalized is None:
                     raise ValidationError(number_invalid_message(label))
-                # 1e5, NaN, Infinity — не обычная десятичная запись.
-                if text and not DECIMAL_INPUT_RE.match(text):
-                    raise ValidationError(number_invalid_message(label))
+                value = normalized
             return original_clean(value)
 
         field.clean = clean
@@ -288,7 +357,7 @@ class RussianErrorMessagesMixin:
             validator.messages = dict(validator.messages)
             validator.messages.update(
                 {
-                    "invalid": f"В поле «{label}» введите число, например 12,5",
+                    "invalid": f"В поле «{label}» введите число без единиц измерения, например 12,5",
                     "max_digits": f"Слишком большое число в поле «{label}»",
                     "max_decimal_places": (
                         f"В поле «{label}» не более %(max)s знаков после запятой"
@@ -345,18 +414,18 @@ class RussianErrorMessagesMixin:
         return None
 
     def _set_numeric_widget_attrs(self, field, attrs):
-        """Для type="number" maxlength не работает — ставим min/max/step."""
-        minimum = self._validator_limit(field, MinValueValidator)
-        maximum = self._validator_limit(field, MaxValueValidator)
+        """Числовое поле — обычный текст: type="number" не принимает пробелы."""
         if isinstance(field.widget, forms.NumberInput):
-            if minimum is not None:
-                attrs.setdefault("min", minimum)
-            if maximum is not None:
-                attrs.setdefault("max", maximum)
-            if "step" not in attrs and getattr(field, "decimal_places", None):
-                attrs["step"] = "1" + "." + "0" * field.decimal_places
-            return
-        attrs.setdefault("maxlength", NUMERIC_INPUT_MAX_LENGTH)
+            field.widget = forms.TextInput(attrs=dict(field.widget.attrs))
+        attrs = field.widget.attrs
+        attrs["type"] = "text"
+        attrs["inputmode"] = "decimal"
+        attrs["autocomplete"] = "off"
+        attrs["maxlength"] = NUMERIC_INPUT_MAX_LENGTH
+        attrs.pop("step", None)
+        attrs.pop("min", None)
+        attrs.pop("max", None)
+        attrs.setdefault("data-numeric", "true")
 
     def clean_phone(self):
         return normalize_phone(self.cleaned_data.get("phone"))

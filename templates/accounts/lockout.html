@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Слишком много попыток входа — Купи-Продай{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-6">
+    <div class="card shadow-sm mt-4">
+      <div class="card-body p-4">
+        <h1 class="h4 mb-3">Слишком много попыток входа</h1>
+        <p class="mb-3">
+          Повторите попытку через час или обратитесь к администратору.
+        </p>
+        <a class="btn btn-dark" href="{% url 'accounts:login' %}">Вернуться ко входу</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

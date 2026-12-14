@@ -440,7 +440,7 @@ class NumericBoundaryTests(TestCase):
             with self.subTest(param="page", value=value[:12]):
                 response = self.client.get(reverse("ads:list"), {"page": value})
                 self.assertEqual(response.status_code, 200)
-                self.assertContains(response, "???????????? ????? ????????")
+                self.assertContains(response, "Некорректный номер страницы")
                 self.assertEqual(response.context["page_obj"].number, 1)
             with self.subTest(param="page", value=value[:12]):
                 response = self.client.get(reverse("api:ad-list"), {"page": value})
@@ -451,7 +451,7 @@ class NumericBoundaryTests(TestCase):
             with self.subTest(param="page_size", value=value[:12]):
                 response = self.client.get(reverse("ads:list"), {"page_size": value})
                 self.assertEqual(response.status_code, 200)
-                self.assertContains(response, "?????????? ???????? ????????")
+                self.assertContains(response, "Допустимые значения страницы")
             with self.subTest(param="page_size", value=value[:12]):
                 response = self.client.get(reverse("api:ad-list"), {"page_size": value})
                 self.assertEqual(response.status_code, 400)
@@ -527,8 +527,8 @@ class NoteDigitsTests(TestCase):
                     self.assertEqual(field.run_validation(value), value)
 
     def test_note_help_text_mentions_digits_rule(self):
-        self.assertIn("???? ????? ??????", AdForm().fields["note"].help_text.lower())
-        self.assertIn("???? ????? ??????", BuyRequestForm().fields["note"].help_text.lower())
+        self.assertIn("одни цифры нельзя", AdForm().fields["note"].help_text.lower())
+        self.assertIn("одни цифры нельзя", BuyRequestForm().fields["note"].help_text.lower())
 
     def test_note_hint_rendered_in_forms(self):
         seller = User.objects.create_user(
@@ -544,11 +544,11 @@ class NoteDigitsTests(TestCase):
 
         ad_response = self.client.get(reverse("ads:add"))
         self.assertEqual(ad_response.status_code, 200)
-        self.assertContains(ad_response, "???? ????? ??????")
+        self.assertContains(ad_response, "одни цифры нельзя")
 
         buy_response = self.client.get(reverse("buyrequests:add"))
         self.assertEqual(buy_response.status_code, 200)
-        self.assertContains(buy_response, "???? ????? ??????")
+        self.assertContains(buy_response, "одни цифры нельзя")
 
 
 class PlainTextValidationTests(TestCase):
@@ -619,8 +619,8 @@ class PlainTextValidationTests(TestCase):
             "ООО «Ромашка» 10% & доставка",
         )
         self.assertEqual(
-            validate_plain_text("?????? ?<?????> O'??? & ?? 100%", "?????????"),
-            "?????? ?<?????> O'??? & ?? 100%",
+            validate_plain_text("ООО «Ромашка» O'Брайен & Ко 100%", "Условия"),
+            "ООО «Ромашка» O'Брайен & Ко 100%",
         )
 
 

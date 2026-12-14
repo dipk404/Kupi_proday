@@ -68,7 +68,8 @@ class BuyRequestListView(FilterListView):
         self.filter_form = self.filter_form_class(self.request.GET)
         form = self.filter_form
         form.is_valid()
-        if "product" in form.errors and self.request.GET.get("product", "").strip():
+        raw_product = self.request.GET.get("product", "")
+        if "product" in form.errors and raw_product:
             return qs.none()
         data = form.cleaned_data
         if data.get("product"):

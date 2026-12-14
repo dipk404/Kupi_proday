@@ -23,23 +23,46 @@ USE_PROXY = config("USE_PROXY", default=False, cast=bool)
 if USE_PROXY:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
+# Разрешённые хосты и доверенные origin задаются в .env. Значение по
+# умолчанию безопасно: только локальный запуск, без «*» и чужих IP.
+ALLOWED_HOSTS = config("ALLOWED_HOSTS", default="127.0.0.1,localhost", cast=Csv())
+
 # Локальные адреса dev-сервера: Django 5.2 требует схему в trusted origins,
 # поэтому Origin: null обрабатывается отдельным middleware только в DEBUG.
-LOCAL_CSRF_ORIGINS = ("http://127.0.0.1:8000", "http://localhost:8000", "http://26.85.132.214:8000")
+LOCAL_CSRF_ORIGINS = ("http://127.0.0.1:8000", "http://localhost:8000")
 
 
-def csrf_trusted_origins(debug, use_proxy, configured):
-    """Собрать список доверенных origin для текущего режима запуска."""
-    origins = list(configured) if use_proxy else []
-    if debug:
-        origins.extend(LOCAL_CSRF_ORIGINS)
+def csrf_trusted_origins(debug, configured, allowed_hosts):
+    """Собрать доверенные origin из .env, локальных адресов и ALLOWED_HOSTS.
+
+    Значения из .env читаются всегда (они нужны и вне DEBUG). При DEBUG к ним
+    добавляются локальные адреса и http://<host>:8000 для каждого хоста из
+    ALLOWED_HOSTS — так работает доступ по Radmin VPN или локальной сети.
+    """
+    origins = []
+    for origin in configured:
+        cleaned = str(origin or "").strip()
+        if cleaned and cleaned not in origins:
+            origins.append(cleaned)
+    if not debug:
+        return origins
+    for origin in LOCAL_CSRF_ORIGINS:
+        if origin not in origins:
+            origins.append(origin)
+    for host in allowed_hosts:
+        host = str(host or "").strip()
+        if not host or host == "*":
+            continue
+        origin = f"http://{host}:8000"
+        if origin not in origins:
+            origins.append(origin)
     return origins
 
 
 CSRF_TRUSTED_ORIGINS = csrf_trusted_origins(
     DEBUG,
-    USE_PROXY,
-    [origin for origin in config("CSRF_TRUSTED_ORIGINS", default="", cast=Csv()) if origin],
+    [origin.strip() for origin in config("CSRF_TRUSTED_ORIGINS", default="", cast=Csv()) if origin.strip()],
+    ALLOWED_HOSTS,
 )
 
 # ---------------------------------------------------------------------------
@@ -55,7 +78,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # --- Безопасность / окружение -----------------------------------------------
 SECRET_KEY = config("SECRET_KEY")
-ALLOWED_HOSTS = ["*"]
 
 # --- Безопасность сессий, CSRF и транспорта -----------------------------------
 # Secure-флаги и HSTS включаются автоматически только вне DEBUG (то есть
@@ -276,6 +298,8 @@ AXES_LOCKOUT_PARAMETERS = [["ip_address", "username"]]
 AXES_IPWARE_PROXY_COUNT = config("AXES_IPWARE_PROXY_COUNT", default=0, cast=int)
 AXES_DISABLE_ACCESS_LOG = True
 AXES_RESET_ON_SUCCESS = True
+# Понятная русская страница блокировки вместо голого текста с кодом 429.
+AXES_LOCKOUT_TEMPLATE = "accounts/lockout.html"
 
 # --- Логирование -------------------------------------------------------------
 # Каталог логов находится ВНЕ репозитория (по умолчанию — рядом с папкой

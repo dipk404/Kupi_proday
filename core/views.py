@@ -44,10 +44,11 @@ from buyrequests.models import BuyRequest, FavoriteRequest, RequestStatus
 from core.audit import log_action
 from core.choices import PAYMENT_FILTER_CHOICES
 from core.formatting import day, money, price_range, volume
-from core.limits import TEXT_MAX, check_text, other_filters_filled, validate_search
+from core.limits import TEXT_MAX, check_text, other_filters_filled
 from core.models import AuditLog
 from core.params import parse_int
 from core.safety import is_my_list_path, safe_next, safe_referer
+from core.search import SEARCH_MEANINGLESS_MESSAGE, validate_search_filter, validate_search_query
 from core.validators import plain_text_error
 from deals.models import Review
 from notifications.models import Notification
@@ -472,20 +473,24 @@ def admin_delete_view(
 def home_view(request):
     search_error = ""
     if request.GET.get("q_submit"):
-        product = str(request.GET.get("product", "")).strip()
-        if product:
-            search_error = plain_text_error(product, "Товар") or validate_search(product)
-        else:
-            # Пустая форма остаётся на главной; цена или оплата — редирект.
-            search_error = "" if other_filters_filled(request.GET) else validate_search(product)
-        if not search_error:
-            search_type = request.GET.get("search_type", "ads")
-            target = "ads:list" if search_type == "ads" else "buyrequests:list"
+        raw = request.GET.get("product", "")
+        raw_text = "" if raw is None else str(raw)
+        clean, search_error = validate_search_query(raw_text)
+        search_error = plain_text_error(raw_text, "Товар") or search_error
+        has_other_filters = other_filters_filled(request.GET)
+        if raw_text == "" and not has_other_filters:
+            # Нажали «Найти» с пустым полем и пустыми остальными фильтрами.
+            search_error = search_error or SEARCH_MEANINGLESS_MESSAGE
+        if not search_error and (raw_text or has_other_filters):
             params = {
                 key: request.GET[key]
-                for key in ("product", "price_from", "price_to", "payment_method")
+                for key in ("price_from", "price_to", "payment_method")
                 if request.GET.get(key)
             }
+            if clean:
+                params["product"] = clean
+            search_type = request.GET.get("search_type", "ads")
+            target = "ads:list" if search_type == "ads" else "buyrequests:list"
             url = reverse(target)
             if params:
                 url += "?" + urlencode(params)
@@ -834,26 +839,37 @@ class AuditLogListView(AdminRequiredMixin, PageSizeMixin, ListView):
 
     def get_queryset(self):
         qs = AuditLog.objects.select_related("actor").order_by("-created_at", "-pk")
-        self.action = self.request.GET.get("action", "").strip()
-        self.action_error = plain_text_error(self.action, "Действие")
-        if self.action and not self.action_error:
-            qs = qs.filter(action=self.action)
-        self.actor_q = self.request.GET.get("actor", "").strip()
-        self.actor_error = plain_text_error(self.actor_q, "Кто") or check_text(
-            self.actor_q, "Кто", 100, required_message=""
-        )
-        if self.actor_q and not self.actor_error:
-            qs = qs.filter(
-                Q(actor__email__icontains=self.actor_q) | Q(actor__username__icontains=self.actor_q)
+        self.action = self.request.GET.get("action", "")
+        action_clean, action_error = validate_search_filter(self.action, max_length=100)
+        self.action_error = plain_text_error(self.action, "Действие") or action_error
+        self.actor_q = self.request.GET.get("actor", "")
+        actor_clean, actor_error = validate_search_filter(self.actor_q, max_length=100)
+        self.actor_error = plain_text_error(self.actor_q, "Кто") or actor_error
+        self.target_q = self.request.GET.get("target", "")
+        target_clean, target_error = validate_search_filter(self.target_q, max_length=64)
+        self.target_error = plain_text_error(self.target_q, "Цель") or target_error
+        invalid = any(
+            error and raw
+            for raw, error in (
+                (self.action, self.action_error),
+                (self.actor_q, self.actor_error),
+                (self.target_q, self.target_error),
             )
-        self.target_q = self.request.GET.get("target", "").strip()
-        self.target_error = plain_text_error(self.target_q, "Цель") or check_text(
-            self.target_q, "Цель", 64, required_message=""
         )
-        if self.target_q and not self.target_error:
+        if invalid:
+            # Невалидный непустой фильтр даёт пустой результат, а не весь журнал.
+            return qs.none()
+        if action_clean:
+            qs = qs.filter(action=action_clean)
+        if actor_clean:
             qs = qs.filter(
-                Q(target_type__icontains=self.target_q)
-                | Q(target_id__in=[value for value in [self.target_q] if value.isdigit()])
+                Q(actor__email__icontains=actor_clean)
+                | Q(actor__username__icontains=actor_clean)
+            )
+        if target_clean:
+            qs = qs.filter(
+                Q(target_type__icontains=target_clean)
+                | Q(target_id__in=[value for value in [target_clean] if value.isdigit()])
             )
         return qs
 
